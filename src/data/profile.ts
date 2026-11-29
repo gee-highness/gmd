@@ -21,7 +21,7 @@ export const profile = {
   email: 'godlinessdongorere@gmail.com',
   phone: '+268 7934 2380',
   phoneHref: 'tel:+26879342380',
-  github: { label: 'github.com/geehyness', url: 'https://github.com/geehyness' },
+  github: { label: 'github.com/gee-highness', url: 'https://github.com/gee-highness' },
   linkedin: { label: 'linkedin.com/in/gdongorere', url: 'https://linkedin.com/in/gdongorere' },
   resume: { url: '/Godliness_Dongorere_Resume_Systems.pdf', label: 'Download résumé (PDF)' },
 } as const;

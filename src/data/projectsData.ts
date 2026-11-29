@@ -186,6 +186,8 @@ Key Features:
 • Release automation: a GitHub workflow builds and attaches the downloads`,
         tech: ['Angular 21', 'three.js', 'TypeScript', 'Electron', 'Capacitor', 'PWA', 'OpenStreetMap', 'Blender'],
         links: [
+            { label: 'Play in browser', url: 'https://gee-highness.github.io/shesha/', note: 'Installable PWA' },
+            { label: 'Downloads', url: 'https://github.com/gee-highness/shesha/releases/latest', note: 'AppImage, Windows installer' },
             { label: 'Source code', url: 'https://github.com/gee-highness/shesha' }
         ],
         year: 2026,
@@ -490,7 +492,6 @@ Features:
         credentials: { username: 'demo@triptych.com', password: 'taskmanager2024', note: 'Team lead role with sample projects' },
         year: 2024,
         role: 'Full-stack Developer',
-        repo: 'https://github.com/geehyness/triptych-tasks',
         screenshotAlt: 'Triptych Tasks project management dashboard',
         category: 'productivity',
         featured: false
@@ -515,7 +516,6 @@ The system supports multiple file types, includes built-in OCR for scanned docum
         credentials: { username: 'admin@doctrack.demo', password: 'secureDoc2024!', note: 'Administrator with sample documents' },
         year: 2024,
         role: 'Full-stack Developer',
-        repo: 'https://github.com/geehyness/doctrack-pro',
         screenshotAlt: 'Doctrack Pro document management interface',
         category: 'management',
         featured: false
@@ -535,7 +535,6 @@ Features secure separation of concerns with dedicated interfaces for different u
         credentials: { note: 'Separate deployments for customers vs management' },
         year: 2024,
         role: 'Full-stack Developer',
-        repo: 'https://github.com/geehyness/ndou',
         screenshotAlt: 'Ndou Africa investment platform',
         category: 'management',
         featured: false
@@ -554,7 +553,6 @@ Features role-specific interfaces, service management workflows, and operational
         tech: ['Next.js', 'TypeScript', 'PostgreSQL', 'Prisma', 'Service Management', 'Chakra UI', 'Vercel'],
         year: 2024,
         role: 'Full-stack Developer',
-        repo: 'https://github.com/geehyness/dixies-sz',
         screenshotAlt: 'Dixies management system dashboard',
         category: 'management',
         featured: false
@@ -581,7 +579,6 @@ The app uses service workers for background syncing and IndexedDB for local stor
         credentials: { note: 'No login required - all features available immediately' },
         year: 2024,
         role: 'Solo Developer & Designer',
-        repo: 'https://github.com/geehyness/bible-reader',
         screenshotAlt: 'Bible Reader PWA with scripture text',
         category: 'utility',
         featured: false
@@ -608,7 +605,6 @@ Features:
         credentials: { note: 'Guest play or create account for ranked matches' },
         year: 2024,
         role: 'Game Developer & Full-stack Engineer',
-        repo: 'https://github.com/geehyness/ludo-kingdom',
         screenshotAlt: 'Ludo Kingdom game board',
         category: 'game',
         featured: false
@@ -628,7 +624,7 @@ Features:
         credentials: { username: 'admin@thechairapp', password: 'TheChairAppAdmin!', note: 'Reset every 24h' },
         year: 2024,
         role: 'Lead developer',
-        repo: 'https://github.com/geehyness/the-chair-app',
+        repo: 'https://github.com/gee-highness/the-chair-app',
         screenshotAlt: 'The Chair App',
         category: 'management',
         featured: false
@@ -642,7 +638,7 @@ Features:
         credentials: null,
         year: 2024,
         role: 'Lead developer',
-        repo: 'https://github.com/geehyness/kimmys-site/',
+        repo: 'https://github.com/gee-highness/kimmys-site/',
         screenshotAlt: 'Kimmy\'s homepage with menu and order modal',
         category: 'management',
         featured: false
@@ -657,7 +653,7 @@ Features:
         credentials: null,
         year: 2024,
         role: 'Frontend engineer',
-        repo: 'https://github.com/geehyness/gmd/tree/main/src/app/house-viewer',
+        repo: 'https://github.com/gee-highness/gmd/tree/main/src/app/house-viewer',
         screenshotAlt: '3D house viewer scene with sunlight and UI',
         category: 'utility',
         featured: false
@@ -680,7 +676,6 @@ Features:
         tech: ['Next.js', 'TypeScript', 'PostgreSQL', 'Cloudinary', 'Figma API', 'Chakra UI', 'Vercel'],
         year: 2024,
         role: 'Full-stack Developer & UI Designer',
-        repo: 'https://github.com/geehyness/branding-design',
         screenshotAlt: 'Brand design management dashboard',
         category: 'design',
         featured: false
@@ -701,7 +696,7 @@ Features:
         tech: ['Next.js', 'TypeScript', 'Sanity.io', 'Framer Motion', 'Tailwind CSS', 'Vercel'],
         year: 2024,
         role: 'Frontend Developer & Designer',
-        repo: 'https://github.com/geehyness/synapse-digital',
+        repo: 'https://github.com/gee-highness/synapse-digital',
         screenshotAlt: 'Synapse Digital agency website',
         category: 'design',
         featured: false
@@ -722,7 +717,7 @@ Features:
         tech: ['Next.js', 'TypeScript', 'Tailwind CSS', 'Component Library', 'Storybook', 'Vercel'],
         year: 2024,
         role: 'Template Developer & Designer',
-        repo: 'https://github.com/geehyness/school-template',
+        repo: 'https://github.com/gee-highness/school-template',
         screenshotAlt: 'School management template homepage',
         category: 'education',
         featured: false
