@@ -53,6 +53,9 @@ Note: Google does not own one single "all sequenced genomes" database. Its main 
 - Accuracy: genes do not map neatly to body shape; be honest about what is real data vs illustration.
 - Licences: check each source (most are open; some images are not).
 
+## Plans
+- [Human build plan](HUMAN_PLAN.md)
+
 ## Next steps
 1. Pick the 10 hero species and pull their data.
 2. Prototype the DNA to protein to organism zoom for one species.
