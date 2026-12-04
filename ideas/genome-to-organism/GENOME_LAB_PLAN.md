@@ -21,6 +21,8 @@ Standalone app with native installers for **Windows, macOS, Linux, Android and i
 
 Every result is labelled with **how much to trust it**: measured fact, validated model, or rough estimate.
 
+**Design promise:** a 5-year-old can play and feel delight in 10 seconds; a lab scientist can pull real, exportable results from the same screens. The science is never dumbed down — it is revealed progressively. See section 4A for the full UI/UX and 3D-rendering design.
+
 ---
 
 ## 2. Everything that can affect a genome (the simulation catalogue)
@@ -171,6 +173,91 @@ No single model can predict a whole organism from DNA. The engine stacks **valid
 
 ---
 
+## 4A. UI/UX design — the heart of the app
+
+Goal: a **5-year-old can play and feel delight in 10 seconds**, and a **lab scientist can get real, exportable results**. Same app, one world, two depths. The science is never dumbed down — it is *revealed progressively*.
+
+### 4A.1 One idea: Simple by default, deep on demand
+- **Adaptive depth, three modes** the user picks once (and can switch any time), stored per profile:
+  - **Discover (kids / museums):** huge friendly visuals, no jargon, big tappable things, voice narration, no numbers unless asked. "Poke the DNA and watch it wiggle."
+  - **Explore (students / curious):** labels, plain-language cards, "learn more" expanders, gentle charts.
+  - **Lab (scientists):** full data, exact values, statistics, scripting console, raw exports, keyboard-driven.
+- Everything is the **same underlying object** — a gene is a gene in all three modes; only the chrome, density and vocabulary change. Nothing is a separate "kids build".
+- **Progressive disclosure everywhere:** a thing shows a picture first, a sentence on tap, a data card on expand, and raw values/console on deepest dive.
+
+### 4A.2 The "no-wall" first run
+- Opens straight into a **living 3D human (or a cute default creature for kids)** already breathing/moving — never a blank screen or a login.
+- One floating hint: "Tap anything." Tapping zooms in with a satisfying animation. There is **always something alive and moving** on screen.
+- No menus to learn first. Tools appear **in context** (tap a gene -> the edit tools fade in around it).
+- Optional 60-second **auto-tour** that flies DNA -> protein -> cell -> body, which you can grab and steer at any moment.
+
+### 4A.3 Interaction model (fully interactable)
+- **Direct manipulation:** grab, spin, pinch-zoom, pull apart the DNA, drag a factor card onto a genome, scrub a timeline with your finger. Physics-y, springy, responsive.
+- **Input parity across platforms:** touch (tap/drag/pinch/long-press), mouse+keyboard (hover tooltips, right-click, shortcuts), trackpad gestures, game controller (museum kiosks), and **stylus** (draw a selection on a chromosome). Optional **voice** ("show me the heart gene") and **VR/AR** stretch mode for walking inside a cell.
+- **Everything is a handle:** no dead pixels — any visible structure is selectable, inspectable, and has a context menu.
+- **The scrubber is the hero control:** one timeline you can pause, step, rewind, fast-forward and *branch* ("what-if" timelines sit side by side). Kids just drag it; scientists type exact generations.
+- **Undo/redo infinite**, with a visible history tree. Nothing you do can break anything — "you can always rewind."
+- **Reduced-motion & simplified modes** for accessibility and for low-end devices.
+
+### 4A.4 Visual language & presentation
+- **One living, tactile style:** soft depth, gentle lighting, a clear colour system where each scale has a signature palette (DNA = cool blues/greens, proteins = warm, populations = earthy) so you always know "where" you are.
+- **Always-on scale bar** (metres -> nanometres -> base pairs) and a tiny **"you are here" minimap** of the DNA->organism ladder, so no one gets lost in the zoom.
+- **Motion with meaning:** transitions *are* the explanation (a gene literally travels up into a protein that folds in front of you). Nothing teleports.
+- **Confidence made visual:** solid = measured fact, soft glow/dashed = model prediction, faint/ghosted = rough estimate. A legend a child understands ("sure / pretty sure / guessing").
+- **Readable at a glance:** big type, high contrast, generous spacing in Discover; dense but tidy panels in Lab. Light and dark themes, both first-class.
+- **Sound design (optional, tasteful):** soft cues for selection, mutation, a heartbeat under the body view. Mutable. For kids it's a big part of the delight; off by default in Lab.
+
+### 4A.5 The 3D rendering engine (the part you asked about)
+A single renderer serves every scale and every platform. Recommendation:
+
+- **wgpu / WebGPU** as the core graphics layer (Rust-native, runs on Windows/macOS/Linux/Android/iOS and in the browser via the same code, with a Vulkan/Metal/DX12 backend each). This keeps one rendering codebase across all installers.
+- **Three.js / React Three Fiber** for the web/PWA UI layer and rapid scene building (WebGPU backend), so UI devs move fast; the heavy compute (instancing millions of individuals, DNA tiles) drops to wgpu.
+- **Mol\*** for molecular/protein structures (it already renders AlphaFold/PDB beautifully and is battle-tested in labs).
+- **Specialised renderers per scale, one camera that flies between them:**
+  | Scale | What renders it |
+  |---|---|
+  | DNA letters & helix | custom GPU-instanced geometry; billions of base pairs via tiling + impostors |
+  | Chromosomes / karyotype | 2D+3D hybrid, GPU heatmaps for gene density |
+  | Genome browser tracks | WebGL track renderer (igv.js-style) for crisp 2D data |
+  | Proteins | Mol* (ribbon/surface, pLDDT colouring) |
+  | Cells & organelles | React Three Fiber scenes, signed-distance / volumetric blobs |
+  | Tissues/organs/body | glTF + Draco meshes (Z-Anatomy), LODs, subsurface-ish shading |
+  | Populations | GPU instancing (millions of dots/creatures), WebGPU compute for the sim |
+  | Maps / ecology | deck.gl-style geospatial layer |
+- **Seamless "Powers of Ten" zoom:** a managed level-of-detail system cross-fades between these renderers so it feels like one continuous dive, not separate screens. The camera rig, scale bar and minimap are shared.
+- **Performance tiers auto-detected:** phones get impostors, fewer individuals, 2D fallbacks; desktops/GPUs get the full volumetric cell and million-individual populations; a manual quality slider too.
+- **Species 3D models:** reuse anatomical mesh libraries (Z-Anatomy/BodyParts3D) for well-studied species; for the long tail, a template-per-group model tinted by real traits, clearly badged "artist's reconstruction." (No fabricated precision.)
+
+### 4A.6 Layout & navigation
+- **Stage + tray:** the 3D world fills the screen (the "stage"); a collapsible tray holds factor cards, library and tools. In Discover the tray is a few big icons; in Lab it's full dockable, resizable panels (like a DAW/IDE) you can tear off onto a second monitor.
+- **Command palette** (Lab) for instant access to anything by typing; **radial touch menu** (Discover) for the same actions as big buttons.
+- **Breadcrumb ladder** always shows DNA > Gene > Protein > Cell > Organ > Body so a tap jumps scales.
+- **Responsive:** phone (single stage + bottom sheet), tablet (stage + side tray), desktop (multi-panel), kiosk/TV (lean-back, controller/touch). Same code, adaptive layout.
+
+### 4A.7 Accessibility & inclusion (first-class, not an add-on)
+- WCAG 2.2 AA minimum: full keyboard nav, screen-reader labels on every structure, focus order, visible focus.
+- **Colour-blind-safe palettes** (never colour alone to carry meaning — also shape/pattern/label).
+- Scalable text, dyslexia-friendly font option, captions/transcripts on all narration and tours.
+- **Pre-literate mode** for young kids: icons + voice, no required reading.
+- Localisation-ready (string externalisation, RTL support) from day one.
+- Reduced-motion, high-contrast, and large-target modes.
+
+### 4A.8 Making it the *best* — the polish bar
+- **Onboarding is a toy, not a tutorial:** you learn by poking; tips appear only when relevant and never block.
+- **Every action has feedback** within 100 ms (hover, press, result), even if the full sim result streams in after.
+- **Delight details:** DNA that springs, a protein that folds with a satisfying settle, a population that blooms across a map, a gentle "ta-da" when an experiment finishes.
+- **Shareability is one tap:** turn any moment into a short vertical video or a live link; great results should be effortless to show off.
+- **A design system** (tokens, components, motion rules, the three density modes) documented so it stays consistent as the app grows. Prototype in Figma, validate with real kids *and* real researchers before building each major mode.
+
+### 4A.9 UI/UX tech stack
+- **Framework:** React + TypeScript inside the Tauri shell (shared with web/PWA).
+- **3D:** React Three Fiber + drei over wgpu/WebGPU; Mol* embedded for molecules; deck.gl for maps.
+- **State/animation:** a single shared "focus" store (serialised to the URL/file); spring-physics animation (e.g. react-spring/motion) for the tactile feel.
+- **Charts:** a fast WebGL-capable charting layer for live millions-of-points plots (Lab), simplified friendly charts (Discover).
+- **Design system:** custom token-based system; Figma source of truth; Storybook for components.
+
+---
+
 ## 5. Data sources
 | Data | Source |
 |---|---|
@@ -253,6 +340,7 @@ Cross-cutting:
 | Phase | Output | Est. |
 |---|---|---|
 | 0. Spike | Rust core: load a gene, apply a point mutation, score it with cached AlphaMissense, show the AlphaFold structure. One desktop build. | 2-3 wks |
+| 0b. UX foundation | Design system + three density modes (Discover/Explore/Lab), the shared camera/zoom rig, tested with real kids and researchers | 4 wks (parallel) |
 | 1. Core engine | Mutation processes, repair, signatures; reproducible seeded runs; file formats in/out | 4 wks |
 | 2. Explore mode | Genome to Organism zoom wired to the core (reuse the human plan) | 4 wks |
 | 3. Playground | Factor cards (section 2), editor, environment builder | 6 wks |
