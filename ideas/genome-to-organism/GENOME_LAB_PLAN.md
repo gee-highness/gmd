@@ -258,6 +258,50 @@ A single renderer serves every scale and every platform. Recommendation:
 
 ---
 
+## 4B. Two flagship science modules
+
+### 4B.1 Drug Discovery Lab (virtual screening, "design in silico, validate last")
+The loop: **structure -> find the functional site -> design a compound -> predict binding strength -> check it against every other protein for side effects -> improve -> repeat**. All in software; the wet lab is the final check only.
+
+1. **Pick a target:** choose a protein (AlphaFold DB structure); the app highlights the functional site and pockets on the surface (pocket detection + conservation across species + known variant hotspots).
+2. **Choose the goal:** block it (inhibitor) or boost it (activator/stabiliser).
+3. **Get a compound:** draw one, pick from a library, or let a generator propose candidates (generative chemistry, with a clear "AI-proposed" badge).
+4. **Dock and score:** predict the pose and **binding strength** (structure-based co-folding and affinity models, classic docking as a cross-check). Shown with an uncertainty range, never one false-precise number.
+5. **Off-target screen (the safety step):** run the compound against the **whole human proteome (~20k proteins)** and show a **selectivity map**: a body-wide heat map of what else it might stick to, linked to the organs where those proteins live (reuses the GTEx/HPA organ layer). Hot spots = predicted side-effect risk.
+6. **Auto-improve loop:** modify the compound (swap atoms/groups) to **raise on-target strength and lower off-target hits**; show the score trajectory and the molecule morphing over iterations. Reproducible by seed; every step undoable and branchable.
+7. **Report:** ranked shortlist with evidence labels, a clear "predictions only, needs wet-lab validation" banner, exportable (SDF/PDF/CSV).
+
+**UX across modes:** Discover = a "key and lock" game (find the key shape that fits the lock, avoid fitting other locks); Explore = guided pocket + score cards; Lab = full docking poses, affinity tables, proteome-wide selectivity matrix, batch screening of thousands of compounds, scripting.
+
+**Tools and data (check each licence):** RDKit (chemistry), AutoDock Vina / DiffDock-style docking, open co-folding with affinity models (e.g. Boltz-class), AlphaFold DB structures; ChEMBL, BindingDB, PDBbind, PubChem, ZINC for compounds and training/benchmark data; DrugBank only if licensed. AlphaFold 3 weights/server have restricted terms, so the core must work with open models, with AF3-class as an optional plug-in where terms allow.
+
+**Honesty rules:** docking and affinity predictions are noisy; the app shows benchmark accuracy for each model, flags predictions outside the model's trusted range, and never says "this will work as a drug".
+
+### 4B.2 Variant-to-Fix Lab (AlphaGenome + CRISPR concepts)
+Question it answers: **"Which DNA change is actually driving this problem, especially in the ~98% of the genome that does not code for proteins?"**
+
+1. **Load a region or variant** (from ClinVar, gnomAD, or typed in; reference genomes and public data only).
+2. **Predict the effect with AlphaGenome-style models:** how the change alters gene expression, splicing, chromatin accessibility, and regulatory contacts, per tissue and cell type, from long DNA context (up to ~1 Mb). Show **reference vs variant tracks stacked** with the difference highlighted.
+3. **Rank candidate causes:** a prioritised list of variants in a region, scored harmful vs benign, with evidence labels and known-database cross-checks (ClinVar/gnomAD frequency, conservation).
+4. **Link to the body:** the affected tissues light up on the 3D body; click through to the gene, protein (AlphaFold + variant effect score) and cell types.
+5. **Editing concepts (simulation and teaching only):** show what a CRISPR/base/prime edit *would do* to the sequence and re-score the result ("what if this letter were corrected?"), with predicted on-target and off-target sites across the genome. Outputs are analysis views, **not guide-design protocols or order sheets**.
+6. **Trust meter:** the app states plainly how reliable the prediction is for that variant type (e.g. non-coding predictions are improving but not yet clinical-grade) and links benchmarks.
+
+**UX across modes:** Discover = "spot the spelling mistake" game with a magnifier on a long DNA story; Explore = guided before/after tracks; Lab = full track viewer, batch variant scoring (VCF in, ranked table out), API/scripting, exportable reports.
+
+**Data and models:** AlphaGenome via its API/models where terms allow (check non-commercial vs commercial licence), open sequence-to-function models as fallbacks, ENCODE/GTEx/ClinVar/gnomAD for validation and context.
+
+### 4B.3 Link between the two modules
+Variant-to-Fix finds the **broken gene or switch**; Drug Discovery Lab then asks "can a compound correct or compensate for its protein?". One continuous workflow: *find the cause -> see the protein -> design and screen a compound -> check side effects across the body.* Same 3D body, same zoom, same undo tree.
+
+### 4B.4 Safeguards specific to these modules
+- Drug design is framed around **therapeutic targets and side-effect minimisation**. The generator and the off-target screen are not offered for optimising toxicity, and screens flag known toxin or controlled-substance chemotypes instead of improving them.
+- No "synthesis route" or "how to make" outputs for generated compounds; no direct export to compound-ordering or DNA-synthesis services.
+- Patient-specific data: only public reference datasets; no upload of a real person's genome, no medical advice or diagnosis.
+- Every result carries the "predictions need wet-lab validation" banner.
+
+---
+
 ## 5. Data sources
 | Data | Source |
 |---|---|
@@ -346,6 +390,7 @@ Cross-cutting:
 | 3. Playground | Factor cards (section 2), editor, environment builder | 6 wks |
 | 4. Evolution | Population + selection + drift engine, live charts, phylogenies | 6 wks |
 | 5. Models | Regulation/splicing/protein scoring via ONNX; pathway & metabolism solvers | 6 wks |
+| 5b. Flagship modules | Variant-to-Fix Lab (AlphaGenome-style tracks, variant ranking) then Drug Discovery Lab (docking, affinity, proteome-wide off-target map, improve loop) | 8 wks |
 | 6. Experiments | Designer, replicates, sweeps, statistics, notebook | 4 wks |
 | 7. Multi-platform | Tauri desktop + mobile + PWA; installers; CI matrix; signing/notarization | 5 wks |
 | 8. Learn + share | Lessons, challenges, video export, sharing links | 4 wks |
