@@ -1,0 +1,294 @@
+<title>Genome Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Concept: a lab bench at night. The four DNA bases (A C G T) are the only accent colours, used as data marks. */
+:root{
+  --bg:#f5f7f8; --panel:#ffffff; --fg:#10202a; --muted:#5a6b76; --line:#d7dfe4;
+  --a:#1f9d6b; --c:#2f6fdb; --g:#e0a21b; --t:#d4493f;
+  --accent:#1f6fdb; --on-accent:#ffffff; --soft:#e8eef2;
+  --f-display:'Bricolage Grotesque','Helvetica Neue',Arial,sans-serif;
+  --f-body:'IBM Plex Sans','Helvetica Neue',Arial,sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0b1419; --panel:#122028; --fg:#e6eef2; --muted:#93a5af; --line:#233540;
+  --a:#3ddc97; --c:#5b9bff; --g:#f4bf3f; --t:#ff6b5e; --accent:#5b9bff; --on-accent:#08121a; --soft:#17282f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b1419; --panel:#122028; --fg:#e6eef2; --muted:#93a5af; --line:#233540;
+  --a:#3ddc97; --c:#5b9bff; --g:#f4bf3f; --t:#ff6b5e; --accent:#5b9bff; --on-accent:#08121a; --soft:#17282f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:400 16px/1.6 var(--f-body);padding-block:0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin:0 auto}
+h1,h2,h3{font-family:var(--f-display);line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(2.4rem,7vw,4.6rem);font-weight:700}
+h2{font-size:clamp(1.6rem,4vw,2.4rem);font-weight:700}
+h3{font-size:1.15rem;font-weight:700}
+p{margin:0}
+a{color:var(--accent)}
+.mono{font-family:var(--f-mono)}
+.eyebrow{font:500 .75rem var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;flex-wrap:wrap}
+.brand{font:700 1.15rem var(--f-display);display:flex;gap:8px;align-items:center;color:var(--fg);text-decoration:none}
+.bases{display:inline-flex;gap:3px}.bases i{width:9px;height:9px;border-radius:50%;display:block}
+nav .links{display:flex;gap:18px;flex-wrap:wrap;font-size:.92rem}
+nav .links a{color:var(--muted);text-decoration:none}nav .links a:hover{color:var(--fg)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font:500 .95rem var(--f-body);text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn[aria-disabled="true"]{opacity:.7;cursor:default}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:32px;align-items:center;padding:40px 0 56px}
+.hero p.lead{font-size:1.15rem;color:var(--muted);max-width:34em;margin-top:18px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.note{font-size:.85rem;color:var(--muted);margin-top:14px}
+.helixbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0;overflow:hidden;position:relative}
+canvas#helix{width:100%;height:360px;display:block}
+.helixbox .tag{position:absolute;left:14px;bottom:12px;font:500 .75rem var(--f-mono);color:var(--muted)}
+section{padding:48px 0;border-top:1px solid var(--line)}
+section>.eyebrow{margin-bottom:10px}
+section>p.sub{color:var(--muted);max-width:42em;margin-top:12px}
+/* zoom ladder */
+.ladder{margin-top:28px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center;min-height:200px}
+.stage .vis{height:180px;border-radius:10px;background:var(--soft);display:grid;place-items:center;overflow:hidden;min-width:0}
+.stage .scale{font:500 2rem var(--f-mono);letter-spacing:-.02em}
+.stage .name{font:700 1.5rem var(--f-display);margin:2px 0 8px}
+.stage .data{font:400 .85rem var(--f-mono);color:var(--muted);margin-top:10px}
+input[type=range]{width:100%;margin-top:22px;accent-color:var(--accent)}
+.ticks{display:flex;justify-content:space-between;gap:4px;font:500 .72rem var(--f-mono);color:var(--muted);margin-top:6px}
+.ticks button{all:unset;cursor:pointer;padding:4px 2px;text-align:center;flex:1;min-width:0}
+.ticks button[aria-current="true"]{color:var(--fg);font-weight:500;border-bottom:2px solid var(--accent)}
+/* modes */
+.tabs{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:24px;max-width:100%}
+.tabs button{all:unset;cursor:pointer;padding:10px 18px;font:500 .92rem var(--f-body);color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--on-accent)}
+.modecard{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0}
+.modecard .big{font:700 1.5rem var(--f-display)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:26px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}
+.card p{color:var(--muted);font-size:.95rem;margin-top:8px}
+.badge{display:inline-block;font:500 .72rem var(--f-mono);padding:3px 8px;border-radius:99px;background:var(--soft);color:var(--muted)}
+/* downloads */
+.dl{margin-top:26px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.dl .row{display:grid;grid-template-columns:150px 1fr auto;gap:16px;align-items:center;padding:16px 20px;border-top:1px solid var(--line)}
+.dl .row:first-child{border-top:0}
+.dl .row.you{background:var(--soft)}
+.dl .os{font:700 1.05rem var(--f-display)}
+.dl .fmt{font:400 .85rem var(--f-mono);color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;margin-top:26px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.road>div{padding:18px 20px;border-left:1px solid var(--line);min-width:0}
+.road>div:first-child{border-left:0}
+.road .when{font:500 .75rem var(--f-mono);color:var(--accent)}
+.road p{font-size:.92rem;color:var(--muted);margin-top:6px}
+.code{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font:400 .88rem var(--f-mono);overflow-x:auto;margin-top:16px;white-space:pre}
+footer{padding:36px 0 56px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem;display:flex;gap:16px 32px;flex-wrap:wrap;justify-content:space-between}
+@media (max-width:760px){
+  .hero,.stage{grid-template-columns:1fr}
+  .dl .row{grid-template-columns:1fr;gap:6px}
+  .road>div{border-left:0;border-top:1px solid var(--line)}.road>div:first-child{border-top:0}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+<nav>
+  <a class="brand" href="#top"><span class="bases" aria-hidden="true"><i style="background:var(--a)"></i><i style="background:var(--c)"></i><i style="background:var(--g)"></i><i style="background:var(--t)"></i></span>Genome Lab</a>
+  <div class="links"><a href="#zoom">Zoom</a><a href="#modes">Modes</a><a href="#modules">Modules</a><a href="#download">Download</a><a href="#contribute">Contribute</a></div>
+</nav>
+
+<header class="hero" id="top">
+  <div>
+    <p class="eyebrow">Open-source genome sandbox</p>
+    <h1 style="margin-top:12px">Change a genome. Watch what happens.</h1>
+    <p class="lead">Load real genomes, edit a single letter or a whole environment, and follow the effect from DNA to protein to cell to body to population. Easy enough for a five-year-old to poke at. Deep enough for a lab to export results from.</p>
+    <div class="cta">
+      <a class="btn primary" href="#download" id="heroDl">Download Genome Lab</a>
+      <a class="btn" href="https://github.com/gee-highness/genome-lab">View the code on GitHub</a>
+    </div>
+    <p class="note">Free and open source under Apache-2.0. Windows, macOS, Linux, Android, iOS and the web. Concept page: installers are not released yet.</p>
+  </div>
+  <div class="helixbox">
+    <canvas id="helix" aria-label="Animated DNA double helix with the four bases A, C, G and T in four colours" role="img"></canvas>
+    <span class="tag">A · C · G · T</span>
+  </div>
+</header>
+
+<section id="zoom">
+  <p class="eyebrow">One continuous zoom</p>
+  <h2>From a single letter to a whole body</h2>
+  <p class="sub">Drag the slider. Every step is real data and real scale, from the width of one DNA letter to a person standing up.</p>
+  <div class="ladder">
+    <div class="stage" aria-live="polite">
+      <div class="vis" id="vis"></div>
+      <div><div class="scale" id="scale"></div><div class="name" id="sname"></div><p id="sdesc" style="color:var(--muted)"></p><p class="data" id="sdata"></p></div>
+    </div>
+    <label for="zoomRange" class="eyebrow" style="display:block;margin-top:18px">Scale</label>
+    <input type="range" id="zoomRange" min="0" max="5" step="1" value="0">
+    <div class="ticks" id="ticks"></div>
+  </div>
+</section>
+
+<section id="modes">
+  <p class="eyebrow">Same app, three depths</p>
+  <h2>Play, explore, or run an experiment</h2>
+  <p class="sub">Pick once, switch any time. The science never changes. Only the words, density and tools do.</p>
+  <div class="tabs" role="tablist" aria-label="Interface mode">
+    <button role="tab" id="t0" aria-selected="true" data-m="0">Discover</button>
+    <button role="tab" id="t1" aria-selected="false" data-m="1">Explore</button>
+    <button role="tab" id="t2" aria-selected="false" data-m="2">Lab</button>
+  </div>
+  <div class="modecard" role="tabpanel" id="modecard" aria-live="polite"></div>
+</section>
+
+<section id="modules">
+  <p class="eyebrow">What is inside</p>
+  <h2>A playground for everything that changes a genome</h2>
+  <div class="grid">
+    <div class="card"><h3>Mutation catalogue</h3><p>Copying errors, UV, radiation, chemicals, viruses, jumping genes, large rearrangements, epigenetics and more, each as a card with its science and an evidence level.</p></div>
+    <div class="card"><h3>Evolution</h3><p>Populations over generations: selection, drift, migration, and the effect of climate or disease. Pause, rewind and branch "what if" timelines.</p></div>
+    <div class="card"><h3>Variant-to-Fix Lab</h3><p>Predict which DNA change drives a problem, including the 98% that does not code for protein, and see which tissues it affects.</p></div>
+    <div class="card"><h3>Drug Discovery Lab</h3><p>Find a protein's working surface, test a compound, and check it against every other human protein to catch side effects early.</p></div>
+    <div class="card"><h3>Cancer Lab</h3><p>Compare tumour and normal genomes for every cancer type and body part, then look for weak spots in simulation.</p></div>
+    <div class="card"><h3>Experiments</h3><p>Controls, replicates, seeds and exports, so a run can be repeated and shared as a file, link or short video.</p></div>
+  </div>
+  <p class="note">Every result says how far to trust it: measured, validated model, or rough estimate. Predictions are never medical advice.</p>
+</section>
+
+<section id="download">
+  <p class="eyebrow">Download</p>
+  <h2>One app, every platform</h2>
+  <p class="sub">Built from one shared core. Installers are signed and update themselves. Your system is highlighted below.</p>
+  <div class="dl" id="dl">
+    <div class="row" data-os="win"><span class="os">Windows</span><span class="fmt">.msi · .exe · portable .zip · Microsoft Store · winget</span><span class="badge">Planned</span></div>
+    <div class="row" data-os="mac"><span class="os">macOS</span><span class="fmt">.dmg (Apple Silicon + Intel) · Mac App Store · Homebrew</span><span class="badge">Planned</span></div>
+    <div class="row" data-os="linux"><span class="os">Linux</span><span class="fmt">.AppImage · .deb · .rpm · Flatpak · Snap</span><span class="badge">Planned</span></div>
+    <div class="row" data-os="android"><span class="os">Android</span><span class="fmt">Google Play · direct .apk</span><span class="badge">Planned</span></div>
+    <div class="row" data-os="ios"><span class="os">iPhone &amp; iPad</span><span class="fmt">App Store · TestFlight</span><span class="badge">Planned</span></div>
+    <div class="row" data-os="web"><span class="os">Web</span><span class="fmt">Installable app, works offline</span><span class="badge">Planned</span></div>
+  </div>
+  <p class="note">First release is "Genome Lite": explore, plus a one-gene playground, on desktop and web. More platforms and labs follow.</p>
+</section>
+
+<section id="contribute">
+  <p class="eyebrow">Open source</p>
+  <h2>Read the code. Change it. Send it back.</h2>
+  <p class="sub">Genome Lab is licensed Apache-2.0. Fork it, run it, and open a pull request. Scientists can add models through one plug-in interface without touching the core.</p>
+  <div class="grid">
+    <div class="card"><h3>Add a factor card</h3><p>Each way a genome can change is a small, self-contained task.</p></div>
+    <div class="card"><h3>Bring a model or dataset</h3><p>Plug in a predictor with its inputs, outputs and benchmark accuracy.</p></div>
+    <div class="card"><h3>Review the science</h3><p>Biologists and clinicians are invited to check wording and evidence labels.</p></div>
+    <div class="card"><h3>Translate and test</h3><p>Help make it work in more languages, on more devices, for more people.</p></div>
+  </div>
+  <div class="code">git clone https://github.com/gee-highness/genome-lab
+cd genome-lab</div>
+  <div class="cta"><a class="btn primary" href="https://github.com/gee-highness/genome-lab">Open the repository</a><a class="btn" href="https://github.com/gee-highness/genome-lab/blob/main/LICENSE">Apache-2.0 licence</a></div>
+</section>
+
+<section id="roadmap">
+  <p class="eyebrow">Roadmap</p>
+  <h2>Where it is going</h2>
+  <div class="road">
+    <div><span class="when">Now</span><h3>Phase 0</h3><p>One gene: mutate it, score it, show its AlphaFold structure. First signed desktop build.</p></div>
+    <div><span class="when">Next</span><h3>Genome Lite</h3><p>Explore mode and a one-gene playground on desktop and web.</p></div>
+    <div><span class="when">Then</span><h3>Evolution and labs</h3><p>Populations, variant prediction, drug and cancer labs, after expert review.</p></div>
+    <div><span class="when">Later</span><h3>Every platform</h3><p>Android, iOS and store releases, with lessons and challenges.</p></div>
+  </div>
+</section>
+
+<section id="safety">
+  <p class="eyebrow">Responsible use</p>
+  <h2>Built for learning and research, not for harm</h2>
+  <p class="sub">Genome Lab uses public reference data only and never takes a real person's genome. It gives no medical advice. Drug and cancer tools are framed around therapeutic targets and side-effect checks. Dangerous pathogens can be studied at the DNA and protein level, but the app does not produce lab protocols, synthesis-ready sequences or ordering exports.</p>
+</section>
+
+<footer>
+  <span>Genome Lab · Apache-2.0</span>
+  <span>Data credited from NCBI, Ensembl, UniProt, AlphaFold DB, gnomAD, ClinVar, GTEx, Human Protein Atlas and others. Full list in the repository.</span>
+</footer>
+</div>
+
+<script>
+(function(){
+var css=function(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()};
+
+/* helix */
+var cv=document.getElementById('helix'),cx=cv.getContext('2d'),W,H,t=0,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var seq='ACGTTGCAAGCTCGATTACGGCATCGTA';
+function size(){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+function draw(){
+  cx.clearRect(0,0,W,H);
+  var cols={A:css('--a'),C:css('--c'),G:css('--g'),T:css('--t')},comp={A:'T',T:'A',C:'G',G:'C'};
+  var n=24,amp=H*0.3,mid=H/2,step=W/(n-1),line=css('--line'),muted=css('--muted');
+  for(var i=0;i<n;i++){
+    var x=i*step,ph=i*0.55+t,y1=mid+Math.sin(ph)*amp,y2=mid-Math.sin(ph)*amp,z=Math.cos(ph);
+    var b=seq[i%seq.length],b2=comp[b];
+    cx.strokeStyle=line;cx.lineWidth=2;cx.beginPath();cx.moveTo(x,y1);cx.lineTo(x,y2);cx.stroke();
+    var r1=6+z*2.2,r2=6-z*2.2;
+    cx.globalAlpha=.55+.45*Math.max(z,-z*0)+.0;
+    cx.fillStyle=cols[b];cx.beginPath();cx.arc(x,y1,Math.max(r1,3),0,7);cx.fill();
+    cx.globalAlpha=.55+.45*(-z>0?-z:0)+.3;
+    cx.fillStyle=cols[b2];cx.beginPath();cx.arc(x,y2,Math.max(r2,3),0,7);cx.fill();
+    cx.globalAlpha=1;
+  }
+}
+function loop(){t+=0.018;draw();if(!reduce)requestAnimationFrame(loop)}
+size();addEventListener('resize',function(){size();draw()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+loop();
+
+/* zoom ladder */
+var S=[
+ {s:'0.34 nm',n:'One DNA letter',d:'The step from one base pair to the next along the helix is about a third of a nanometre.',x:'Real scale: base-pair rise about 0.34 nm. Helix width about 2 nm.'},
+ {s:'~1 µm',n:'A gene',d:'A stretch of letters that holds the recipe for one protein, cut into exons and introns.',x:'Example: HBB on chromosome 11 codes for beta-globin.'},
+ {s:'~5 nm',n:'A protein',d:'The recipe folds into a 3D shape. The shape decides what the protein can do.',x:'Structures from AlphaFold DB, coloured by confidence.'},
+ {s:'~20 µm',n:'A cell',d:'Proteins work inside cells, each in its own place: nucleus, mitochondria, membrane.',x:'A typical human cell is roughly 10 to 30 micrometres.'},
+ {s:'~12 cm',n:'An organ',d:'Millions of cells of many types form tissue. Tissues form organs like the heart.',x:'Tissue maps from public atlases such as GTEx and Human Protein Atlas.'},
+ {s:'~1.7 m',n:'A body',d:'Organs work together as one person. Change one letter and you can follow the effect all the way back up.',x:'Example: one letter in HBB (rs334) causes sickle cell disease.'}
+];
+var rng=document.getElementById('zoomRange'),ticks=document.getElementById('ticks'),vis=document.getElementById('vis');
+S.forEach(function(o,i){var b=document.createElement('button');b.type='button';b.textContent=o.n.replace(/^(One |An |A )/,'');b.onclick=function(){rng.value=i;show(i)};ticks.appendChild(b)});
+function glyph(i){
+  var a=css('--a'),c=css('--c'),g=css('--g'),t=css('--t'),f=css('--fg'),m=css('--muted'),ln=css('--line');
+  var G=[
+   '<svg viewBox="0 0 200 160" width="200" height="160" role="img" aria-label="DNA letter"><circle cx="100" cy="80" r="46" fill="'+c+'"/><text x="100" y="98" text-anchor="middle" font-size="56" font-family="IBM Plex Mono,monospace" fill="#fff">C</text></svg>',
+   '<svg viewBox="0 0 220 160" width="220" height="160" role="img" aria-label="Gene with exons"><rect x="14" y="74" width="192" height="12" rx="6" fill="'+ln+'"/><rect x="30" y="58" width="34" height="44" rx="4" fill="'+a+'"/><rect x="92" y="58" width="48" height="44" rx="4" fill="'+g+'"/><rect x="164" y="58" width="30" height="44" rx="4" fill="'+t+'"/></svg>',
+   '<svg viewBox="0 0 200 160" width="200" height="160" role="img" aria-label="Folded protein"><path d="M30 110C50 30 80 150 100 70S150 20 170 90" fill="none" stroke="'+c+'" stroke-width="12" stroke-linecap="round"/><path d="M40 60C70 100 90 30 120 100S160 60 175 120" fill="none" stroke="'+a+'" stroke-width="8" stroke-linecap="round" opacity=".8"/></svg>',
+   '<svg viewBox="0 0 200 160" width="200" height="160" role="img" aria-label="Cell"><ellipse cx="100" cy="80" rx="82" ry="62" fill="none" stroke="'+m+'" stroke-width="3"/><circle cx="92" cy="76" r="24" fill="'+c+'" opacity=".85"/><ellipse cx="150" cy="104" rx="14" ry="8" fill="'+g+'"/><ellipse cx="52" cy="102" rx="12" ry="7" fill="'+g+'"/><ellipse cx="144" cy="52" rx="10" ry="6" fill="'+t+'"/></svg>',
+   '<svg viewBox="0 0 200 160" width="200" height="160" role="img" aria-label="Heart"><path d="M100 138C30 92 28 46 62 38c18-4 32 6 38 20 6-14 20-24 38-20 34 8 32 54-38 100z" fill="'+t+'" opacity=".9"/></svg>',
+   '<svg viewBox="0 0 200 160" width="200" height="160" role="img" aria-label="Person"><circle cx="100" cy="30" r="16" fill="'+f+'"/><path d="M100 50v60M100 62L68 96M100 62l32 34M100 110l-24 40M100 110l24 40" stroke="'+f+'" stroke-width="9" stroke-linecap="round" fill="none"/></svg>'
+  ];
+  return G[i];
+}
+function show(i){
+  var o=S[i];document.getElementById('scale').textContent=o.s;document.getElementById('sname').textContent=o.n;
+  document.getElementById('sdesc').textContent=o.d;document.getElementById('sdata').textContent=o.x;
+  vis.innerHTML=glyph(i);
+  Array.prototype.forEach.call(ticks.children,function(b,j){b.setAttribute('aria-current',j===i?'true':'false')});
+}
+rng.addEventListener('input',function(){show(+rng.value)});
+show(0);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){show(+rng.value)});
+
+/* modes */
+var M=[
+ {h:'Tap the DNA and watch it wiggle',p:'Big shapes, friendly sounds, no reading needed. Drag the little DNA letters to swap one, then watch the creature change.',l:['Giant tappable objects','Voice narration','"Sure, pretty sure, guessing" colours']},
+ {h:'HBB makes the part of blood that carries oxygen',p:'Located on chromosome 11. Change one letter (rs334) and the protein folds differently, which causes sickle cell disease. See each step with plain-language cards and "learn more" panels.',l:['Guided stories','Interactive pathway views','Evidence label on every result']},
+ {h:'HBB · chr11 · rs334 (p.Glu6Val)',p:'Reference vs variant tracks, population frequency, structure impact score, tissue expression, batch variant tables, scripting console and exports (CSV, VCF, figures).',l:['Cohort and batch analysis','Seeded, reproducible runs','Command palette and keyboard control']}
+];
+var tabs=document.querySelectorAll('.tabs button'),mc=document.getElementById('modecard');
+function setMode(i){
+  Array.prototype.forEach.call(tabs,function(b,j){b.setAttribute('aria-selected',j===i?'true':'false')});
+  var m=M[i];mc.innerHTML='<div class="big"></div><p style="color:var(--muted);margin-top:10px;max-width:46em"></p><ul style="margin:14px 0 0;padding-left:20px;color:var(--muted)"></ul>';
+  mc.querySelector('.big').textContent=m.h;mc.querySelector('p').textContent=m.p;
+  var ul=mc.querySelector('ul');m.l.forEach(function(x){var li=document.createElement('li');li.textContent=x;ul.appendChild(li)});
+}
+Array.prototype.forEach.call(tabs,function(b){b.onclick=function(){setMode(+b.dataset.m)}});
+setMode(0);
+
+/* detect OS */
+var ua=navigator.userAgent||'',os='web';
+if(/Android/i.test(ua))os='android';else if(/iPhone|iPad|iPod/i.test(ua))os='ios';else if(/Windows/i.test(ua))os='win';else if(/Mac/i.test(ua))os='mac';else if(/Linux|X11/i.test(ua))os='linux';
+var row=document.querySelector('.dl .row[data-os="'+os+'"]');
+if(row){row.classList.add('you');var s=row.querySelector('.os');s.insertAdjacentHTML('beforeend',' <span class="badge" style="margin-left:6px">Your system</span>')}
+})();
+</script>
