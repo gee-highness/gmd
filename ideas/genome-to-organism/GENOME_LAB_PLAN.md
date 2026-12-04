@@ -302,6 +302,8 @@ Variant-to-Fix finds the **broken gene or switch**; Drug Discovery Lab then asks
 
 ---
 
+> Cancer research has its own full plan: see [CANCER_PLAN.md](CANCER_PLAN.md).
+
 ## 5. Data sources
 | Data | Source |
 |---|---|

@@ -56,6 +56,7 @@ Note: Google does not own one single "all sequenced genomes" database. Its main 
 ## Plans
 - [Human build plan](HUMAN_PLAN.md)
 - [Genome Lab build plan](GENOME_LAB_PLAN.md) — the full genome sandbox ("world simulator for genomes"), standalone app for every platform
+- [Cancer Lab build plan](CANCER_PLAN.md) — tumour vs normal genomes for every cancer type and body part, vulnerability finder, drug and resistance experiments
 
 ## Next steps
 1. Pick the 10 hero species and pull their data.
