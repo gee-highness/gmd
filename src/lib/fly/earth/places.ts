@@ -25,4 +25,9 @@ export const PLACES: Place[] = [
 	{ id: 'mid-pacific', name: 'Mid-Pacific, open ocean', lat: 0, lon: -160, heading: 90, blurb: 'Nothing for thousands of kilometres. Sea level is solid ground here.' },
 ];
 
+import { HUBS } from './hubs';
+
+/** The 2185 launch cities are also start places (and show in the place picker). */
+PLACES.push(...HUBS);
+
 export const placeById = (id: string) => PLACES.find((p) => p.id === id);

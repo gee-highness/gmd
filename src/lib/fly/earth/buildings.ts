@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { type Vec3, geodeticToEcef, rad } from './geo';
+import { STYLES, hash01, pickStyle, wallColour } from './future/styles';
 
 export interface Footprint {
 	id: number;
@@ -100,6 +101,10 @@ export interface BuildingGeometry {
 	normals: Float32Array;
 	colors: Float32Array;
 	indices: Uint32Array;
+	/** Future-city extras (empty unless `future` was requested): per-vertex wall coordinates (metres along the wall, metres above the base). */
+	uvs: Float32Array;
+	/** Per-vertex facade data: (building seed 0..1, surface 0 wall / 1 roof / 2 glowing solid, neon amount 0..1, building height m). */
+	fx: Float32Array;
 	buildings: number;
 	triangles: number;
 	tallest: number;
@@ -117,11 +122,55 @@ const GROUP: Record<string, string> = { house: 'residential', detached: 'residen
  * Extrude footprints into box-like prisms. `ground(lat, lon)` gives terrain height in metres (degrees in); a building's base is the
  * lowest ground under its outline so slopes never leave it floating, and walls reach 2 m below that to hide the slope gap.
  */
-export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (latDeg: number, lonDeg: number) => number): BuildingGeometry {
+export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (latDeg: number, lonDeg: number) => number, opts: { future?: boolean } = {}): BuildingGeometry {
+	const future = !!opts.future;
 	const b = cellBounds(cell);
 	const center = geodeticToEcef(rad((b.north + b.south) / 2), rad((b.east + b.west) / 2), 0);
-	const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
+	const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [], uvs: number[] = [], fxs: number[] = [];
 	let tallest = 0, count = 0;
+	const lin = (c: number) => Math.pow(c, 2.2);
+	const rel = (lat: number, lon: number, h: number) => { const p = geodeticToEcef(rad(lat), rad(lon), h); return [p[0] - center[0], p[1] - center[1], p[2] - center[2]]; };
+
+	/** Emits one prism (walls + flat top) from a CCW ring between two heights. `surface`: 0 normal facade, 2 glowing solid. */
+	const prism = (ring: [number, number][], lowZ: number, topZ: number, upC: THREE.Vector3, tint: number[], roofTint: number[], seed: number, neon: number, surface: number, buildingH: number) => {
+		const n = ring.length;
+		const lat0 = ring.reduce((s2, p) => s2 + p[1], 0) / n;
+		const kx = 111320 * Math.cos(rad(lat0)), ky = 110574;
+		let run = 0;
+		for (let i = 0; i < n; i++) {
+			const [lon1, lat1] = ring[i], [lon2, lat2] = ring[(i + 1) % n];
+			const a2 = rel(lat1, lon1, lowZ), bq = rel(lat2, lon2, lowZ), c = rel(lat2, lon2, topZ), d = rel(lat1, lon1, topZ);
+			const e = new THREE.Vector3(bq[0] - a2[0], bq[1] - a2[1], bq[2] - a2[2]);
+			const nn = new THREE.Vector3().crossVectors(e, upC).normalize();
+			const len = Math.hypot((lon2 - lon1) * kx, (lat2 - lat1) * ky);
+			const v0 = pos.length / 3;
+			const corners: [number[], number, number][] = [[a2, run, 0], [bq, run + len, 0], [c, run + len, topZ - lowZ], [d, run, topZ - lowZ]];
+			for (const [p, u, v] of corners) {
+				pos.push(p[0], p[1], p[2]); nrm.push(nn.x, nn.y, nn.z);
+				const sh = 0.92 + 0.08 * (v > 0 ? 1 : 0);
+				col.push(lin(tint[0] * sh), lin(tint[1] * sh), lin(tint[2] * sh));
+				if (future) { uvs.push(u, v + (lowZ === 0 ? 0 : 0)); fxs.push(seed, surface, neon, buildingH); }
+			}
+			idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+			run += len;
+		}
+		const cLat = lat0, cLon = ring.reduce((s2, p) => s2 + p[0], 0) / n;
+		const contour = ring.map(([lon, lat]) => new THREE.Vector2((lon - cLon) * kx, (lat - cLat) * ky));
+		const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+		const roofBase = pos.length / 3;
+		for (let i = 0; i < n; i++) {
+			const [lon, lat] = ring[i], p = rel(lat, lon, topZ);
+			pos.push(p[0], p[1], p[2]); nrm.push(upC.x, upC.y, upC.z);
+			col.push(lin(roofTint[0]), lin(roofTint[1]), lin(roofTint[2]));
+			if (future) { uvs.push((lon - cLon) * kx, (lat - cLat) * ky); fxs.push(seed, surface === 2 ? 2 : 1, neon, buildingH); }
+		}
+		for (const t of tris) idx.push(roofBase + t[0], roofBase + t[1], roofBase + t[2]);
+	};
+	const scaled = (ring: [number, number][], cLon: number, cLat: number, k: number): [number, number][] => ring.map(([lo, la]) => [cLon + (lo - cLon) * k, cLat + (la - cLat) * k]);
+	const square = (cLon: number, cLat: number, half: number): [number, number][] => {
+		const dLon = half / (111320 * Math.cos(rad(cLat))), dLat = half / 110574;
+		return [[cLon - dLon, cLat - dLat], [cLon + dLon, cLat - dLat], [cLon + dLon, cLat + dLat], [cLon - dLon, cLat + dLat]];
+	};
 
 	for (const f of footprints) {
 		let ring = f.ring;
@@ -135,32 +184,45 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 		const lowZ = base - 2, topZ = base + f.height;
 		const centLat = ring.reduce((s, p) => s + p[1], 0) / n, centLon = ring.reduce((s, p) => s + p[0], 0) / n;
 		const upC = new THREE.Vector3(Math.cos(rad(centLat)) * Math.cos(rad(centLon)), Math.cos(rad(centLat)) * Math.sin(rad(centLon)), Math.sin(rad(centLat)));
-		const group = PALETTE[GROUP[f.kind] ?? 'commercial'] ?? PALETTE.commercial;
-		const tint = group[Math.abs(f.id) % group.length];
-		const lin = (c: number) => Math.pow(c, 2.2);
-		const rel = (lat: number, lon: number, h: number) => { const p = geodeticToEcef(rad(lat), rad(lon), h); return [p[0] - center[0], p[1] - center[1], p[2] - center[2]]; };
 
-		// walls
-		for (let i = 0; i < n; i++) {
-			const [lon1, lat1] = ring[i], [lon2, lat2] = ring[(i + 1) % n];
-			const a = rel(lat1, lon1, lowZ), bq = rel(lat2, lon2, lowZ), c = rel(lat2, lon2, topZ), d = rel(lat1, lon1, topZ);
-			// outward normal for a CCW ring: (edge) × up
-			const e = new THREE.Vector3(bq[0] - a[0], bq[1] - a[1], bq[2] - a[2]);
-			const nn = new THREE.Vector3().crossVectors(e, upC).normalize();
-			const v0 = pos.length / 3;
-			for (const p of [a, bq, c, d]) { pos.push(p[0], p[1], p[2]); nrm.push(nn.x, nn.y, nn.z); const s = 0.92 + 0.08 * (p === a || p === bq ? 0 : 1); col.push(lin(tint[0] * s), lin(tint[1] * s), lin(tint[2] * s)); }
-			idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+		if (!future) {
+			const group = PALETTE[GROUP[f.kind] ?? 'commercial'] ?? PALETTE.commercial;
+			const tint = group[Math.abs(f.id) % group.length];
+			prism(ring, lowZ, topZ, upC, tint, [tint[0] * 0.78, tint[1] * 0.78, tint[2] * 0.78], 0, 0, 0, f.height);
+		} else {
+			const st = pickStyle(f.id, f.kind, centLat, centLon);
+			const wall = wallColour(st, f.id), seed = STYLES.indexOf(st) + 0.999 * hash01(f.id * 7 + 11);
+			const roofCol = st.roof === 'garden' ? [0.18, 0.4, 0.16] : [wall[0] * 0.55, wall[1] * 0.55, wall[2] * 0.55];
+			const neon = st.glass > 0.5 ? 1 : 0.6;
+			const tall = f.height >= st.minTall;
+			// Tiered tops step the tower in twice (a classic skyline silhouette); other kits keep the main block's top.
+			let top = topZ, tierRing = ring;
+			if (st.roof === 'tiered' && tall && n <= 12) {
+				const h1 = Math.min(f.height * 0.18, 30);
+				prism(ring, lowZ, topZ, upC, wall, wall, seed, neon, 0, f.height);
+				tierRing = scaled(ring, centLon, centLat, 0.72);
+				prism(tierRing, topZ - 0.2, topZ + h1, upC, wall.map((c) => Math.min(1, c * 1.06)), roofCol, seed, neon, 0, f.height + h1);
+				top = topZ + h1; tallest = Math.max(tallest, f.height + h1);
+			} else {
+				prism(ring, lowZ, topZ, upC, wall, roofCol, seed, neon, 0, f.height);
+			}
+			const half = Math.min(4, Math.sqrt(ringAreaM2(ring)) * 0.18);
+			if (st.roof === 'spire' && tall) {
+				const hs = 10 + 18 * hash01(f.id * 3 + 5);
+				prism(square(centLon, centLat, 0.9), top - 0.2, top + hs, upC, st.accent, st.accent, seed, 1, 2, f.height + hs);
+				tallest = Math.max(tallest, f.height + hs);
+			} else if (st.roof === 'pad' && f.height >= st.minTall && ringAreaM2(ring) > 400) {
+				prism(square(centLon, centLat, Math.max(2.5, half * 1.6)), top - 0.2, top + 0.45, upC, st.accent, st.accent, seed, 1, 2, f.height + 0.45);
+			} else if (st.roof === 'crown' && tall && n <= 12) {
+				const rim = scaled(ring, centLon, centLat, 0.85);
+				prism(rim, top - 0.2, top + 1.6, upC, [0.1, 0.12, 0.2], [0.07, 0.09, 0.14], seed, 0.4, 0, f.height + 1.6);
+			}
 		}
-		// flat roof
-		const contour = ring.map(([lon, lat]) => new THREE.Vector2((lon - centLon) * 111320 * Math.cos(rad(centLat)), (lat - centLat) * 110574));
-		const tris = THREE.ShapeUtils.triangulateShape(contour, []);
-		const roofBase = pos.length / 3;
-		for (const [lon, lat] of ring) { const p = rel(lat, lon, topZ); pos.push(p[0], p[1], p[2]); nrm.push(upC.x, upC.y, upC.z); col.push(lin(tint[0] * 0.78), lin(tint[1] * 0.78), lin(tint[2] * 0.78)); }
-		for (const t of tris) idx.push(roofBase + t[0], roofBase + t[1], roofBase + t[2]);
 		tallest = Math.max(tallest, f.height); count++;
 	}
 	return {
 		center, positions: new Float32Array(pos), normals: new Float32Array(nrm), colors: new Float32Array(col), indices: new Uint32Array(idx),
+		uvs: new Float32Array(uvs), fx: new Float32Array(fxs),
 		buildings: count, triangles: idx.length / 3, tallest,
 	};
 }

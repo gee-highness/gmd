@@ -1,0 +1,81 @@
+// src/lib/fly/earth/future/facade.ts
+// The 2185 facade, drawn entirely in the fragment shader so a building costs no extra geometry: windows (4 grid types), tinted glass by day,
+// lit windows at night, neon roof edges, shopfront glow, corner stripes and glowing roof furniture (spires, pads). Patches a standard or
+// Lambert material through onBeforeCompile so fog, shadows and tone mapping keep working. Per-vertex inputs come from `extrudeBuildings(..., {future})`:
+//   bUv = (metres along the wall, metres above the base), bFx = (styleIndex + seed, surface, neon, building height).
+
+import * as THREE from 'three';
+import { STYLES } from './styles';
+
+export interface FacadeUniforms {
+	/** 0 = day … 1 = full night. */
+	uNight: { value: number };
+	uTime: { value: number };
+	uAccent: { value: THREE.Vector3[] };
+}
+
+export const makeFacadeUniforms = (): FacadeUniforms => ({
+	uNight: { value: 0 },
+	uTime: { value: 0 },
+	uAccent: { value: STYLES.map((s) => new THREE.Vector3(Math.pow(s.accent[0], 2.2), Math.pow(s.accent[1], 2.2), Math.pow(s.accent[2], 2.2))) },
+});
+
+/** Night factor from the Sun's elevation (degrees): lit windows start at civil twilight and are full by −8°. */
+export const nightFactor = (sunElevationDeg: number): number => { const x = Math.min(1, Math.max(0, (2 - sunElevationDeg) / 10)); return x * x * (3 - 2 * x); };
+
+const N = STYLES.length;
+
+export function applyFacade(mat: THREE.Material, u: FacadeUniforms) {
+	mat.onBeforeCompile = (shader) => {
+		shader.uniforms.uNight = u.uNight; shader.uniforms.uTime = u.uTime; shader.uniforms.uAccent = u.uAccent;
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', '#include <common>\nattribute vec2 bUv;\nattribute vec4 bFx;\nvarying vec2 vBUv;\nvarying vec4 vBFx;')
+			.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBUv = bUv; vBFx = bFx;');
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', `#include <common>
+varying vec2 vBUv;
+varying vec4 vBFx;
+uniform float uNight;
+uniform float uTime;
+uniform vec3 uAccent[${N}];
+float bh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+			.replace('#include <color_fragment>', `#include <color_fragment>
+vec3 bGlow = vec3(0.0);
+{
+	float sIdx = floor(vBFx.x + 0.0005);
+	float seed = fract(vBFx.x);
+	vec3 accent = uAccent[int(clamp(sIdx, 0.0, ${N}.0 - 1.0))];
+	float surface = vBFx.y, neon = vBFx.z, H = vBFx.w;
+	if (surface > 1.5) {
+		diffuseColor.rgb = accent * 0.35;
+		bGlow = accent * (1.4 + 0.5 * sin(uTime * 3.0 + seed * 40.0));
+	} else if (surface < 0.5) {
+		float kind = floor(seed * 4.0);
+		vec2 cell = kind < 1.0 ? vec2(2.4, 3.3) : kind < 2.0 ? vec2(3.0, 3.3) : kind < 3.0 ? vec2(1.6, 3.6) : vec2(1.2, 1.8);
+		vec2 g = vBUv / cell; vec2 f = fract(g); vec2 id = floor(g);
+		float win = kind < 1.0 ? step(0.22, f.y) * step(f.y, 0.78)
+			: kind < 3.0 ? step(0.14, f.x) * step(f.x, 0.86) * step(0.2, f.y) * step(f.y, 0.8)
+			: step(0.06, f.x) * step(f.x, 0.94) * step(0.08, f.y) * step(f.y, 0.92);
+		// Far away the grid would shimmer: blend it to its average (about half glass) as the cells shrink below a few pixels.
+		float fw = max(fwidth(g.x), fwidth(g.y));
+		win = mix(win, 0.6, smoothstep(0.3, 0.8, fw));
+		float glass = 0.55 + 0.45 * fract(seed * 7.0);
+		float lit = step(0.42, bh(id + seed * 91.0));
+		vec3 dayGlass = mix(vec3(0.03, 0.06, 0.1), vec3(0.2, 0.32, 0.45), bh(id.yx + seed));
+		diffuseColor.rgb = mix(diffuseColor.rgb, dayGlass, win * glass);
+		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), bh(id + 3.7)) * 1.5;
+		float roofEdge = step(H - vBUv.y, 1.1) * step(0.5, neon);
+		float shop = step(vBUv.y, 3.6) * step(0.55, fract(seed * 13.0));
+		float stripe = step(mod(vBUv.x + seed * 30.0, 34.0), 0.45) * step(0.7, fract(seed * 5.0));
+		bGlow += accent * (roofEdge * 1.6 + shop * 0.9 + stripe * 1.2) * (0.3 + 0.7 * uNight);
+	} else {
+		// Roofs: panel seams and a pulsing beacon at night.
+		vec2 r = fract(vBUv / 6.0);
+		diffuseColor.rgb *= 0.9 + 0.1 * step(0.06, min(r.x, r.y));
+	}
+}`)
+			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;');
+	};
+	mat.customProgramCacheKey = () => 'facade-v1';
+	mat.needsUpdate = true;
+}

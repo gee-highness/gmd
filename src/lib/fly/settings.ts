@@ -18,6 +18,9 @@ export interface FlySettings {
 	audioMuted: boolean;
 	audioVolume: number; // 0..1
 	firstFlightDone: boolean;
+	/** Pilot callsign and home launch hub (`hub-…`), chosen on the first-launch welcome screen. Empty until then. */
+	callsign: string;
+	homeHub: string;
 }
 
 export const DEFAULT_SETTINGS: FlySettings = {
@@ -33,6 +36,8 @@ export const DEFAULT_SETTINGS: FlySettings = {
 	audioMuted: false,
 	audioVolume: 0.6,
 	firstFlightDone: false,
+	callsign: '',
+	homeHub: '',
 };
 
 const STORAGE_KEY = 'fly.settings.v1';

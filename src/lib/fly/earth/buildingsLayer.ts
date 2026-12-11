@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { type Cell, CELL_DEG, OVERPASS_ENDPOINTS, cellKey, cellOf, extrudeBuildings, overpassQuery, parseOverpass } from './buildings';
 import type { LocalFrame } from './frame';
 import { ResourceTracker, geometryBytes } from '../stream';
+import { applyFacade, makeFacadeUniforms } from './future/facade';
 
 export interface BuildingStats { cells: number; buildings: number; loading: boolean; failed: number; estimatedShare: number }
 
@@ -33,12 +34,15 @@ export class BuildingsLayer {
 	readonly root = new THREE.Group();
 	private recs = new Map<string, CellRec>();
 	private material: THREE.Material;
+	/** Shared with the facade shader: set `facade.uNight.value` (0 day … 1 night) and `facade.uTime.value` every frame. */
+	readonly facade = makeFacadeUniforms();
 	private busy = false;
 	private disposed = false;
 	enabled = true;
 
 	constructor(private deps: BuildingsDeps, private tracker: ResourceTracker, private ground: (latDeg: number, lonDeg: number) => number | null, private maxCells = 16, cheap = false) {
 		this.material = cheap ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 });
+		applyFacade(this.material, this.facade);
 		this.tracker.track(this.material, 'buildings', 'material');
 	}
 
@@ -80,16 +84,18 @@ export class BuildingsLayer {
 			this.busy = false;
 			if (this.disposed) return;
 			const fps = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
-			const geo = extrudeBuildings(fps, r.cell, (la, lo) => this.ground(la, lo) ?? 0);
+			const geo = extrudeBuildings(fps, r.cell, (la, lo) => this.ground(la, lo) ?? 0, { future: true });
 			r.buildings = geo.buildings; r.estimated = fps.filter((f) => f.estimated).length;
 			if (geo.triangles > 0) {
 				const g = new THREE.BufferGeometry();
 				g.setAttribute('position', new THREE.BufferAttribute(geo.positions, 3));
 				g.setAttribute('normal', new THREE.BufferAttribute(geo.normals, 3));
 				g.setAttribute('color', new THREE.BufferAttribute(geo.colors, 3));
+				g.setAttribute('bUv', new THREE.BufferAttribute(geo.uvs, 2));
+				g.setAttribute('bFx', new THREE.BufferAttribute(geo.fx, 4));
 				g.setIndex(new THREE.BufferAttribute(geo.indices, 1));
 				g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), (CELL_DEG * 111320) * 1.2 + geo.tallest);
-				this.tracker.track(g, 'buildings', 'geometry', geometryBytes(geo.positions.length / 3, geo.indices.length, 9), 'tiles');
+				this.tracker.track(g, 'buildings', 'geometry', geometryBytes(geo.positions.length / 3, geo.indices.length, 15), 'tiles');
 				const mesh = new THREE.Mesh(g, this.material);
 				mesh.castShadow = false; mesh.receiveShadow = true; mesh.visible = false;
 				this.root.add(mesh); r.mesh = mesh; r.center = geo.center;
@@ -122,3 +128,4 @@ export class BuildingsLayer {
 		this.recs.clear(); this.tracker.unloadOwner('buildings'); this.root.clear();
 	}
 }
+export { nightFactor } from './future/facade';

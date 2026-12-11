@@ -160,6 +160,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         const { loadTerrariumTile } = await import('@/lib/fly/earth/terrarium');
         const { LocalFrame } = await import('@/lib/fly/earth/frame');
         const { Dust } = await import('@/lib/fly/earth/dust');
+        const { SkyTraffic } = await import('@/lib/fly/earth/future/traffic');
         const { PackSource } = await import('@/lib/fly/pack/reader');
         const { makeOfflineFirstHeightLoader } = await import('@/lib/fly/pack/heights');
         const { makeOfflineFirstImageLoader } = await import('@/lib/fly/pack/imagery');
@@ -217,6 +218,8 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         scene.add(manager.root);
         const buildings = new bl.BuildingsLayer({ fetchJson: bl.overpassFetch as never }, manager.tracker, (la, lo) => manager.field.height(lo, la), 16, lowQ);
         scene.add(buildings.root);
+        // 2185: flying cars on sky lanes over built-up ground. One draw call; the count is a fraction of the density below.
+        const traffic = new SkyTraffic({ count: lowQ ? 200 : 520 }); scene.add(traffic.mesh);
 
         const dust = new Dust(); scene.add(dust.points);
         const audio = new FlightAudio();
@@ -413,6 +416,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
           const sunElev = (Math.asin(Math.max(-1, Math.min(1, sunLocal.dot(upLocal)))) * 180) / Math.PI;
           const camAlt = Math.max(1, cg.h);
           if (t - litAt > 250) { litAt = t; lit = light.lightingFor(camAlt, sunElev); }
+          buildings.facade.uNight.value = bl.nightFactor(sunElev); buildings.facade.uTime.value = t / 1000;
           renderer.toneMappingExposure += (lit.exposure - renderer.toneMappingExposure) * Math.min(1, dt * 1.5);
           sunLight.color.setRGB(lit.sunColor[0], lit.sunColor[1], lit.sunColor[2]);
           sunLight.intensity = lit.sunIntensity;
@@ -432,6 +436,10 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
           manager.pinUnderfoot(tel.lat, tel.lon, tel.altitudeMsl);
           manager.update(frame, camera, [camEcef.x, camEcef.y, camEcef.z], renderer.domElement.height, t);
           buildings.update(frame, tel.lat, tel.lon, tel.altitudeAgl, t, manager.stats.underfootReady);
+          {
+            const bst = buildings.stats;
+            traffic.update(t / 1000, shipLocal, shipLocal.y - tel.altitudeAgl, tel.lat, tel.lon, tel.altitudeAgl, bst.cells > 0 ? bst.buildings / bst.cells / 220 : 0);
+          }
 
           renderer.render(scene, camera);
           if (t - hudAt > (lowQ ? 300 : 120)) {
@@ -459,12 +467,12 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         };
         raf = requestAnimationFrame(loop);
         setReady(true);
-        (window as unknown as { __earth?: unknown }).__earth = { state, manager, buildings, model, teleport, get lit() { return lit; } };
+        (window as unknown as { __earth?: unknown }).__earth = { state, manager, buildings, traffic, model, teleport, get lit() { return lit; } };
         cleanup = () => {
           cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
           window.removeEventListener('pointerdown', resumeAudio); window.removeEventListener('keydown', resumeAudio);
           actions.current = null; delete (window as unknown as { __earth?: unknown }).__earth;
-          model.dispose(); dust.dispose(); buildings.dispose(); manager.dispose(); sky.dispose(); renderer.dispose(); canvas.remove(); audio.dispose();
+          model.dispose(); dust.dispose(); traffic.dispose(); buildings.dispose(); manager.dispose(); sky.dispose(); renderer.dispose(); canvas.remove(); audio.dispose();
         };
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Earth could not start on this device.');
