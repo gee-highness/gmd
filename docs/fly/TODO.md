@@ -292,6 +292,29 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] Joystick/HOTAS profiles library, VR feasibility study
 
 ---
+## Ideas backlog (added 2026-12-11; top five marked ★ are scheduled first)
+Each item lists the phase that should own it.
+- [ ] ★ "Why does it fly?" card on every ship: tap a part, see its engineering reason (thrust line, heat path, tank placement) (P11, P15)
+- [ ] ★ Dyson swarm as shared progress: launched collectors become visible in the sky and lower power prices (P13, P5)
+- [ ] ★ Lane-jump interdiction mini-game: fight, bribe, dump cargo and run, or jam the snare (P4, P14)
+- [ ] ★ Rumour-based law: NPCs gossip about crimes and heroics, stories distort as they spread, repainting matters (P12, P14)
+- [ ] ★ A Vault that grows: shabby bay to high-tech fleet hall, more robots and automation per upgrade (P7)
+- [ ] Finish-first rule: a complete offline game playable in hours; no feature ships half-built (P18)
+- [ ] Real Earth under the fiction: fly over your own street in 2185, hometown launch hub Mbabane Hub (P5)
+- [ ] Ship personality: each ship has a real quirk from its design (gamepad hauler rolls hard, wallows in pitch); light bar mirrors load (P10, P11)
+- [ ] Cargo-shift lesson: unsecured crates slide under hard burns; pirates read sloppy holds (P9, P14)
+- [ ] Visible, fixable damage: find leaks by hiss and frost, patch on EVA (P4, P9)
+- [ ] Photo mode and replay for every launch from the Vault (P15)
+- [ ] Dockside recurring characters per hub (fuel-depot veteran, rival hauler, a secret fence), ML tactics + authored arcs (P12, P13)
+- [ ] In-game economy newsfeed driven by the real simulation (P13, P15)
+- [ ] Time-capsule events on real dates (Moon landing anniversary at Tranquility, real solar storms) (P13)
+- [ ] Hangar tool robots with endearing animations as mascots (P7)
+- [ ] Tourist Mode: auto-flight, guided tours, no combat (P15)
+- [ ] Phone-first touch scheme as good as the controller scheme (P15)
+- [ ] Second small game on UMOYA (Moon rover racer) to prove engine reuse (P20)
+- [ ] Siswati/Nguni identity in ship names, hubs and soundtrack; native-speaker review (P0, P16)
+
+---
 ## Existing work carried in (from `CONTINUE.md`)
 - [x] `/stars` Milky Way + time machine + 3D Solar System
 - [x] Universal gamepad layer, DS4 profiles, `/controller` page
