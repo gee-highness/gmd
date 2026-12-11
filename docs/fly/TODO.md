@@ -201,12 +201,12 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] AI can't cheat physics: shared thruster/fuel model (test)
 
 ## P13 — Economy, missions, progression (R8, R9, R13)
-- [ ] Commodity data (~60) with prices, legality, volume/mass, decay
-- [ ] Market sim: production/consumption, stock, price curves, route propagation, events
-- [ ] Player market impact + recovery; anti-exploit arbitrage test
-- [ ] Offline catch-up simulation with bounded error (documented + tested)
-- [ ] Faction + reputation system (six factions)
-- [ ] Mission schema + generator (seeded) + job boards at stations/hubs
+- [x] (logic, `game/economy.ts`) Commodity data (~60) with prices, legality, volume/mass, decay
+- [x] (logic) Market sim: production/consumption, stock, price curves, route propagation, events
+- [x] (logic) Player market impact + recovery; anti-exploit arbitrage test
+- [x] (logic) Offline catch-up simulation with bounded error (documented + tested)
+- [x] (logic, `game/factions.ts`) Faction + reputation system (six factions)
+- [x] (logic, `game/missions.ts`; job-board UI not built) Mission schema + generator (seeded) + job boards at stations/hubs
 - [ ] Mission classes (§13): cargo (Earth↔Moon, station, surface, special cargo)
 - [ ] Mars Line departure hand-offs (v1) with story payoff
 - [ ] Satellite: deploy, retrieve, repair, refuel, debris cleanup
@@ -219,15 +219,15 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] Crime: hijack, interdict, smuggle, steal, sabotage, protection racket, pirate base raids
 - [ ] Tourism/racing/exploration missions, record challenges
 - [ ] Three story arcs: *First Ship*, *Swarm Heirs*, *Grey Anchor* (branching, no forced hero)
-- [ ] Progression curve (§14): starter 5,000 cr; targets 30k @45 min, hauler @~3 h, 2M @~12 h, 25M @~45 h
-- [ ] Balance harness: simulated players measuring cr/min per mission, exploit band ≤ 25 %
+- [x] (logic) Progression curve (§14): starter 5,000 cr; targets 30k @45 min, hauler @~3 h, 2M @~12 h, 25M @~45 h
+- [x] (logic) Balance harness: simulated players measuring cr/min per mission, exploit band ≤ 25 %
 - [ ] Tutorial (the first-ship missions), hints, difficulty presets
-- [ ] **Cheats panel + console** (add credits, unlock all, free ships/parts/paint, unlimited fuel/ammo, no damage/heat, skip step, teleport, spawn ship, set date/weather/event, clear wanted, set rep, instant upgrades, fast-forward economy, free camera); sandbox flag on saves
+- [x] (logic, `game/cheats.ts`; panel UI not built) **Cheats panel + console** (add credits, unlock all, free ships/parts/paint, unlimited fuel/ammo, no damage/heat, skip step, teleport, spawn ship, set date/weather/event, clear wanted, set rep, instant upgrades, fast-forward economy, free camera); sandbox flag on saves
 - [ ] Achievements + career log + statistics
 
 ## P14 — Law, crime, black market (R13, R16)
-- [ ] Crime event model, witness evidence, report with description accuracy (class, colour, transponder, silhouette)
-- [ ] Report propagation delay/degradation (range, jammers)
+- [x] (logic) Crime event model, witness evidence, report with description accuracy (class, colour, transponder, silhouette)
+- [x] (logic: evidence degrades with range, jammer, recolour; delay not modelled) Report propagation delay/degradation (range, jammers)
 - [ ] Law NPC investigation by description; patrols, scans, checkpoints
 - [ ] Wanted levels 0–5 with graduated response; bounty system; fines/confiscation (no jail dead-end); pay-off at courts
 - [ ] Evasion: repaint, transponder swap, signature management, dead-space hiding, lawless stations
