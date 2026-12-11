@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { type Cell, CELL_DEG, OVERPASS_ENDPOINTS, cellKey, cellOf, extrudeBuildings, overpassQuery, parseOverpass } from './buildings';
 import type { LocalFrame } from './frame';
 import { ResourceTracker, geometryBytes } from '../stream';
+import { proceduralFootprints } from './future/procCity';
 import { SolidIndex } from './collision';
 import { applyFacade, makeFacadeUniforms } from './future/facade';
 
@@ -87,7 +88,9 @@ export class BuildingsLayer {
 			clearTimeout(timer);
 			this.busy = false;
 			if (this.disposed) return;
-			const fps = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
+			// Mapped buildings where the map has them; a procedural 2185 skyline where it does not. Launch Docks are always added.
+			const mapped = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
+			const fps = [...mapped, ...proceduralFootprints(r.cell, { fill: mapped.length < 15, isLand: (la, lo) => (this.ground(la, lo) ?? 0) > 0.5 })];
 			const geo = extrudeBuildings(fps, r.cell, (la, lo) => this.ground(la, lo) ?? 0, { future: true });
 			this.solids.setOwner(r.key, geo.solids);
 			r.buildings = geo.buildings; r.estimated = fps.filter((f) => f.estimated).length;

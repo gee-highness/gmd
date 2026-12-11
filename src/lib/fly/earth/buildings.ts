@@ -195,6 +195,17 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 			const group = PALETTE[GROUP[f.kind] ?? 'commercial'] ?? PALETTE.commercial;
 			const tint = group[Math.abs(f.id) % group.length];
 			prism(ring, lowZ, topZ, upC, tint, [tint[0] * 0.78, tint[1] * 0.78, tint[2] * 0.78], 0, 0, 0, f.height);
+		} else if (f.kind === 'dock') {
+			// Launch Dock: a dark steel tower with glass bands, a wider cantilevered flat pad on top, a glowing H marker and a corner beacon mast.
+			const steel = [0.16, 0.19, 0.26], cyan = [0.1, 0.85, 1.0], seed = STYLES.findIndex((s) => s.id === 'koyo') + 0.5;
+			prism(ring, lowZ, topZ, upC, steel, steel, seed, 1, 0, f.height);
+			const slab = scaled(ring, centLon, centLat, 1.3);
+			prism(slab, topZ - 3, topZ + 0.4, upC, [0.22, 0.25, 0.32], [0.2, 0.22, 0.28], seed, 0.2, 0, f.height + 0.4);
+			const sz = Math.sqrt(ringAreaM2(ring));
+			prism(square(centLon, centLat, sz * 0.22), topZ + 0.3, topZ + 0.5, upC, cyan, cyan, seed, 1, 2, f.height + 0.5);
+			const cx = centLon + (slab[2][0] - centLon) * 0.92, cy = centLat + (slab[2][1] - centLat) * 0.92;
+			prism(square(cx, cy, 0.8), topZ + 0.3, topZ + 28, upC, cyan, cyan, seed, 1, 2, f.height + 28);
+			tallest = Math.max(tallest, f.height + 28);
 		} else {
 			const st = pickStyle(f.id, f.kind, centLat, centLon);
 			const wall = wallColour(st, f.id), seed = STYLES.indexOf(st) + 0.999 * hash01(f.id * 7 + 11);

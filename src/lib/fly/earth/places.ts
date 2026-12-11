@@ -2,7 +2,7 @@
 // Starting points. Coordinates are public-domain geographic facts (to ~0.01°, i.e. about a kilometre); the real terrain supplies the height.
 // Chosen to show different things: mountains, desert, ocean, cities, extremes, both hemispheres, near both poles.
 
-export interface Place { id: string; name: string; lat: number; lon: number; heading: number; blurb: string }
+export interface Place { id: string; name: string; lat: number; lon: number; heading: number; blurb: string; /** Spawn height above the ground (m): set for rooftop docks. */ alt?: number }
 
 export const PLACES: Place[] = [
 	{ id: 'zurich', name: 'Zürich, Switzerland', lat: 47.3769, lon: 8.5417, heading: 180, blurb: 'A lake city below the Alps.' },
@@ -26,8 +26,13 @@ export const PLACES: Place[] = [
 ];
 
 import { HUBS } from './hubs';
+import { CITIES } from './future/cities';
+import { docksOf } from './future/procCity';
 
 /** The 2185 launch cities are also start places (and show in the place picker). */
 PLACES.push(...HUBS);
+
+/** Every world city's main Launch Dock is a place too: you spawn on its rooftop pad. */
+PLACES.push(...CITIES.map((c): Place => { const d = docksOf(c)[0]; return { id: `${c.id}-dock`, name: `${c.name} Dock, ${c.country}`, lat: d.lat, lon: d.lon, heading: 0, alt: d.height + 3, blurb: `Launch Dock ${d.height} m above ${c.name}.` }; }));
 
 export const placeById = (id: string) => PLACES.find((p) => p.id === id);

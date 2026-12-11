@@ -91,6 +91,8 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Flying cars: one InstancedMesh, lanes computed in the vertex shader (`future/lanes.ts`), ~1 draw call, no per-car CPU. **Visual only for now: no car collision** (deferred, see below)
 - [x] 12 launch hubs + country table (`earth/hubs.ts`); first-launch Welcome screen picks the start hub (callsign + country / geolocation / hub list); `settings.homeHub`
 - [x] Hitboxes follow geometry: building solids emitted from the exact drawn prisms; ship spheres fitted from the Kestrel mesh; roof landings; hull vs terrain
+- [x] **World cities + Launch Docks (2185):** 160-city offline table (`future/cities.ts`), procedural skylines where map data is missing (`future/procCity.ts`: rotated street grids, density/height by distance from the core and city size, water skipped), and every city has a main Dock tower plus 4 satellite docks (steel tower, cantilevered flat pad, cyan H marker, beacon mast; landable). Each main dock is a spawn place (`city-<name>-dock`).
+- [ ] Next for the world: replace procedural skylines with offline vector packs (P2), regional architecture palettes per culture, canal/river-aware layouts, megastructures (orbital-lift tether anchors, arcologies)
 - [ ] Deferred: flying-car collision; more brands, billboards/holo ads; street-level traffic; offline vector packs (Overpass is unreachable offline); planet-surface missions are possible but less cost-effective than orbit hops (gravity), tune in P13
 - [ ] Offline Earth tile path wired to packs (P2)
 - [ ] Hub framework: pad field, hangar district, market, fuel farm, skyline kit, traffic, ground vehicles
