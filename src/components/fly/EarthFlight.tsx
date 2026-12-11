@@ -570,7 +570,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
               if (!notes.length) return null;
               return <Text {...glass} px={3} py={1} fontSize="xs" color="orange.200" title="Some map data could not be reached from here: the ground may be flat sea level instead of real terrain, with estimated colours and no 3D buildings." data-testid={hud.offline ? 'earth-offline' : 'earth-data-note'}>⚠ Live map data unreachable: {notes.join(' · ')}</Text>;
             })()}
-            {hud && hud.buildings > 0 && <Text {...glass} px={3} py={1} fontSize="xs" color="content.muted" data-testid="earth-buildings">{hud.buildings} buildings (OpenStreetMap){hud.estimated > 0.05 ? `; heights guessed for ${fmt(hud.estimated * 100)}%` : ''}</Text>}
+            {hud && hud.buildings > 0 && <Text {...glass} px={3} py={1} fontSize="xs" color="content.muted" data-testid="earth-buildings">{hud.buildings} buildings · year 2185</Text>}
           </Flex>
           </Flex>
           
