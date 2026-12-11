@@ -17,6 +17,9 @@ export const THIRD_PERSON_FOV = 55;
 /** Chase offset in the ship's yaw frame: behind and above (metres). */
 export const CHASE_OFFSET = new THREE.Vector3(-13.5, 4.6, 0);
 
+/** Largest ship acceleration (m/s²) that drags the chase camera; beyond it (a hitch, a teleport) the camera is not flung. */
+export const CHASE_ACC_LIMIT = 80;
+
 export interface Pose { pos: THREE.Vector3; quat: THREE.Quaternion }
 
 const smoothstep = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
@@ -63,7 +66,8 @@ export class CameraRig {
 	private blend = 1;
 	private from: Pose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
 	private chasePos = new THREE.Vector3();
-	private chaseVel = new THREE.Vector3();
+	private chaseRel = new THREE.Vector3();
+	private chaseRelVel = new THREE.Vector3();
 	private lean = new THREE.Vector3();
 	private leanVel = new THREE.Vector3();
 	private prevVel = new THREE.Vector3();
@@ -80,7 +84,7 @@ export class CameraRig {
 	/** Re-base: the world origin moved, so every stored world position moves with it. */
 	shift(v: THREE.Vector3) { this.chasePos.add(v); this.from.pos.add(v); this.pose.pos.add(v); }
 	/** Forget the springs (after a teleport) so the camera starts exactly on its target. */
-	snap() { this.started = false; this.blend = 1; this.lean.set(0, 0, 0); this.leanVel.set(0, 0, 0); this.chaseVel.set(0, 0, 0); }
+	snap() { this.started = false; this.blend = 1; this.lean.set(0, 0, 0); this.leanVel.set(0, 0, 0); this.chaseRel.set(0, 0, 0); this.chaseRelVel.set(0, 0, 0); }
 
 	setMode(m: ViewMode) {
 		if (m === this.mode) return;
@@ -97,15 +101,21 @@ export class CameraRig {
 	 */
 	update(dt: number, shipPos: THREE.Vector3, shipQuat: THREE.Quaternion, shipVel: THREE.Vector3, qPa = 0, gForce = 1) {
 		const d = Math.min(0.1, Math.max(0, dt));
-		// Chase camera: critically damped spring toward the target (ω = 3.2 rad/s ⇒ ~0.4 s lag).
-		const target = chaseTarget(shipPos, shipQuat);
-		if (!this.started) { this.chasePos.copy(target); this.started = true; this.prevVel.copy(shipVel); }
+		// Chase camera: a critically damped spring on the camera's position RELATIVE to the ship (ω = 3.2 rad/s ⇒ ~0.4 s lag). Working in the
+		// ship's frame makes the camera independent of speed and of uneven frame times: the ship may cover 30 m in one slow frame and the
+		// camera simply rides along. (The old world-space spring compared the camera with the ship's new position but advanced it with last
+		// frame's velocity, so at 1 km/s it settled ahead of the ship and popped back and forth whenever a frame took longer.)
+		const rel = chaseTarget(shipPos, shipQuat).sub(shipPos); // where the camera wants to be, relative to the ship
+		if (!this.started) { this.chaseRel.copy(rel); this.chaseRelVel.set(0, 0, 0); this.started = true; this.prevVel.copy(shipVel); }
 		const w = 3.2;
-		// Track the ship's velocity too (not only its position), so the camera does not trail further behind the faster the ship goes.
-		const acc = target.clone().sub(this.chasePos).multiplyScalar(w * w).addScaledVector(this.chaseVel.clone().sub(shipVel), -2 * w);
-		this.chaseVel.addScaledVector(acc, d); this.chasePos.addScaledVector(this.chaseVel, d);
+		// The ship's acceleration drags the camera back a little (it trails a ship that accelerates), limited so one odd frame cannot fling it.
+		const shipAcc = shipVel.clone().sub(this.prevVel).divideScalar(Math.max(d, 1e-4));
+		if (shipAcc.length() > CHASE_ACC_LIMIT) shipAcc.setLength(CHASE_ACC_LIMIT);
+		const acc = rel.sub(this.chaseRel).multiplyScalar(w * w).addScaledVector(this.chaseRelVel, -2 * w).sub(shipAcc);
+		this.chaseRelVel.addScaledVector(acc, d); this.chaseRel.addScaledVector(this.chaseRelVel, d);
 		// Keep the chase camera above the ship's feet so it never dips under a landing pad.
-		this.chasePos.y = Math.max(this.chasePos.y, shipPos.y + 1.2);
+		this.chaseRel.y = Math.max(this.chaseRel.y, 1.2);
+		this.chasePos.copy(shipPos).add(this.chaseRel);
 
 		// Head lean from acceleration, expressed in the ship frame (damped spring, ω = 9 rad/s, ζ ≈ 0.8).
 		const a = shipVel.clone().sub(this.prevVel).divideScalar(Math.max(d, 1e-4));

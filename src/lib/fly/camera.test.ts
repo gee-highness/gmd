@@ -43,13 +43,13 @@ describe('third person', () => {
 		expect(rig.pose.pos.distanceTo(chaseTarget(pos, Q))).toBeLessThan(0.05);
 		expect(rig.fov).toBeCloseTo(THIRD_PERSON_FOV, 3);
 	});
-	it('lags behind a fast-moving ship rather than snapping to it', () => {
+	it('trails a ship that accelerates (about a/ω² = 4 m at 40 m/s²) rather than snapping to it', () => {
 		const rig = new CameraRig('third');
-		const pos = v(0, 3, 0);
-		for (let i = 0; i < 120; i++) rig.update(1 / 60, pos, Q, v());
+		const pos = v(0, 3, 0), vel = v(0, 0, 0);
+		for (let i = 0; i < 120; i++) rig.update(1 / 60, pos, Q, vel);
 		const sep0 = rig.pose.pos.distanceTo(chaseTarget(pos, Q));
-		for (let i = 0; i < 30; i++) { pos.x += 1.0; rig.update(1 / 60, pos, Q, v(60, 0, 0)); }
-		expect(rig.pose.pos.distanceTo(chaseTarget(pos, Q))).toBeGreaterThan(sep0 + 0.3);
+		for (let i = 0; i < 60; i++) { vel.x += 40 / 60; pos.x += vel.x / 60; rig.update(1 / 60, pos, Q, vel); }
+		expect(rig.pose.pos.distanceTo(chaseTarget(pos, Q))).toBeGreaterThan(sep0 + 1.5);
 	});
 	it('never dips below the ship', () => {
 		const rig = new CameraRig('third');
@@ -163,4 +163,22 @@ describe('turbulence shake (docs/plan-fly-game-ux.md §4)', () => {
 		expect(off.pose.pos.distanceTo(chaseTarget(pos, q))).toBeLessThan(1e-9);
 		expect(lowAmp).toBeGreaterThan(0);
 	});
+});
+
+describe('chase camera at any speed and frame time (the "camera jumps in front of the ship" bug)', () => {
+	// Before the fix the spring was integrated in world space: at 1 km/s the camera settled AHEAD of the ship and popped by ~10 m on every long frame.
+	for (const speed of [100, 400, 1000, 3000]) {
+		it(`stays exactly ${-CHASE_OFFSET.x} m behind at ${speed} m/s, even with 120 ms hitches every 20th frame`, () => {
+			const rig = new CameraRig('third');
+			const q = new THREE.Quaternion(), vel = new THREE.Vector3(speed, 0, 0), pos = new THREE.Vector3();
+			rig.update(1 / 60, pos, q, vel);
+			let worst = 0;
+			for (let i = 0; i < 1200; i++) {
+				const dt = i % 20 === 19 ? 0.12 : 1 / 60;
+				pos.addScaledVector(vel, dt); rig.update(dt, pos, q, vel);
+				worst = Math.max(worst, Math.abs(rig.pose.pos.x - pos.x - CHASE_OFFSET.x));
+			}
+			expect(worst).toBeLessThan(0.05);
+		});
+	}
 });
