@@ -375,7 +375,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
               // A recall card (below) explains what happened and waits for the pilot to dismiss it, instead of the
               // old silent instant respawn - the physics step is gated on f.crashed above, so the ship holds still.
               setCrashInfo({ speed: pendingEvent.speed, maxVz: ship.landing.maxVz });
-            } else { eventText = pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventUntil = t + 4500; }
+            } else { eventText = pendingEvent.cause === 'car' ? 'Hit a sky-lane car: keep clear of the traffic lanes.' : pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventUntil = t + 4500; }
             audio.touchdown(pendingEvent.speed, ship.landing.maxVz);
             const severity = Math.min(1, pendingEvent.speed / ship.landing.maxVz);
             padHub.rumble({ strong: severity, weak: severity * 0.6, ms: 180 + 220 * severity });
@@ -441,6 +441,19 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
           {
             const bst = buildings.stats;
             traffic.update(t / 1000, shipLocal, shipLocal.y - tel.altitudeAgl, tel.lat, tel.lon, tel.altitudeAgl, bst.cells > 0 ? bst.buildings / bst.cells / 220 : 0);
+            // Flying cars are solid too: bounce off one (the same lane maths the shader draws), and a hard hit is a 'rough' event or a crash.
+            const hitCar = traffic.collide(4);
+            if (hitCar && !state.landed) {
+              const vL = shipLocal.clone().copy(state.vel).applyMatrix4(frame.inverse);
+              const vn = (vL.x - hitCar.vx) * hitCar.nx + vL.y * hitCar.ny + (vL.z - hitCar.vz) * hitCar.nz;
+              if (vn < 0) {
+                const carN = shipLocal.clone().set(hitCar.nx, hitCar.ny, hitCar.nz);
+                vL.addScaledVector(carN, -vn * 1.3);
+                state.vel.copy(vL.applyMatrix4(frame.basis));
+                if (-vn >= 3 && !state.event) state.event = { kind: -vn >= 12 ? 'crash' : 'rough', speed: -vn, time: state.time, cause: 'car' };
+              }
+              state.pos.addScaledVector(shipLocal.clone().set(hitCar.nx, hitCar.ny, hitCar.nz).applyMatrix4(frame.basis), hitCar.depth); // push clear of the car
+            }
           }
 
           renderer.render(scene, camera);
@@ -651,11 +664,6 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
               {hud?.space && <Text>IN SPACE</Text>}
             </Flex>
               </Flex>
-            )}
-            {(details || helpOpen) && !isTouch && (
-            <Text fontSize="10px" color="content.muted" alignSelf="flex-start" maxW={helpOpen && inputKind === 'keys' ? 'calc(100% - 290px)' : '900px'} data-testid="earth-credits">
-              Elevation: Mapzen/AWS Terrain Tiles (SRTM, GEBCO and others) · Imagery: Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), NASA GIBS Blue Marble · Buildings: © OpenStreetMap contributors (ODbL) · Sun: astronomy-engine · Atmosphere: US Standard 1976. No wind or weather yet.
-            </Text>
             )}
           </Flex>
           {minimapOn && hud && <Minimap lat={hud.lat} lon={hud.lon} heading={hud.heading} agl={hud.agl} glass={glass} trail={trail} onSelectPlace={(la, lo) => actions.current?.teleport(la, lo, 0)} />}

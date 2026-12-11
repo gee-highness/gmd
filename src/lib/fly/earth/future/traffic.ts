@@ -4,7 +4,7 @@
 // uniforms per frame. The number drawn scales with how built-up the ground below is, and nothing is drawn above 1.4 km or over open land.
 
 import * as THREE from 'three';
-import { LANE_M, PERIOD_M, RANGE_M, makeCars } from './lanes';
+import { type CarSpec, carOffset, LANE_M, PERIOD_M, RANGE_M, makeCars } from './lanes';
 
 export interface TrafficOptions { count: number; seed?: number }
 
@@ -50,12 +50,15 @@ export class SkyTraffic {
 	private uniforms = {
 		uTime: { value: 0 }, uShipG: { value: new THREE.Vector2() }, uShip: { value: new THREE.Vector3() }, uGroundY: { value: 0 }, uRange: { value: RANGE_M },
 	};
+	private cars: CarSpec[] = [];
+	private shipG = new THREE.Vector2(); private tNow = 0; private groundY = 0; private shipL = new THREE.Vector3(); private nVis = 0;
 	private lat0 = 0; private kx = 111320; private ready = false;
 	readonly count: number;
 
 	constructor(opts: TrafficOptions) {
 		let s = (opts.seed ?? 2185) >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
 		const cars = makeCars(opts.count, rnd);
+		this.cars = cars;
 		const geo = carGeometry();
 		const lane = new Float32Array(cars.length * 4), misc = new Float32Array(cars.length * 2), tint = new Float32Array(cars.length * 3);
 		cars.forEach((c, i) => {
@@ -109,7 +112,29 @@ uniform float uTime; uniform vec2 uShipG; uniform vec3 uShip; uniform float uGro
 		this.mesh.count = n; this.mesh.visible = n > 0;
 		if (n === 0) return;
 		const E = (((lonDeg * this.kx) % PERIOD_M) + PERIOD_M) % PERIOD_M, N = (((latDeg * 110574) % PERIOD_M) + PERIOD_M) % PERIOD_M;
+		this.tNow = t; this.nVis = n; this.shipG.set(E, N); this.groundY = groundLocalY; this.shipL.copy(shipLocal);
 		this.uniforms.uTime.value = t; this.uniforms.uShipG.value.set(E, N); this.uniforms.uShip.value.copy(shipLocal); this.uniforms.uGroundY.value = groundLocalY;
+	}
+
+	/**
+	 * Hitbox of the cars the shader draws: the same lane maths (lanes.ts carOffset, ×1.7 body, same bob), evaluated on the CPU for the visible
+	 * cars only. Returns the nearest car overlapping a sphere of `shipR` at the last `update` position, as the push-out direction (unit,
+	 * render frame: x east, y up, z south) and the car's velocity (m/s, render frame), or null. A car's own size is a 3.4 m sphere (body 6.8 m long).
+	 */
+	collide(shipR: number): { nx: number; ny: number; nz: number; depth: number; vx: number; vz: number } | null {
+		if (this.nVis === 0) return null;
+		const R = shipR + 3.4;
+		let best: { nx: number; ny: number; nz: number; depth: number; vx: number; vz: number } | null = null;
+		for (let i = 0; i < this.nVis; i++) {
+			const c = this.cars[i], o = carOffset(c.axis, c.laneOffset, c.phase, c.speed, this.tNow, this.shipG.x, this.shipG.y);
+			if (o.fade < 0.5 || Math.abs(o.east) > R || Math.abs(o.north) > R) continue; // ship is at (0,0) of the offset frame
+			const y = this.groundY + c.height + 0.7 * Math.sin(this.tNow * 0.7 + c.bob * 6.2831) - this.shipL.y;
+			const dx = -o.east, dy = -y, dz = o.north; // ship minus car, render frame (z = south = −north)
+			const d = Math.hypot(dx, dy, dz);
+			if (d >= R || d < 1e-6) continue;
+			if (!best || R - d > best.depth) best = { nx: dx / d, ny: dy / d, nz: dz / d, depth: R - d, vx: c.axis === 0 ? c.speed : 0, vz: c.axis === 0 ? 0 : -c.speed };
+		}
+		return best;
 	}
 
 	dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.dispose(); }

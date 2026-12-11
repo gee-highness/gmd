@@ -9,6 +9,7 @@ import FlightArena from './FlightArena';
 import EarthFlight from './EarthFlight';
 import { useLandscape, useTouchDevice } from './useLandscape';
 import Welcome from './Welcome';
+import Credits from './Credits';
 import { loadSettings } from '@/lib/fly/settings';
 import { profile } from '@/data/profile';
 
@@ -69,6 +70,7 @@ export default function FlyApp() {
 
   return (
     <>
+      <Credits awake={awake} />
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
       {mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} />}
       <IconButton

@@ -31,7 +31,7 @@ export interface EarthState {
 	gear: boolean;
 	landed: boolean;
 	time: number;
-	event: null | { kind: 'landed' | 'rough' | 'crash'; speed: number; time: number; /** What was hit: the ground under the feet, terrain by the hull, or a building. */ cause?: 'ground' | 'terrain' | 'building' };
+	event: null | { kind: 'landed' | 'rough' | 'crash'; speed: number; time: number; /** What was hit: the ground under the feet, terrain by the hull, or a building. */ cause?: 'ground' | 'terrain' | 'building' | 'car' };
 	hover: number;
 	main: number;
 	/** Forward thrust, newtons, signed (negative while braking). */
