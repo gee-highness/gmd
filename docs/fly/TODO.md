@@ -208,6 +208,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] (logic, `game/factions.ts`) Faction + reputation system (six factions)
 - [x] (logic, `game/missions.ts`; job-board UI not built) Mission schema + generator (seeded) + job boards at stations/hubs
 - [ ] Mission classes (§13): cargo (Earth↔Moon, station, surface, special cargo)
+- [x] (logic, `game/transfers.ts`, reuses the `/stars` solar engine: real 2185 positions, Hohmann time/Δv, launch-window quality, light delay, Mars dust) Transfer pricing for Earth↔Moon and planet↔planet
 - [ ] Mars Line departure hand-offs (v1) with story payoff
 - [ ] Satellite: deploy, retrieve, repair, refuel, debris cleanup
 - [ ] Construction: stations, solar farms, mass driver alignment, power lines, telescopes, pads, habitats, truss welding
