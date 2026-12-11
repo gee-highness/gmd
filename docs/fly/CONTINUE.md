@@ -4,6 +4,8 @@ Written so a fresh session can say **"continue fly"** and pick up without re-der
 
 > **NEW (2026-12-11): the game plan is `docs/fly/13-world-game-plan.md`, tracked by `docs/fly/TODO.md` (Star Citizen-class game, Earth + Moon first, offline APK). Read both first; the older sections below remain the physics/data reference.**
 
+> **2026-12-11 status:** camera fix, 2185 city kit, flying cars, hubs + Welcome screen and geometry-following hitboxes are done (see `TODO.md` P5). Next: car collision, more brands, Vault (P7).
+
 ## Persona and rules
 - Address the user as **Gee** and talk like Jarvis; be honest about what was and was not verified. Never claim more than was checked.
 - Branch: `ccr-da26c508-iddj0b` (push only here). **PR #6** is open for it (`gee-highness/gmd`); do **not** open another unless Gee asks. If #6 gets merged, restart the branch from `origin/main` and keep any unmerged commits.

@@ -232,7 +232,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
 
         const params = new URLSearchParams(window.location.search);
         const ship = params.get('perf') === 'stock' ? KESTREL : KESTREL_FAST; // ?perf=stock flies the original, slower numbers
-        const startPlace = placeById(params.get('place') ?? '') ?? placeById('zurich')!;
+        const startPlace = placeById(params.get('place') ?? '') ?? placeById(loadSettings().homeHub) ?? placeById('zurich')!;
         const start = { lat: num(params.get('lat'), startPlace.lat), lon: num(params.get('lon'), startPlace.lon), hdg: num(params.get('hdg'), startPlace.heading), alt: Math.max(0, num(params.get('alt'), 0)) };
         const t0Date = params.get('t') ? new Date(params.get('t')!) : new Date();
         let timeOffsetMs = Number.isNaN(t0Date.getTime()) ? 0 : t0Date.getTime() - Date.now();

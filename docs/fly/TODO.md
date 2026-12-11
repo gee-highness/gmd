@@ -85,6 +85,13 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Orbit insertion test (gravity turn) — existing
 
 ## P5 — Earth world, futuristic (R1)
+> **Decision (2026-12-11): evolve the existing `/fly` game, do not rewrite it.** Done so far (tested, not yet verified on a real GPU):
+- [x] Chase camera no longer jumps ahead of the ship at speed (spring relative to the ship; regression tests 100–3000 m/s with hitches)
+- [x] 2185 city kit: 12 fictional brand styles (`earth/future/styles.ts`), reusable template; facades in the fragment shader (no extra geometry), lit windows at night, neon, roof kits (tiered, spire, pad, garden, crown)
+- [x] Flying cars: one InstancedMesh, lanes computed in the vertex shader (`future/lanes.ts`), ~1 draw call, no per-car CPU. **Visual only for now: no car collision** (deferred, see below)
+- [x] 12 launch hubs + country table (`earth/hubs.ts`); first-launch Welcome screen picks the start hub (callsign + country / geolocation / hub list); `settings.homeHub`
+- [x] Hitboxes follow geometry: building solids emitted from the exact drawn prisms; ship spheres fitted from the Kestrel mesh; roof landings; hull vs terrain
+- [ ] Deferred: flying-car collision; more brands, billboards/holo ads; street-level traffic; offline vector packs (Overpass is unreachable offline); planet-surface missions are possible but less cost-effective than orbit hops (gravity), tune in P13
 - [ ] Offline Earth tile path wired to packs (P2)
 - [ ] Hub framework: pad field, hangar district, market, fuel farm, skyline kit, traffic, ground vehicles
 - [ ] The 12 launch cities: Canaveral Gate, Kourou Reach, Mahia Point, Wenchang Ring, Baikonur-Tyuratam, Sriharikota, Esrange Arc, Alcântara, Nairobi Skyport, **Mbabane Hub**, Singapore Sky Dock, Dubai Spire

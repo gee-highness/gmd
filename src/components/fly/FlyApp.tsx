@@ -8,6 +8,8 @@ import Hangar from './Hangar';
 import FlightArena from './FlightArena';
 import EarthFlight from './EarthFlight';
 import { useLandscape, useTouchDevice } from './useLandscape';
+import Welcome from './Welcome';
+import { loadSettings } from '@/lib/fly/settings';
 import { profile } from '@/data/profile';
 
 type Mode = 'hangar' | 'arena' | 'earth';
@@ -20,6 +22,8 @@ type Mode = 'hangar' | 'arena' | 'earth';
 export default function FlyApp() {
   const [mode, setMode] = useState<Mode>('hangar');
   const [full, setFull] = useState(false);
+  const [welcome, setWelcome] = useState(false); // first launch: no home hub chosen yet
+  useEffect(() => { try { if (!loadSettings().homeHub && !new URLSearchParams(window.location.search).has('place')) setWelcome(true); } catch { /* ignore */ } }, []);
   // The corner button only matters when you reach for it: it fades out a few seconds after the pointer stops (any pointer movement or touch brings it back).
   const [awake, setAwake] = useState(true);
   useEffect(() => {
@@ -65,6 +69,7 @@ export default function FlyApp() {
 
   return (
     <>
+      {welcome && <Welcome onDone={() => setWelcome(false)} />}
       {mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} />}
       <IconButton
         position="fixed" zIndex={30} size="sm" variant="glass" onClick={toggleFull} aria-pressed={full} aria-label={full ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'} title={full ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} data-testid="fullscreen-button"
