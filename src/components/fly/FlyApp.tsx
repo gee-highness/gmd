@@ -10,10 +10,12 @@ import EarthFlight from './EarthFlight';
 import { useLandscape, useTouchDevice } from './useLandscape';
 import Welcome from './Welcome';
 import Credits from './Credits';
+import Terminal from './Terminal';
+import HoloStyles from './HoloStyles';
 import { loadSettings } from '@/lib/fly/settings';
 import { profile } from '@/data/profile';
 
-type Mode = 'hangar' | 'arena' | 'earth';
+type Mode = 'hangar' | 'arena' | 'earth' | 'vault';
 
 /**
  * /fly shows the hangar (inspect the ship), the test arena, or the real Earth (`?mode=earth`, optionally `&place=` or `&lat=&lon=`).
@@ -70,9 +72,10 @@ export default function FlyApp() {
 
   return (
     <>
+      <HoloStyles />
       <Credits awake={awake} />
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
-      {mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} />}
+      {mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
       <IconButton
         position="fixed" zIndex={30} size="sm" variant="glass" onClick={toggleFull} aria-pressed={full} aria-label={full ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'} title={full ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} data-testid="fullscreen-button"
         icon={full ? <FiMinimize2 aria-hidden="true" /> : <FiMaximize2 aria-hidden="true" />}

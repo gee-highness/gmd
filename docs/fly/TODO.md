@@ -95,7 +95,10 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] **Built-up cities:** city radius 5 km + 4.6 km·√pop (a 40M megacity ~35 km radius), dense to the edge; the layer holds a 9×9 block of cells low (7×7 mid, 5×5 high; 7×7 on cheap devices), far cells are procedural only (no network), mapped data only for the 3×3 nearest; offline cells fall back to the procedural skyline. Regional architecture (`regionOf`/`REGION_STYLES`), equatorial orbital-lift tether anchors (1.5 km), arcologies in 25M+ cities.
 - [ ] Still open (needs data/network, not possible in this sandbox): offline vector packs replacing procedural skylines (P2); canal/river-aware layouts; street-level detail
 - [ ] (superseded) Next for the world: replace procedural skylines with offline vector packs (P2), regional architecture palettes per culture, canal/river-aware layouts, megastructures (orbital-lift tether anchors, arcologies)
-- [ ] Deferred: flying-car collision; more brands, billboards/holo ads; street-level traffic; offline vector packs (Overpass is unreachable offline); planet-surface missions are possible but less cost-effective than orbit hops (gravity), tune in P13
+- [x] Flying-car collision done (hull spheres vs lane cars, same maths as the shader)
+- [x] **Holograms everywhere:** `HoloStyles` for every 2D panel; in-world hologram billboards + dock screens (see `IMPLEMENTATION_PLAN.md`)
+- [x] Vault terminal (fleet/jobs/market/status/console), saves, career loop on landing
+- [ ] Deferred (old note): more brands, billboards/holo ads; street-level traffic; offline vector packs (Overpass is unreachable offline); planet-surface missions are possible but less cost-effective than orbit hops (gravity), tune in P13
 - [ ] Offline Earth tile path wired to packs (P2)
 - [ ] Hub framework: pad field, hangar district, market, fuel farm, skyline kit, traffic, ground vehicles
 - [ ] The 12 launch cities: Canaveral Gate, Kourou Reach, Mahia Point, Wenchang Ring, Baikonur-Tyuratam, Sriharikota, Esrange Arc, Alcântara, Nairobi Skyport, **Mbabane Hub**, Singapore Sky Dock, Dubai Spire

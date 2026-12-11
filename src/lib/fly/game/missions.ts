@@ -28,6 +28,8 @@ const TITLES: Record<MissionClass, string[]> = {
 };
 
 /** All mission classes in the order the generator cycles. */
+/** 'city-sao-paulo-dock' → 'Sao Paulo' for display. */
+export const prettyPlace = (id: string) => id.replace(/^city-|-dock(-\d)?$/g, '').split('-').map((w) => w[0]?.toUpperCase() + w.slice(1)).join(' ');
 export const CLASSES = Object.keys(CLASS_RATE) as MissionClass[];
 
 /** The deterministic job board for a place on a given game day: same inputs → same jobs. */
@@ -46,7 +48,7 @@ export function generateJobs(boardId: string, places: { id: string; distanceKm: 
 		const fuel = fuelCost(dist, mode);
 		// Payout covers the fuel plus the class's target rate for the time it takes, with ±8% seeded variation.
 		const payout = Math.round((CLASS_RATE[cls] * minutes + fuel * FUEL_PRICE) * (0.92 + 0.16 * r(5)));
-		out.push({ id: `${boardId}:${day}:${i}`, class: cls, title: TITLES[cls][Math.floor(r(6) * TITLES[cls].length)].replace('{c}', c?.name ?? 'cargo').replace('{to}', dest.id).replace('{from}', boardId), from: boardId, to: dest.id,
+		out.push({ id: `${boardId}:${day}:${i}`, class: cls, title: TITLES[cls][Math.floor(r(6) * TITLES[cls].length)].replace('{c}', c?.name ?? 'cargo').replace('{to}', prettyPlace(dest.id)).replace('{from}', prettyPlace(boardId)), from: boardId, to: dest.id,
 			cargo: c ? { id: c.id, qty: Math.max(1, Math.round(5 + r(7) * 40)) } : undefined, distanceKm: dist, minutes, payout, fuelUnits: Math.round(fuel), faction: CLASS_FACTION[cls], minRep: cls === 'security' || cls === 'crime' ? 10 : 0, legal: cls !== 'crime', seed });
 	}
 	return out;

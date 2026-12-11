@@ -14,6 +14,8 @@ import { KESTREL, KESTREL_FAST } from '@/lib/fly/ships/specs';
 import { NO_INPUT, type FlightInput } from '@/lib/fly/sim/flight';
 import { PLACES, placeById } from '@/lib/fly/earth/places';
 import { trailDistanceDeg } from '@/lib/fly/earth/geo';
+import * as gameCareer from '@/lib/fly/game/career';
+import { loadGame, saveGame } from '@/lib/fly/game/store';
 import { loadSettings, resolveReducedMotion, updateSettings } from '@/lib/fly/settings';
 import { computeWarnings } from '@/lib/fly/warnings';
 import { ONBOARDING_DONE, ONBOARDING_STEPS, ONBOARDING_STEPS_TOUCH, nextOnboardingStep } from '@/lib/fly/onboarding';
@@ -306,7 +308,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         let warpMax = 1;
         let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null;
         let emaDt = 0.02, govAt = 0, calmSince = 0, lastDown = -1e9, gearPos = 1, gearDown = true;
-        let lastView: ViewMode = 'third', eventText = '', eventUntil = 0, raf = 0, last = performance.now(), hudAt = 0, flightStartMs = performance.now();
+        let lastView: ViewMode = 'third', eventText = '', eventNote = '', eventUntil = 0, raf = 0, last = performance.now(), hudAt = 0, flightStartMs = performance.now();
         const trailBuf: [number, number][] = []; // flight trail (docs/plan-fly-map-data.md §3): bounded ring buffer, synced to React state on each HUD tick
         const rd = (n: number, d = 0) => Number(n.toFixed(d));
 
@@ -371,11 +373,18 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
             const place = nearestPlace(tel.lat, tel.lon, PLACES);
             appendLogEntry({ date: new Date().toISOString(), kind: pendingEvent.kind, touchdownSpeed: pendingEvent.speed, fuelUsedFraction: 1 - tel.fuelFraction, distanceKm: trailDistanceDeg(trailBuf) / 1000, flightTimeS: (t - flightStartMs) / 1000, place });
             if (pendingEvent.kind !== 'crash') recordLanding(place);
+            // Career: a landing on a Dock pays the jobs bound for it; a crash fails them (game/career.ts). Saved to localStorage.
+            try {
+              const g = loadGame(); let note = '';
+              if (pendingEvent.kind === 'crash') { const c = gameCareer.onCrash(g); if (g.active.length === 0 && c.fee > 0) note = ` Recovery fee ${c.fee} cr.`; }
+              else if (place && place.endsWith('-dock')) { const r = gameCareer.onLanding(g, place, { witnesses: 2, transponderOn: true, patrol: Math.random() < 0.3 }); if (r.messages.length) note = ' ' + r.messages.join(' '); }
+              saveGame(g); if (note) eventNote = note;
+            } catch { /* the game continues without a save */ }
             if (pendingEvent.kind === 'crash') {
               // A recall card (below) explains what happened and waits for the pilot to dismiss it, instead of the
               // old silent instant respawn - the physics step is gated on f.crashed above, so the ship holds still.
               setCrashInfo({ speed: pendingEvent.speed, maxVz: ship.landing.maxVz });
-            } else { eventText = pendingEvent.cause === 'car' ? 'Hit a sky-lane car: keep clear of the traffic lanes.' : pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventUntil = t + 4500; }
+            } else { eventText = pendingEvent.cause === 'car' ? 'Hit a sky-lane car: keep clear of the traffic lanes.' : pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventText += eventNote; eventNote = ''; eventUntil = t + (eventText.length > 60 ? 7000 : 4500); }
             audio.touchdown(pendingEvent.speed, ship.landing.maxVz);
             const severity = Math.min(1, pendingEvent.speed / ship.landing.maxVz);
             padHub.rumble({ strong: severity, weak: severity * 0.6, ms: 180 + 220 * severity });
@@ -497,7 +506,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
   }, []);
 
   // On touch devices a blurred backdrop over a canvas that repaints every frame forces the browser to re-blur the live WebGL output each frame (a large, GPU-bound cost on phones), so the panels go slightly more opaque and unblurred instead.
-  const glass = { bg: isTouch ? 'rgba(8,10,20,0.72)' : 'rgba(8,10,20,0.55)', border: '1px solid', borderColor: 'line.subtle', borderRadius: 'lg', backdropFilter: isTouch ? 'none' : 'blur(8px)' } as const;
+  const glass = { className: 'holo', borderRadius: 'lg' } as const; // every HUD panel is a hologram (HoloStyles.tsx)
   const fmt = (v: number, d = 0) => v.toFixed(d);
   const goPlace = (id: string) => { setPlaceId(id); const p = placeById(id); if (p) actions.current?.teleport(p.lat, p.lon, p.heading); };
   const goCoords = () => {

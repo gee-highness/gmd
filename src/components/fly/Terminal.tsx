@@ -1,0 +1,76 @@
+// src/components/fly/Terminal.tsx
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { Box, Button, Flex, Heading, Input, Tab, TabList, TabPanel, TabPanels, Tabs, Text } from '@chakra-ui/react';
+import { CITIES } from '@/lib/fly/earth/future/cities';
+import { distanceKm, hubById } from '@/lib/fly/earth/hubs';
+import { FLEET, careerTier, shipById } from '@/lib/fly/game/fleet';
+import { COMMODITIES } from '@/lib/fly/game/economy';
+import { acceptMission, abandonMission, cheat, marketOf, ships, tierOf, trade, type Save } from '@/lib/fly/game/career';
+import { boardFor, loadGame, saveGame } from '@/lib/fly/game/store';
+import { buyPrice, sellPrice } from '@/lib/fly/game/economy';
+import { prettyPlace, ratePerMinute } from '@/lib/fly/game/missions';
+import { FACTIONS, repTier, stars } from '@/lib/fly/game/factions';
+import { loadSettings } from '@/lib/fly/settings';
+
+const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
+const dockOf = () => { const h = hubById(loadSettings().homeHub); const c = h ? [...CITIES].sort((a, b) => distanceKm(h.lat, h.lon, a.lat, a.lon) - distanceKm(h.lat, h.lon, b.lat, b.lon))[0] : CITIES.find((x) => x.name === 'Zürich')!; return `${c.id}-dock`; };
+
+/** The Vault terminal: fleet (select / buy / sell / refuel), job board, market, status and the cheats console. Only the selected ship is ever loaded. */
+export default function Terminal({ onBack, onFly }: { onBack: () => void; onFly: (placeId: string) => void }) {
+  const [s, setS] = useState<Save>(() => loadGame());
+  const [dock, setDock] = useState(dockOf);
+  const [msg, setMsg] = useState('');
+  const [line, setLine] = useState('');
+  const act = (f: (g: Save) => string | null | void) => { const g = structuredClone(s); let m: string | null | void; try { m = f(g); } catch (e) { m = (e as Error).message; } setMsg(m ?? ''); saveGame(g); setS(g); };
+  const jobs = useMemo(() => boardFor(dock, s.day), [dock, s.day]);
+  const market = marketOf(structuredClone(s), dock);
+  const here = CITIES.find((c) => `${c.id}-dock` === dock);
+
+  return (
+    <Flex position="fixed" inset={0} zIndex={20} direction="column" bg="radial-gradient(ellipse at 50% 0%, rgba(6,40,60,0.92), rgba(2,6,14,0.97))" p={{ base: 2, md: 4 }} overflowY="auto" data-testid="terminal">
+      <Flex align="center" gap={3} mb={2} wrap="wrap" pr="48px">
+        <Button size="sm" variant="ghost" onClick={onBack}>← Back</Button>
+        <Heading className="holo-text" size="sm">Vault terminal · {here?.name ?? dock}</Heading>
+        <Text fontSize="sm" ml="auto" data-testid="credits-balance">{cr(s.credits)} · tier {tierOf(s)}{s.sandbox ? ' · SANDBOX' : ''}</Text>
+        <Button className="holo-btn" size="sm" onClick={() => onFly(dock)} data-testid="terminal-fly">Launch from {here?.name} Dock</Button>
+      </Flex>
+      {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
+      <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
+        <Box className="holo-corners" aria-hidden="true" />
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabPanels>
+          <TabPanel>
+            {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
+              <Flex key={f.id} p={2} mb={1} gap={2} align="center" wrap="wrap" borderWidth="1px" borderColor={s.hangar.selected === f.id ? 'blue.300' : 'whiteAlpha.200'} borderRadius="md">
+                <Box flex="1" minW="220px"><Text fontWeight="bold">{f.name} <Text as="span" fontSize="xs" color="content.muted">· {f.class} · {f.cargoT} t · {f.fuel}{f.model === 'planned' ? ' · model planned (flies as a Kestrel)' : ''}</Text></Text><Text fontSize="xs" color="content.muted">{f.blurb}</Text></Box>
+                {own ? <>
+                  <Button className="holo-btn" size="xs" isDisabled={s.hangar.selected === f.id} onClick={() => act((g) => { ships.select(g, f.id); })}>{s.hangar.selected === f.id ? 'Selected' : 'Select'}</Button>
+                  {s.hangar.selected === f.id && <Button className="holo-btn" size="xs" onClick={() => act((g) => ships.refuel(g))}>Refuel</Button>}
+                  <Button className="holo-btn" size="xs" onClick={() => act((g) => ships.sell(g, f.id))}>Sell {cr(f.price * 0.6)}</Button>
+                </> : <Button className="holo-btn" size="xs" onClick={() => act((g) => ships.buy(g, f.id))}>Buy {cr(f.price)}{careerTier(s.earned) < f.tier ? ` (tier ${f.tier})` : ''}</Button>}
+              </Flex>); })}
+          </TabPanel>
+          <TabPanel>
+            {s.active.length > 0 && <Box mb={3}><Text fontWeight="bold" mb={1}>Active ({s.active.length}/3)</Text>{s.active.map((m) => <Flex key={m.id} gap={2} mb={1} align="center"><Text fontSize="sm" flex="1">{m.title} → {prettyPlace(m.to)} · {cr(m.payout)}</Text><Button className="holo-btn" size="xs" onClick={() => act((g) => abandonMission(g, m.id))}>Abandon</Button></Flex>)}</Box>}
+            <Text fontWeight="bold" mb={1}>Board · day {Math.floor(s.day)}</Text>
+            {jobs.map((m) => <Flex key={m.id} gap={2} mb={1} align="center" wrap="wrap"><Text fontSize="sm" flex="1" minW="240px">{m.title} · {m.class}{m.legal ? '' : ' · ILLEGAL'} · {Math.round(m.distanceKm).toLocaleString()} km · {m.minutes} min · fuel {m.fuelUnits} · {cr(m.payout)} ({Math.round(ratePerMinute(m))}/min)</Text><Button className="holo-btn" size="xs" isDisabled={s.active.some((a) => a.id === m.id)} onClick={() => act((g) => acceptMission(g, m))}>Accept</Button></Flex>)}
+          </TabPanel>
+          <TabPanel>
+            <Text fontSize="xs" color="content.muted" mb={2}>Cargo you carry: {Object.entries(s.cargo).filter(([, q]) => q > 0).map(([k, q]) => `${k} ${q}`).join(', ') || 'none'}</Text>
+            {COMMODITIES.filter((c) => c.id in market.stock).map((c) => <Flex key={c.id} gap={2} align="center" mb={1}><Text fontSize="sm" flex="1">{c.name}{c.legality !== 'legal' ? ` (${c.legality})` : ''} · stock {Math.round(market.stock[c.id])} · buy {Math.round(buyPrice(market, c.id))} / sell {Math.round(sellPrice(market, c.id))}</Text><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.buy(g, dock, c.id, 10); })}>Buy 10</Button><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.sell(g, dock, c.id, 10); })}>Sell 10</Button></Flex>)}
+          </TabPanel>
+          <TabPanel>
+            <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
+            {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}
+          </TabPanel>
+          <TabPanel>
+            <Text fontSize="xs" color="content.muted" mb={2}>credits N · unlock all · fuel [off] · ammo · god · heat · wanted 0 · rep authority 100 · day +30 · paint free. Any cheat marks the save SANDBOX.</Text>
+            <Flex gap={2}><Input size="sm" value={line} onChange={(e) => setLine(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { act((g) => cheat(g, line).message); setLine(''); } }} placeholder="command" data-testid="console-input" /><Button className="holo-btn" size="sm" onClick={() => { act((g) => cheat(g, line).message); setLine(''); }}>Run</Button></Flex>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+    </Flex>
+  );
+}

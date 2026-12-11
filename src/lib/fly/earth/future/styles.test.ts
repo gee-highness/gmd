@@ -60,7 +60,7 @@ describe('extrudeBuildings future mode', () => {
 	});
 	it('every vertex carries a valid style index, surface code and the building height', () => {
 		const g = extrudeBuildings([tower], cell, () => 400, { future: true });
-		for (let i = 0; i < g.fx.length; i += 4) { expect(Math.floor(g.fx[i])).toBeGreaterThanOrEqual(0); expect(Math.floor(g.fx[i])).toBeLessThan(STYLES.length); expect([0, 1, 2]).toContain(g.fx[i + 1]); expect(g.fx[i + 3]).toBeGreaterThanOrEqual(120); }
+		for (let i = 0; i < g.fx.length; i += 4) { expect(Math.floor(g.fx[i])).toBeGreaterThanOrEqual(0); expect(Math.floor(g.fx[i])).toBeLessThan(STYLES.length); expect([0, 1, 2, 3]).toContain(g.fx[i + 1]); expect(g.fx[i + 3]).toBeGreaterThanOrEqual(120); }
 	});
 	it('stays within a sane triangle budget for a dense cell (500 towers)', () => {
 		const many = Array.from({ length: 500 }, (_, i) => ({ ...tower, id: i + 1, ring: sq(8.5401 + (i % 25) * 0.00035, 47.3701 + Math.floor(i / 25) * 0.00035, 0.00025), height: 20 + (i % 9) * 30 }));

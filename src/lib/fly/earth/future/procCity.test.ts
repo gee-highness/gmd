@@ -77,3 +77,16 @@ describe('megastructures and regions', () => {
 		expect((tk.koyo ?? 0) + (tk.nova ?? 0) + (tk.helios ?? 0)).toBeGreaterThan((nyc.koyo ?? 0) + (nyc.nova ?? 0) + (nyc.helios ?? 0));
 	});
 });
+
+describe('hologram screens', () => {
+	it('docks carry a hologram screen (surface 3) whose solid sits just off the wall, and some tall towers carry billboards', async () => {
+		const { extrudeBuildings } = await import('../buildings');
+		const c = CITIES.find((x) => x.name === 'Tokyo')!, cl = cellOf(c.lat, c.lon), fps = proceduralFootprints(cl, { fill: false });
+		const g = extrudeBuildings(fps, cl, () => 0, { future: true });
+		let holo = 0; for (let i = 0; i < g.fx.length; i += 4) if (g.fx[i + 1] === 3) holo++;
+		expect(holo).toBeGreaterThan(0);
+		const dense = proceduralFootprints(cellOf(35.68, 139.69), { fill: true }), g2 = extrudeBuildings(dense, cellOf(35.68, 139.69), () => 0, { future: true });
+		let h2 = 0; for (let i = 0; i < g2.fx.length; i += 4) if (g2.fx[i + 1] === 3) h2++;
+		expect(h2).toBeGreaterThan(holo);
+	});
+});

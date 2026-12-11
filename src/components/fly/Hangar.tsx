@@ -19,7 +19,7 @@ const VIEWS: Record<View, { pos: [number, number, number]; target: [number, numb
 };
 const VIEW_LABEL: Record<View, string> = { 'three-quarter': '3/4', side: 'Side', top: 'Top', front: 'Front', cockpit: 'Cockpit' };
 
-export default function Hangar({ onFly, onEarth }: { onFly?: () => void; onEarth?: () => void } = {}) {
+export default function Hangar({ onFly, onEarth, onVault }: { onFly?: () => void; onEarth?: () => void; onVault?: () => void } = {}) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<{ model: KestrelModel | null; setView: (v: View) => void; capture: () => Promise<Blob | null> } | null>(null);
   const [thrust, setThrust] = useState(0);
@@ -186,6 +186,7 @@ export default function Hangar({ onFly, onEarth }: { onFly?: () => void; onEarth
           {(Object.keys(VIEWS) as View[]).map((v) => <Button key={v} size="xs" variant={view === v ? 'solid' : 'ghost'} aria-pressed={view === v} onClick={() => pickView(v)}>{VIEW_LABEL[v]}</Button>)}
           <Button size="xs" variant="ghost" leftIcon={<FiCamera aria-hidden="true" />} onClick={save}>Save image</Button>
           {onFly && <Button size="xs" variant="solid" colorScheme="orange" onClick={onFly} data-testid="fly-button">Take it flying</Button>}
+          {onVault && <Button size="xs" variant="solid" colorScheme="green" onClick={onVault} data-testid="vault-button">Vault terminal</Button>}
           {onEarth && <Button size="xs" variant="solid" colorScheme="blue" onClick={onEarth} data-testid="earth-button">Fly over Earth</Button>}
         </Flex>
       </Flex>

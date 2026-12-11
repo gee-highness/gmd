@@ -250,6 +250,23 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 				prism(rim, top - 0.2, top + 1.6, upC, [0.1, 0.12, 0.2], [0.07, 0.09, 0.14], seed, 0.4, 0, f.height + 1.6);
 			}
 		}
+		if (future) {
+			// Hologram screens: tall towers (~1 in 6) carry a projected billboard standing off one wall; docks carry a big one. A thin real prism,
+			// so its hitbox is the panel you see.
+			const dock = f.kind === 'dock';
+			if ((dock || (f.height >= 70 && hash01(f.id * 41 + 13) < 0.16)) && n >= 4) {
+				const e = Math.floor(hash01(f.id * 59 + 3) * n) % n, A = ring[e], B = ring[(e + 1) % n], mLon = 111320 * Math.cos(rad(centLat)), mLat = 110574;
+				const dx = (B[0] - A[0]) * mLon, dy = (B[1] - A[1]) * mLat, len = Math.hypot(dx, dy);
+				if (len > 10) {
+					const ux = dx / len, uy = dy / len, nx = uy, ny = -ux, w = Math.min(dock ? 34 : 22, len * 0.8), th = 0.5, off = 0.7;
+					const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, hgt = dock ? 16 : 9 + 7 * hash01(f.id * 7 + 2), z0 = base + f.height * (dock ? 0.7 : 0.45 + 0.25 * hash01(f.id * 3 + 1));
+					const P = (s: number, o: number): [number, number] => [mx + ((ux * s + nx * o) / mLon), my + ((uy * s + ny * o) / mLat)];
+					const panel: [number, number][] = [P(-w / 2, off), P(w / 2, off), P(w / 2, off + th), P(-w / 2, off + th)];
+					const cc = [0.1, 0.8, 0.9];
+					prism(panel, z0, z0 + hgt, upC, cc, cc, STYLES.findIndex((s2) => s2.id === (dock ? 'koyo' : 'nova')) + 0.999 * hash01(f.id * 11 + 5), 1, 3, f.height);
+				}
+			}
+		}
 		tallest = Math.max(tallest, f.height); count++;
 	}
 	return {

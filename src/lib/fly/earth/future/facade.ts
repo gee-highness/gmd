@@ -46,7 +46,17 @@ vec3 bGlow = vec3(0.0);
 	float seed = fract(vBFx.x);
 	vec3 accent = uAccent[int(clamp(sIdx, 0.0, ${N}.0 - 1.0))];
 	float surface = vBFx.y, neon = vBFx.z, H = vBFx.w;
-	if (surface > 1.5) {
+	if (surface > 2.5) {
+		// Hologram screen: scanlines, scrolling bright bands, blocky ad glyphs that change, a glowing frame, a faint flicker.
+		vec2 q = vBUv; float row = floor(q.y * 1.6 + uTime * 0.6 * (0.5 + seed)); vec2 cell = floor(vec2(q.x * 0.55, q.y * 0.9 + uTime * 0.25));
+		float glyph = step(0.55, bh(cell + seed * 17.0)) * (0.5 + 0.5 * step(0.5, bh(vec2(row, seed))));
+		float scan = 0.65 + 0.35 * sin(q.y * 14.0 - uTime * 6.0);
+		float band = smoothstep(0.9, 1.0, sin(q.y * 0.35 - uTime * 1.3 + seed * 9.0));
+		float flick = 0.9 + 0.1 * sin(uTime * 37.0 + seed * 50.0) * step(0.96, bh(vec2(floor(uTime * 8.0), seed)));
+		vec3 holo = mix(accent, vec3(0.45, 0.95, 1.0), 0.6);
+		diffuseColor.rgb = holo * 0.12;
+		bGlow = holo * (0.35 + 1.5 * glyph + 0.9 * band) * scan * flick * (0.8 + 0.6 * uNight);
+	} else if (surface > 1.5) {
 		diffuseColor.rgb = accent * 0.35;
 		bGlow = accent * (1.4 + 0.5 * sin(uTime * 3.0 + seed * 40.0));
 	} else if (surface < 0.5) {
