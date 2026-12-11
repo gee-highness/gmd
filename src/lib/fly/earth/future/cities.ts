@@ -177,8 +177,8 @@ export const CITIES: City[] = RAW.split('\n').map((l) => {
 	return { id: 'city-' + name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''), name, country, lat: +lat, lon: +lon, pop: +pop };
 });
 
-/** Radius (m) of the built-up area: a 1 M city is ~7 km across, a 40 M megacity ~26 km. */
-export const cityRadiusM = (c: City) => 3500 + 3700 * Math.sqrt(c.pop) / 1.0;
+/** Radius (m) of the built-up area: a 1 M city is ~19 km across, a 40 M megacity ~68 km. */
+export const cityRadiusM = (c: City) => 5000 + 4600 * Math.sqrt(c.pop);
 
 /** The city whose built-up area covers a point (the nearest by relative distance), or null in the countryside. */
 export function cityAt(latDeg: number, lonDeg: number): { city: City; d: number; k: number } | null {

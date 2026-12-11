@@ -217,7 +217,8 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         const manager = new earth.EarthManager({ loadHeights, loadImage }, { tolerance: lowQ ? 5 : 3, maxTiles: lowQ ? 200 : 500, maxConcurrent: lowQ ? 4 : 6, maxBuildsPerFrame: lowQ ? 1 : 2, cheapMaterials: lowQ });
         scene.add(manager.root);
         const hitbox = (await import('@/lib/fly/ship/kestrelHitbox')).kestrelHitbox();
-        const buildings = new bl.BuildingsLayer({ fetchJson: bl.overpassFetch as never }, manager.tracker, (la, lo) => manager.field.height(lo, la), 16, lowQ);
+        const buildings = new bl.BuildingsLayer({ fetchJson: bl.overpassFetch as never }, manager.tracker, (la, lo) => manager.field.height(lo, la), lowQ ? 50 : 90, lowQ);
+        buildings.reach = lowQ ? 3 : 4;
         scene.add(buildings.root);
         // 2185: flying cars on sky lanes over built-up ground. One draw call; the count is a fraction of the density below.
         const traffic = new SkyTraffic({ count: lowQ ? 200 : 520 }); scene.add(traffic.mesh);

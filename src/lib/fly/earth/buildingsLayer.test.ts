@@ -12,9 +12,9 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 describe('BuildingsLayer', () => {
 	const frame = new LocalFrame(geodeticToEcef(rad(lat), rad(lon), 500));
-	it('wants a 3×3 block when low, one cell when higher, none above 3 km', () => {
+	it('wants a wide block (9×9 low, 7×7 mid, 5×5 high), none above 3 km', () => {
 		const L = new BuildingsLayer({ fetchJson: async () => json }, new ResourceTracker(), () => 400);
-		expect(L.cellsFor(lat, lon, 100)).toHaveLength(9); expect(L.cellsFor(lat, lon, 2000)).toHaveLength(1); expect(L.cellsFor(lat, lon, 5000)).toHaveLength(0);
+		expect(L.cellsFor(lat, lon, 100)).toHaveLength(81); expect(L.cellsFor(lat, lon, 1000)).toHaveLength(49); expect(L.cellsFor(lat, lon, 2000)).toHaveLength(25); expect(L.cellsFor(lat, lon, 5000)).toHaveLength(0);
 		L.dispose();
 	});
 	it('fetches one cell at a time, builds a mesh, and shows it', async () => {
@@ -38,8 +38,8 @@ describe('BuildingsLayer', () => {
 		const L = new BuildingsLayer({ fetchJson: async () => { calls++; throw new Error('503'); } }, new ResourceTracker(), () => 0);
 		const c = cellOf(lat, lon); void c;
 		for (let i = 0; i < 20; i++) { L.update(frame, lat, lon, 1800, 1000 + i * 100, true); await tick(); }
-		expect(calls).toBe(1); expect(L.stats.failed).toBe(1); expect(L.stats.buildings).toBe(0);
-		L.update(frame, lat, lon, 1800, 40000, true); await tick();
+		expect(calls).toBe(1); expect(L.stats.failed).toBe(1); // the map is down, so only the procedural 2185 stand-in is drawn (never mapped data)
+		L.update(frame, lat, lon, 1800, 70000, true); await tick();
 		expect(calls).toBe(2); L.dispose();
 	});
 });

@@ -68,9 +68,11 @@ function weightedPick(r: number, list: CityStyle[], boost: (s: CityStyle) => num
  */
 export function pickStyle(id: number, kind: string, latDeg: number, lonDeg: number): CityStyle {
 	const group = kindGroup(kind);
-	const fits = (s: CityStyle) => (s.prefers.length === 0 || s.prefers.includes(group) ? 1 : 0.08);
+	const reg = REGION_STYLES[regionOf(latDeg, lonDeg)];
+	const base = (s: CityStyle) => (s.prefers.length === 0 || s.prefers.includes(group) ? 1 : 0.08);
+	const fits = (s: CityStyle) => base(s) * (reg.includes(s.id) ? 4 : 1);
 	const district = weightedPick(hash01(districtOf(latDeg, lonDeg)), STYLES, fits);
-	if (fits(district) === 1 && hash01(id * 31 + 7) < 0.75) return district;
+	if (base(district) === 1 && hash01(id * 31 + 7) < 0.75) return district;
 	return weightedPick(hash01(id * 17 + 3), STYLES, fits);
 }
 
@@ -80,3 +82,21 @@ export function wallColour(style: CityStyle, id: number): [number, number, numbe
 	return [clamp(style.wall[0] * k + w), clamp(style.wall[1] * k), clamp(style.wall[2] * k - w)];
 }
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
+
+/** Rough world regions (by position, no table lookups) so cities carry a regional character: each region favours a few of the brand styles. */
+export type Region = 'east-asia' | 'south-asia' | 'gulf' | 'europe' | 'north-america' | 'latin-america' | 'africa' | 'oceania' | 'other';
+export function regionOf(lat: number, lon: number): Region {
+	if (lat < -10 && lon > 110) return 'oceania';
+	if (lat > 12 && lat < 36 && lon > 34 && lon < 60) return 'gulf';
+	if (lon > 95 && lat > 0) return 'east-asia';
+	if (lon > 60 && lon <= 95 && lat > 5) return 'south-asia';
+	if (lat > 35 && lon > -12 && lon < 60) return 'europe';
+	if (lon < -30 && lat > 15) return 'north-america';
+	if (lon < -30) return 'latin-america';
+	if (lat < 35 && lon > -20 && lon < 52) return 'africa';
+	return 'other';
+}
+export const REGION_STYLES: Record<Region, string[]> = {
+	'east-asia': ['koyo', 'nova', 'helios'], 'south-asia': ['ember', 'helix', 'combine'], gulf: ['helios', 'combine', 'sable'], europe: ['meridian', 'authority', 'vanta'],
+	'north-america': ['aegis', 'freight', 'helix'], 'latin-america': ['nova', 'vanta', 'freight'], africa: ['ember', 'freight', 'helix'], oceania: ['vanta', 'helix', 'meridian'], other: [],
+};

@@ -195,6 +195,21 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 			const group = PALETTE[GROUP[f.kind] ?? 'commercial'] ?? PALETTE.commercial;
 			const tint = group[Math.abs(f.id) % group.length];
 			prism(ring, lowZ, topZ, upC, tint, [tint[0] * 0.78, tint[1] * 0.78, tint[2] * 0.78], 0, 0, 0, f.height);
+		} else if (f.kind === 'tether') {
+			// Orbital-lift tether anchor: a dark steel shaft with glowing bands every 150 m and a lit cap (the cable climbs from here).
+			const steel = [0.2, 0.22, 0.28], glow = [0.1, 0.85, 1.0], seed = STYLES.findIndex((s) => s.id === 'koyo') + 0.5, side = Math.sqrt(ringAreaM2(ring)) / 2;
+			prism(ring, lowZ, topZ, upC, steel, steel, seed, 0.3, 0, f.height);
+			for (let z = 75; z < f.height; z += 150) prism(square(centLon, centLat, side * 1.04), base + z, base + z + 6, upC, glow, glow, seed, 1, 2, z + 6);
+			prism(square(centLon, centLat, side * 0.7), topZ, topZ + 40, upC, glow, glow, seed, 1, 2, f.height + 40);
+			tallest = Math.max(tallest, f.height + 40);
+		} else if (f.kind === 'arcology') {
+			// Arcology: a stepped ziggurat city-in-a-building, three set-backs, greened terraces.
+			const seed = STYLES.findIndex((s) => s.id === 'helix') + 0.5, wall = [0.86, 0.9, 0.86], green = [0.18, 0.42, 0.18];
+			const tiers = [1, 0.74, 0.5, 0.28];
+			for (let i = 0; i < tiers.length; i++) {
+				const z0 = (f.height * i) / tiers.length, z1 = (f.height * (i + 1)) / tiers.length;
+				prism(scaled(ring, centLon, centLat, tiers[i]), base + z0 - (i ? 0.2 : 2), base + z1, upC, wall, green, seed, 0.8, 0, z1);
+			}
 		} else if (f.kind === 'dock') {
 			// Launch Dock: a dark steel tower with glass bands, a wider cantilevered flat pad on top, a glowing H marker and a corner beacon mast.
 			const steel = [0.16, 0.19, 0.26], cyan = [0.1, 0.85, 1.0], seed = STYLES.findIndex((s) => s.id === 'koyo') + 0.5;

@@ -31,6 +31,15 @@ const dockRing = (d: Dock, grow = 1): [number, number][] => {
 	return [[d.lon - dl, d.lat - dt], [d.lon + dl, d.lat - dt], [d.lon + dl, d.lat + dt], [d.lon - dl, d.lat + dt]];
 };
 
+/** Megastructures: an orbital-lift tether anchor in each equatorial city (|lat| < 5°, where a tether can hang) and an arcology in every 25M+ megacity. */
+export interface Mega { id: string; city: City; kind: 'tether' | 'arcology'; lat: number; lon: number; half: number; height: number }
+export function megasOf(c: City): Mega[] {
+	const out: Mega[] = [], a = gridAngle(c);
+	if (Math.abs(c.lat) < 5) out.push({ id: `${c.id}-tether`, city: c, kind: 'tether', lat: c.lat + 1400 / M_LAT, lon: c.lon, half: 10, height: 1500 });
+	if (c.pop >= 25) out.push({ id: `${c.id}-arcology`, city: c, kind: 'arcology', lat: c.lat + (Math.sin(a + 0.8) * 1900) / M_LAT, lon: c.lon + (Math.cos(a + 0.8) * 1900) / mLon(c.lat), half: 110, height: 430 });
+	return out;
+}
+
 /** Footprints for one 0.01° cell: docks inside it, plus (when `fill`) the procedural blocks of any city covering it. */
 export function proceduralFootprints(cell: Cell, opts: { fill: boolean; isLand?: (lat: number, lon: number) => boolean }): Footprint[] {
 	const b = cellBounds(cell), cLat = (b.south + b.north) / 2, cLon = (b.west + b.east) / 2;
@@ -40,6 +49,11 @@ export function proceduralFootprints(cell: Cell, opts: { fill: boolean; isLand?:
 		if (Math.hypot(dx, dy) > R + 1000) continue;
 		const docks = docksOf(city);
 		for (const d of docks) if (d.lat >= b.south && d.lat < b.north && d.lon >= b.west && d.lon < b.east) out.push({ id: 900000000 + Math.floor(hash01(d.id.length * 131 + Math.round(d.lat * 1e4)) * 1e6), ring: dockRing(d), height: d.height, estimated: false, kind: 'dock' });
+		for (const m of megasOf(city)) {
+			if (m.lat < b.south || m.lat >= b.north || m.lon < b.west || m.lon >= b.east) continue;
+			const dl = m.half / mLon(m.lat), dt = m.half / M_LAT;
+			out.push({ id: 910000000 + Math.floor(hash01(Math.round(m.lat * 1e4) + m.kind.length) * 1e6), ring: [[m.lon - dl, m.lat - dt], [m.lon + dl, m.lat - dt], [m.lon + dl, m.lat + dt], [m.lon - dl, m.lat + dt]], height: m.height, estimated: false, kind: m.kind });
+		}
 		if (!opts.fill) continue;
 		const a = gridAngle(city), ca = Math.cos(a), sa = Math.sin(a), ml = mLon(city.lat);
 		// Block (i,j) in the city's rotated frame; walk the frame's bounding box of this cell.
@@ -53,17 +67,18 @@ export function proceduralFootprints(cell: Cell, opts: { fill: boolean; isLand?:
 				if (lat < b.south || lat >= b.north || lon < b.west || lon >= b.east) continue; // each block belongs to exactly one cell
 				const k = Math.hypot(ex, ny) / R;
 				if (k >= 1) continue;
+				if (megasOf(city).some((m) => Math.hypot((lat - m.lat) * M_LAT, (lon - m.lon) * ml) < m.half * 1.5 + 60)) continue;
 				if (docks.some((d) => Math.hypot((lat - d.lat) * M_LAT, (lon - d.lon) * ml) < d.half * 1.6 + 60)) continue; // keep the dock clear
 				const seed = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.round(city.lat * 1000);
-				const dens = 1 - k * k;
-				if (hash01(seed) > 0.25 + 0.7 * dens) continue; // gaps: parks, plazas, water edges
+				const dens = 1 - k ** 3; // stays dense out to the edge: a city, not a scatter
+				if (hash01(seed) > 0.62 + 0.36 * dens) continue; // gaps: parks, plazas, water edges
 				if (opts.isLand && !opts.isLand(lat, lon)) continue;
-				const core = Math.pow(dens, 3) * Math.sqrt(Math.min(1, city.pop / 40)) * (0.4 + 0.9 * hash01(seed + 1) ** 2);
-				const tall = 8 + 380 * core;
-				const lots = core > 0.12 ? 1 : 4, size = lots === 1 ? LOT - 8 : (LOT - 12) / 2;
+				const core = Math.pow(dens, 5) * Math.sqrt(Math.min(1, city.pop / 40)) * (0.4 + 0.9 * hash01(seed + 1) ** 2);
+				const tall = 14 + 380 * core + 40 * hash01(seed + 5) * dens;
+				const lots = core > 0.06 ? 1 : 4, size = lots === 1 ? LOT - 8 : (LOT - 12) / 2;
 				for (let n = 0; n < lots; n++) {
 					const ou = lots === 1 ? 0 : ((n % 2) - 0.5) * (size + 6), ov = lots === 1 ? 0 : ((n >> 1) - 0.5) * (size + 6);
-					const h = lots === 1 ? tall : 5 + 14 * hash01(seed + 10 + n) + 20 * core;
+					const h = lots === 1 ? tall : 8 + 16 * hash01(seed + 10 + n) + 20 * core;
 					const w = size * (0.8 + 0.2 * hash01(seed + 20 + n)), l = size * (0.8 + 0.2 * hash01(seed + 30 + n));
 					const ring: [number, number][] = ([[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]] as [number, number][]).map(([p, q]) => {
 						const uu = u + ou + p, vv = v + ov + q;

@@ -55,3 +55,25 @@ describe('dock geometry', () => {
 		expect(g.tallest).toBeGreaterThanOrEqual(main.height + 28);
 	});
 });
+
+import { megasOf } from './procCity';
+import { regionOf, pickStyle } from './styles';
+describe('megastructures and regions', () => {
+	it('puts tether anchors only on the equator and arcologies only in megacities', () => {
+		for (const c of CITIES) for (const m of megasOf(c)) { if (m.kind === 'tether') expect(Math.abs(c.lat)).toBeLessThan(5); else expect(c.pop).toBeGreaterThanOrEqual(25); }
+		expect(CITIES.filter((c) => megasOf(c).some((m) => m.kind === 'tether')).length).toBeGreaterThanOrEqual(4);
+	});
+	it('emits and extrudes them', async () => {
+		const { extrudeBuildings } = await import('../buildings');
+		const c = CITIES.find((x) => x.name === 'Nairobi')!, m = megasOf(c)[0], cl = cellOf(m.lat, m.lon);
+		const fps = proceduralFootprints(cl, { fill: false }).filter((f) => f.kind === 'tether');
+		expect(fps).toHaveLength(1);
+		expect(extrudeBuildings(fps, cl, () => 0, { future: true }).tallest).toBeGreaterThan(1500);
+	});
+	it('regions give cities a regional character', () => {
+		expect(regionOf(35.7, 139.7)).toBe('east-asia'); expect(regionOf(48.9, 2.35)).toBe('europe'); expect(regionOf(25.2, 55.3)).toBe('gulf'); expect(regionOf(-23.5, -46.6)).toBe('latin-america');
+		const tally = (lat: number, lon: number) => { const m: Record<string, number> = {}; for (let i = 1; i < 800; i++) { const s = pickStyle(i, 'commercial', lat + i * 0.0031, lon).id; m[s] = (m[s] ?? 0) + 1; } return m; };
+		const tk = tally(35.7, 139.7), nyc = tally(40.7, -74);
+		expect((tk.koyo ?? 0) + (tk.nova ?? 0) + (tk.helios ?? 0)).toBeGreaterThan((nyc.koyo ?? 0) + (nyc.nova ?? 0) + (nyc.helios ?? 0));
+	});
+});
