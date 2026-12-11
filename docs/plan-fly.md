@@ -24,6 +24,7 @@ tagged **⚠** and must be entered into code with `verified: false` until checke
 | `docs/fly/08-glossary-sources-verification.md` | glossary, where to verify each number, the verification log template, known gaps |
 | `docs/fly/10-controller-support.md` | DualShock 4 / any-gamepad support on every device: approach, support matrix, `/stars` and `/fly` control maps, what is verified and what is not |
 | `docs/fly/12-streaming-and-loading.md` | **only what is near and needed is loaded**: residency states, interest and priority, eviction, per-asset-class loading table, terrain streaming, code splitting, budgets, streaming-aware speed tiers, load-time budgets, L-series tickets and tests |
+| `docs/fly/13-world-game-plan.md` + `docs/fly/TODO.md` | **game vision and master checklist**: Star Citizen-class game, Earth + Moon first, Vault hangar, stations, missions, economy, law, ML AI, UMOYA engine, offline APK, PS4-pad ship |
 | `docs/fly/11-ship-roster.md` | **ship roster**: Kestrel (small), Wayfarer (heavy), Meridian (big expedition ship), hangar select, mothership launch/dock/switch, per-ship flight data, tickets, tests |
 | `docs/fly/09-physicality-charter.md` | **binding realism rules**: every effect has a physical driver; ship, fluid, light, sound, terrain and feedback physics; realism tickets, declared departures and acceptance tests |
 

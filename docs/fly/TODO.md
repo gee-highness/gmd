@@ -1,0 +1,302 @@
+# `/fly` — master to-do (nothing gets left out)
+
+Design: `13-world-game-plan.md` (section numbers `§` refer to it). Requirement ids `R1…R21` are in its §2. Rule: **a box is ticked only when the item is built AND verified** (test, screenshot or device check named in the item). Add new ideas at the bottom of the right phase; never delete an item, strike it with `~~` and a reason. Previously built work is in `CONTINUE.md` (ticked below where it already exists).
+
+Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **(data)** needs a licensed data download not reachable from the sandbox.
+
+---
+## P0 — Decisions and foundations (R20, R14)
+- [ ] ADR-001 engine: own game layer on three.js, WebGL2 + WebGPU backends, record the "native Godot/Unreal if DLSS/RT becomes mandatory" alternative (§4)
+- [ ] ADR-002 repo layout: `packages/umoya`, `games/fly`, `apps/web|desktop|android` (§4)
+- [ ] ADR-003 game year 2185 and tech eras (§1, §8)
+- [ ] ADR-004 licensing and credits policy (§7.1) + `CREDITS.txt` template
+- [ ] ADR-005 determinism and fixed-step rules
+- [ ] Choose final game title and engine name; native-speaker check of any siSwati/Nguni words (§1)
+- [ ] Decide separate game repo vs subfolder (release URLs `releases/latest/download/...` need a repo)
+- [ ] Answer the open questions in `CONTINUE.md` (primary device, ship models procedural vs supplied)
+- [ ] Gee approves this plan (review pass) before P1 starts
+
+## P1 — Engine foundation (R2, R14, R15)
+- [ ] Move `src/lib/fly/**` into `packages/umoya` + `games/fly`, all existing tests still green (move, not rewrite)
+- [ ] `core/`: ECS, fixed 120 Hz step, seeded RNG, event bus, logging, time (sim clock shared with `/stars`)
+- [ ] `math/`: float64 vec/quat/mat, floating origin, frame graph (ECEF, body-fixed, ship-local)
+- [ ] `render/`: `Renderer` interface; three WebGL2 backend; materials; post stack (tone map, bloom, TAA, SSAO); instancing, LOD, culling, impostors
+- [ ] `render/` WebGPU backend behind a flag (desktop first), shader parity tests
+- [ ] No-allocation hot-path lint rule + allocation test
+- [ ] Headless mode for every system (no GL) + CLI runner (`tools/headless`)
+- [ ] Asset registry with byte budgets (extends `lib/fly/stream`), residency manager + scheduler (doc 12 L1.x)
+- [ ] Worker infrastructure (terrain, AI, economy, decoding) with transferables
+- [ ] Data schemas + validators for ships, parts, commodities, missions, factions, sounds (JSON Schema + tests)
+- [ ] Save system: slots, versioned migrations, export/import file, corruption recovery, fuzz test
+- [ ] Settings system (graphics tier, controls, accessibility, language)
+- [ ] Crash/error reporter that writes a local log (no network)
+- [ ] Profiler overlay (frame ms by system, draw calls, tris, memory, streaming queue)
+- [ ] Electron shell with high-performance-GPU hints **(dev)**
+- [ ] Capacitor Android shell building a debug APK **(dev)**
+- [ ] CI: typecheck, lint, unit, headless sim, bundle budget, pack validation
+- [ ] Update channel code present, **disabled by default** (R15)
+
+## P2 — Offline packs and data pipeline (R3, R2)
+- [ ] Pack container + reader (extend `lib/fly/pack/*`, PMTiles-compatible), SHA-256 manifest, integrity check on first launch
+- [ ] `tools/pack-earth-dem`: global + 30 m hub regions **(data)**
+- [ ] `tools/pack-earth-img`: licensed imagery, KTX2/WebP, global + hub detail **(data)**
+- [ ] `tools/pack-earth-misc`: night lights, water mask, landcover, roughness **(data)**
+- [ ] `tools/pack-earth-vec`: OSM roads/rails/buildings for 12 hubs, compact binary **(data)**
+- [ ] `tools/pack-moon-dem` (LOLA) and `pack-moon-img` (LROC WAC) **(data)**
+- [ ] Source/licence log per file → `CREDITS.txt`; anything non-redistributable excluded
+- [ ] Full (≤ ~1.2 GB) and Lite (≤ ~350 MB) pack profiles + size report
+- [ ] Runtime provider chain switched: local packs first, network only as dev fallback
+- [ ] Offline gate: game plays fully in airplane mode (e2e test)
+- [ ] Service worker/PWA precache for the web build
+
+## P3 — Rendering quality and performance (R2, R18)
+- [ ] Quality tiers T0–T4 as data (§6) with per-tier settings table
+- [ ] Auto-tier benchmark (10 s) + continuous governor + thermal/battery guard
+- [ ] Terrain: mesh resolution per tier, displacement/normal detail, seam fixes, dark-speckle bug from CONTINUE
+- [ ] Atmosphere + volumetric clouds (cheap raymarch + billboard fallback)
+- [ ] Ocean: waves, foam, sun glint, shoreline
+- [ ] Weather: rain, snow, wind, storms, lightning, visible-from-orbit systems
+- [ ] Lighting: cascaded shadows per tier, baked probes for interiors, earthshine, night side, city lights
+- [ ] Post: filmic tone map, bloom, SSAO, SSR (glass/water), motion blur, TAA + sharpen, FSR-style upscaler
+- [ ] Material kit: hull metals, glass, hazard paint, emissive panels, decals, dirt/wear masks
+- [ ] KTX2/Basis + meshopt pipeline for all assets
+- [ ] LOD + impostor generator for ships and props
+- [ ] Instanced scatter system (forests, rocks, boulders, rooftop clutter) with LOD fade
+- [ ] Draw-call and triangle budget tests per tier (T1 ≤150 dc/600k tris; T3 ≤400 dc/3M tris)
+- [ ] Shader precompile phase (no hitching)
+- [ ] Real-device matrix measurements: low Android, mid Android, iPhone, iGPU laptop, RTX **(dev)**
+
+## P4 — Physics, frames, flight core (R10, R4)
+- [ ] Rapier (WASM) integration for rigid bodies, headless-capable
+- [ ] **Physics grids**: ship/station local frames, player moves in the grid frame, grid hand-over on thresholds
+- [ ] Per-thruster force model (torque emerges), gimbals, RCS clusters, throttle curves
+- [ ] Newtonian flight: coupled/decoupled, velocity limiter, boost/afterburner, precision mode
+- [ ] Flight assists (hold heading, auto-level, auto-land, match velocity, speed limiter)
+- [ ] Power triangle + power plant + heat model + radiators + signatures
+- [ ] Fuel mass-flow, CoM shift with cargo, slosh-lite
+- [ ] Shields (quadrants), armour per section, component damage, fires, leaks
+- [ ] Depressurisation physics (suit timers, flung objects)
+- [ ] Patched-conic transit + lane jump (readiness-gated, interdictable) (§8)
+- [ ] Re-entry heating + damage + propulsive landing (CONTINUE: "heating does not damage yet")
+- [ ] Supersonic effects/limits, stall, bank-to-turn tuning (CONTINUE gaps)
+- [ ] Orbit/landing guidance + HUD (CONTINUE gap)
+- [ ] Time warp rules with economy catch-up hook
+- [x] Earth flight sim (WGS84, J2, ISA, RK4) — existing `sim/earthflight.ts`
+- [x] Orbit insertion test (gravity turn) — existing
+
+## P5 — Earth world, futuristic (R1)
+- [ ] Offline Earth tile path wired to packs (P2)
+- [ ] Hub framework: pad field, hangar district, market, fuel farm, skyline kit, traffic, ground vehicles
+- [ ] The 12 launch cities: Canaveral Gate, Kourou Reach, Mahia Point, Wenchang Ring, Baikonur-Tyuratam, Sriharikota, Esrange Arc, Alcântara, Nairobi Skyport, **Mbabane Hub**, Singapore Sky Dock, Dubai Spire
+- [ ] Futuristic kits: vertical farms, maglev, mass-driver ramp, solar fields, ocean platforms, wind arrays, desal towers, drone lanes, airships, holo billboards
+- [ ] **Orbital-lift tether anchor** (equatorial) + climber pods + traffic
+- [ ] Real building heights where data exists; rooftop clutter; per-city palettes (Shesha lessons)
+- [ ] Trees/forests from landcover; fields, snow, desert, ice caps
+- [ ] Roads/rails from OSM at hubs; ground traffic; day/night lights
+- [ ] Aurora, city lights from orbit, lightning from orbit
+- [ ] Poles >85° terrain, geoid correction, building collision (CONTINUE gaps)
+- [ ] Heritage/no-fly zones and airspace rules data
+- [ ] "Reality vs fiction" panel entries for every futurised element
+
+## P6 — Moon world (R1)
+- [ ] Moon quadtree from packs, crater-statistics detail synthesis below pack resolution
+- [ ] Regolith material, boulders, ejecta rays, dust ballistics, earthshine, hard shadows
+- [ ] Sites: Tranquility (heritage buffer + penalty), Shackleton rim colony, **Selene City**, Far-Side Array, Mare Mass Driver, He-3 strip mine, historic sites (⚠ verify coordinates), far-side pirate hideout, salvage fields
+- [ ] Lunar surface base kit + lunar tube-city kit
+- [ ] Lunar gravity/vacuum landing, pad guidance, dust-blind final descent
+- [ ] Moon in the economy (ice, He-3, regolith, manufacture)
+
+## P7 — The Vault: spawn, garage, ship select (R5, R6, R7)
+- [ ] Vault scene (mezzanine, underground bays, launch pad, roof iris) as streamed cell
+- [ ] First-person controller (KB/mouse, controller, touch) + interaction raycast
+- [ ] Selection console: ◄ ► arrows, only selected ship streamed, previous disposed
+- [ ] Ship cards: class, cargo, range, Δv, weapons, crew, tech family, qualifies-for-mission chips
+- [ ] Buy / Select / Launch, paint + loadout editor, insurance/recall rules
+- [ ] **Automation sequence**: hatch warning → elevator lift → robotic arm inspection → fuel-line retract → transfer sled on rail → pad → iris → gantry release → countdown → launch
+- [ ] Reverse sequence for return / recall
+- [ ] Vault tiers (apartment → depot → fleet hall → orbital Vault) and purchases
+- [ ] Spawn rules: always Vault; optional "resume where I left" (default off)
+- [ ] Parked-ship persistence + recoverable marker; destruction → insurance claim timer
+- [ ] Sequence cost on T0 (timeline only), memory test: one ship resident at a time
+
+## P8 — Stations and docking (R4, R17)
+- [ ] Station kit system + generators for all types: ring habitat, hub, truss yard, tether terminal, depot, drydock, market, naval, medical, science, black-market asteroid, derelict, lunar base, spaceport tower
+- [ ] Stations v1: Aegis Ring (spin gravity), GEO Hub, L1 Gateway, Pharos, Tether Terminal, Drydock, Debris Belt, Helios Collector Yard, Fuel Depot, Grey Anchor
+- [ ] Hard docking collars, landing clamps/gantries, hangar bays; docking guidance + autopilot dock
+- [ ] Traffic controller NPC (queue, lanes, flight plans, requests)
+- [ ] Refuel/repair/resupply services, shops, mission boards, medbay, hangar lease
+- [ ] Spin-gravity physics for ring interior
+
+## P9 — On foot and interiors (R4, R17)
+- [ ] Gravity boots ON/OFF (magnetic walk on any surface, surface-normal down)
+- [ ] Jetpack/EVA 6DOF with propellant, tether, auto-stabilise, grapple
+- [ ] Airlocks, hatches, doors, ladders, lifts, seats (camera/control handoff)
+- [ ] Cell-graph/portal culling for interiors; baked lighting proxies
+- [ ] Walk-through large ships; open-canopy small ships (Kestrel climb-in)
+- [ ] Functional consoles: power, fuel, cargo ramp, lights, doors
+- [ ] Physical cargo on racks, secure/unsecured shifting under thrust
+- [ ] First-person animations (hands/tools/suit), footsteps by surface, zero-g handling
+- [ ] Interaction UX for controller/touch (radial, 48 px targets)
+
+## P10 — Ship systems, controls, classes (R10, R11)
+- [ ] Component slots (plant, shield, cooler, thrusters, weapons, scanner, comms, computer, cargo, tanks)
+- [ ] Ship spec schema extension (`class`, `cargo`, `hardpoints`, `eraFamily`, `requirements`)
+- [ ] Mission-vs-ship qualification check (cargo, Δv, hardpoints, licence)
+- [ ] Drive families implemented as data + visuals (§8): ion, NTR, fusion torch, antimatter, sail, tether, lane
+- [ ] Control schemes: KB/mouse, mouse-flight, DS4/gamepad (existing), joystick/HOTAS, mobile virtual sticks; full remap UI
+- [ ] Scanner/ping, target lock, comms, nav/route planner map, star-map screen
+- [ ] Damage/repair gameplay (EVA tools, parts as cargo)
+- [ ] Weapon families: ballistic, energy, missile, turrets, point defence, EMP, flares, boarding tools
+
+## P11 — Ships (Blender, per ship; R18, R19)
+Each ship below gets: concept sketch, engineering checklist (§17), "How it flies" paragraph, Blender model + LODs + interior cells, empties/validator pass, hangar render, in-engine flight test.
+- [x] Kestrel (small scout, existing procedural v1; **upgrade to Blender hero model**: [ ])
+- [ ] **Wayhaul PAD-1** (the PS4-controller hauler: glass bridge deck A, deck B, cargo deck C, gimballed grip nacelles, rear ramp, side tanks, 4 legs, ventral collar) — see §17
+  - [ ] Silhouette trace from the uploaded images; drop FBX/textures (reference only, not shipped)
+  - [ ] Deck A bridge with pilot seat placement (in the glass), sight-line check
+  - [ ] Light-bar status strip logic (blue/amber/red)
+  - [ ] Gimbal nacelles with per-nacelle thruster empties
+  - [ ] Cargo ramp animation + winch + tie-downs
+  - [ ] Interiors: 3 decks, lifts, ladders, airlock, galley, medbay, workshop
+  - [ ] Landing legs, ventral docking collar, radiators fold-flush
+  - [ ] LODs, collision proxies, validator pass, paint masks
+- [ ] Wayfarer (heavy industrial, from existing spec)
+- [ ] Meridian (big expedition ship, existing roster)
+- [ ] Satellite tender, Construction tug, Tanker, Salvage tug, Miner, Medevac/SAR, Shuttle
+- [ ] Fighter, Gunship/Corvette, Interdictor, Stealth runner
+- [ ] NPC-only ships: beam-sail freighter, tether cargo pod, patrol cutter, station tugs, drones
+- [ ] Ship kit library (hatches, rails, nacelles, panels) + trim sheets
+- [ ] Per-ship paint system (primary/secondary/accents/decals, stored per ship) — also used by law evasion (§14)
+- [ ] Per-ship engineering review with Gee: screenshot, checklist, approve before next ship
+- [ ] Blender automation scripts (`tools/blender`: scale check, naming, LOD, export) + `ship-validate`
+
+## P12 — AI and machine learning (R12)
+- [ ] Perception (LOS, IR/radar signature, comms), memory, rumours
+- [ ] Utility AI + GOAP + behaviour trees, personality numbers
+- [ ] Sim-LOD for distant traffic (statistical) so economy shipping is real but cheap
+- [ ] Crowd/pedestrian flow on stations and cities (instanced)
+- [ ] ONNX inference worker (batched, per-frame budget) + scripted fallback per policy
+- [ ] Policy: dogfight steering/evasion
+- [ ] Policy: docking/landing controller
+- [ ] Policy: formation flying, convoy behaviour
+- [ ] Policy: aim/lead with skill noise
+- [ ] Policy: route choice from simulated markets
+- [ ] `tools/ai-train` (Python/PyTorch → ONNX) with headless-sim environment, curriculum, self-play **(dev, NVIDIA)**
+- [ ] AI evaluation scenarios + CI regression thresholds (win rate, collisions, fuel)
+- [ ] Model provenance log (seed, hash, data) + size cap ≤ 1 MB per policy
+- [ ] Dialogue: authored trees + grammar barks, context-aware
+- [ ] Optional "Local Mind" on-device small language model (Electron/desktop only, off by default, no gameplay authority) — decide in/out
+- [ ] AI skill slider and difficulty presets
+- [ ] AI can't cheat physics: shared thruster/fuel model (test)
+
+## P13 — Economy, missions, progression (R8, R9, R13)
+- [ ] Commodity data (~60) with prices, legality, volume/mass, decay
+- [ ] Market sim: production/consumption, stock, price curves, route propagation, events
+- [ ] Player market impact + recovery; anti-exploit arbitrage test
+- [ ] Offline catch-up simulation with bounded error (documented + tested)
+- [ ] Faction + reputation system (six factions)
+- [ ] Mission schema + generator (seeded) + job boards at stations/hubs
+- [ ] Mission classes (§13): cargo (Earth↔Moon, station, surface, special cargo)
+- [ ] Mars Line departure hand-offs (v1) with story payoff
+- [ ] Satellite: deploy, retrieve, repair, refuel, debris cleanup
+- [ ] Construction: stations, solar farms, mass driver alignment, power lines, telescopes, pads, habitats, truss welding
+- [ ] **Dyson swarm campaign**: build/launch collectors, global progress meter, visible world change, power-price effect
+- [ ] Engineering/utility: tether repair, coolant loop, array realign, EVA repair, survey, core sampling, beacons
+- [ ] Rescue/medical: SAR, medevac, escort, tow
+- [ ] Salvage/mining: derelicts, wrecks, ice, He-3, regolith, black boxes
+- [ ] Security: patrol, convoy escort, bounty hunting, intercepts, station defence, cargo inspection
+- [ ] Crime: hijack, interdict, smuggle, steal, sabotage, protection racket, pirate base raids
+- [ ] Tourism/racing/exploration missions, record challenges
+- [ ] Three story arcs: *First Ship*, *Swarm Heirs*, *Grey Anchor* (branching, no forced hero)
+- [ ] Progression curve (§14): starter 5,000 cr; targets 30k @45 min, hauler @~3 h, 2M @~12 h, 25M @~45 h
+- [ ] Balance harness: simulated players measuring cr/min per mission, exploit band ≤ 25 %
+- [ ] Tutorial (the first-ship missions), hints, difficulty presets
+- [ ] **Cheats panel + console** (add credits, unlock all, free ships/parts/paint, unlimited fuel/ammo, no damage/heat, skip step, teleport, spawn ship, set date/weather/event, clear wanted, set rep, instant upgrades, fast-forward economy, free camera); sandbox flag on saves
+- [ ] Achievements + career log + statistics
+
+## P14 — Law, crime, black market (R13, R16)
+- [ ] Crime event model, witness evidence, report with description accuracy (class, colour, transponder, silhouette)
+- [ ] Report propagation delay/degradation (range, jammers)
+- [ ] Law NPC investigation by description; patrols, scans, checkpoints
+- [ ] Wanted levels 0–5 with graduated response; bounty system; fines/confiscation (no jail dead-end); pay-off at courts
+- [ ] Evasion: repaint, transponder swap, signature management, dead-space hiding, lawless stations
+- [ ] Black market: fences, hot-cargo pricing, provenance, smuggling lanes, inspections
+- [ ] Piracy loop: interdiction, hail/demand, NPC comply/flee/fight, boarding, hijack, sell at Grey Anchor
+- [ ] Faction consequences (law ↓, syndicate ↑), jurisdictions by zone
+- [ ] Heritage-site damage/no-fly penalties
+- [ ] Tests: witness/no-witness matrices, repaint evasion, jurisdiction rules
+
+## P15 — UI, HUD, accessibility, localisation (R8)
+- [ ] Diegetic HUD on glass, holo consoles, wrist computer; HUD hide (`I`)
+- [ ] Main menu, new game (start location, difficulty, sandbox), load/save, settings
+- [ ] Map/nav screen (Earth–Moon, orbits, stations, routes, mission markers)
+- [ ] Inventory/cargo UI, ship loadout UI, trade UI, mission log, reputation screen
+- [ ] Cheats UI (P13)
+- [ ] Controller-first navigation everywhere; touch layouts (landscape lock, fullscreen: existing)
+- [ ] Accessibility: colour-blind palettes, subtitles, scale, remap, one-handed, motion-sickness options, screen-reader labels
+- [ ] Localisation tables (English first; siSwati/isiZulu later), no strings in code
+- [ ] Onboarding (extends existing `onboarding.ts`)
+
+## P16 — Audio (charter 09)
+- [ ] Physical sound graph: engine from real thrust/ṁ, vacuum rules (hull-borne only), doppler, occlusion
+- [ ] Interior vs exterior mixes, suit audio, airlock cycles, decompression
+- [ ] Radio chatter system with filters, station PA, dynamic comms
+- [ ] Adaptive score (layers by state), Opus assets
+- [ ] Ear-safe limiter, volume buses, subtitles (P15)
+- [ ] Foley: footsteps per surface, tools, doors, lifts, ramps
+- [x] Basic audio module (`lib/fly/audio.ts`)
+
+## P17 — Persistence, saves, multi-device
+- [ ] Save slots with autosave, manual save, export/import `.save` file (no cloud)
+- [ ] Vault/fleet/parked ships/missions/economy/rep/wanted/cheat-flag in save schema with migrations
+- [ ] Economy catch-up on load
+- [ ] Settings/profile separate from saves
+- [ ] Storage quota handling on Android/iOS/web
+
+## P18 — Optimisation, QA, hardening (R2, R15)
+- [ ] Perf budgets per tier enforced in CI (headless counters) + device matrix **(dev)**
+- [ ] 8-hour soak (leaks), 100-ship NPC stress, worst-case city scene
+- [ ] Memory ceilings: T0 ≤ 2 GB device survives; no OOM on low Android
+- [ ] Battery/thermal on phones **(dev)**
+- [ ] Deterministic replay tests for sim + AI
+- [ ] Economy soak 1,000 game-days
+- [ ] Save fuzzing, input fuzzing, controller fuzzing
+- [ ] Accessibility audit (axe on menus) + manual checks
+- [ ] Offline-only audit: block network, full playthrough
+- [ ] Security pass (CSP, file paths, Electron hardening: contextIsolation, no remote content, sandbox)
+- [ ] Full e2e (desktop + mobile web), Electron smoke, Android smoke
+- [ ] Bug-bash checklist, known-issues list cleared
+- [ ] Run existing gmd full e2e (49/49 baseline) before merge
+
+## P19 — Release and the `/fly` page (R3, R15)
+- [ ] GitHub Actions release workflow (copy from Shesha): web, Windows, Linux (AppImage/pacman), macOS if possible, **Android APK (Full + Lite)**
+- [ ] Persistent signing key for APK (stored outside repo, documented, never committed)
+- [ ] `/fly` page: Play online, **Download APK** (primary on Android), Windows/Linux/macOS, version, size, SHA-256, install steps, Full vs Lite explanation
+- [ ] Device/browser capability check + tier recommendation on the page
+- [ ] Install-PWA prompt, offline status badge
+- [ ] Release notes + credits page (data/model/audio licences)
+- [ ] Store-readiness decision (Play Store AAB + asset delivery vs sideload)
+- [ ] Version/telemetry-free policy statement (no tracking; offline)
+- [ ] Final gate: all P18 items ticked, release candidate soak passed
+
+## P20 — Beyond v1 (planned; do not lose)
+- [ ] Mars world + city, entry/landing, Mars cargo delivery, Phobos/Deimos
+- [ ] Asteroid belt, mining stations
+- [ ] Jupiter/Saturn systems (Titan, Europa, Io, Ganymede, Enceladus)
+- [ ] Mercury foundry + Sun-side swarm collectors (full Dyson campaign)
+- [ ] Outer system, Kuiper belt, interstellar teaser
+- [ ] Multi-crew (AI crew first; co-op later if ever)
+- [ ] Mod/data pack support, level editor from `tools/`
+- [ ] Second game on UMOYA (reuse proof)
+- [ ] Mobile cloud-free "photo mode", replay editor
+- [ ] Joystick/HOTAS profiles library, VR feasibility study
+
+---
+## Existing work carried in (from `CONTINUE.md`)
+- [x] `/stars` Milky Way + time machine + 3D Solar System
+- [x] Universal gamepad layer, DS4 profiles, `/controller` page
+- [x] Kestrel data + procedural model, Hangar viewer, camera rig, arena
+- [x] Earth globe: streamed terrain, sky/atmosphere, sun/stars, OSM buildings, 18 start places, VTOL flight mode, orbit HUD, time warp
+- [x] Streaming foundation L0 (ResourceTracker, budgets) and bundle check
+- [ ] Meridian, Wayfarer, mothership launch/dock (carried to P10/P11)
+- [ ] Residency manager, scheduler, interest/predict, workers (carried to P1)
