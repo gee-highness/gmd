@@ -216,6 +216,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         const loadImage = makeOfflineFirstImageLoader(albedoPack, networkLoadImage);
         const manager = new earth.EarthManager({ loadHeights, loadImage }, { tolerance: lowQ ? 5 : 3, maxTiles: lowQ ? 200 : 500, maxConcurrent: lowQ ? 4 : 6, maxBuildsPerFrame: lowQ ? 1 : 2, cheapMaterials: lowQ });
         scene.add(manager.root);
+        const hitbox = (await import('@/lib/fly/ship/kestrelHitbox')).kestrelHitbox();
         const buildings = new bl.BuildingsLayer({ fetchJson: bl.overpassFetch as never }, manager.tracker, (la, lo) => manager.field.height(lo, la), 16, lowQ);
         scene.add(buildings.root);
         // 2185: flying cars on sky lanes over built-up ground. One draw call; the count is a fraction of the density below.
@@ -350,7 +351,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
           if (!spawnInfo.pending && !f.paused && !f.crashed && !f.photoMode) {
             // Sub-steps proportional to the real frame time (never a fixed 1/60 s quantum): the ship then moves smoothly whatever the frame rate, instead of 1, 2 or 3 steps per frame.
             const n = Math.min(6, Math.max(1, Math.ceil(dt * 60 - 1e-6)));
-            for (let i = 0; i < n; i++) sim.stepEarth(state, input, (dt / n) * warpNow, manager.terrain, { hoverAssist: f.hoverAssist, levelAssist: f.levelAssist, spec: ship });
+            for (let i = 0; i < n; i++) sim.stepEarth(state, input, (dt / n) * warpNow, manager.terrain, { hoverAssist: f.hoverAssist, levelAssist: f.levelAssist, spec: ship, hitbox, solids: buildings.solids });
           }
           const pendingEvent = state.event; // read before telemetry (below) so logging has both; cleared once tel exists
 
@@ -362,7 +363,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
           }
 
           frame.toLocal(state.pos, shipLocal); frame.quatToLocal(state.q, qLocal); frame.dirToLocal(state.vel, velLocal);
-          const tel = sim.earthTelemetry(state, manager.terrain, ship); lastTel = tel;
+          const tel = sim.earthTelemetry(state, manager.terrain, ship, buildings.solids); lastTel = tel;
           if (pendingEvent) {
             // Logbook + badges (docs/plan-fly-game-ux.md §4): every field here is a number the sim already
             // computed for this touchdown - no separate scoring system.
@@ -373,7 +374,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
               // A recall card (below) explains what happened and waits for the pilot to dismiss it, instead of the
               // old silent instant respawn - the physics step is gated on f.crashed above, so the ship holds still.
               setCrashInfo({ speed: pendingEvent.speed, maxVz: ship.landing.maxVz });
-            } else { eventText = EVENT_TEXT[pendingEvent.kind]; eventUntil = t + 4500; }
+            } else { eventText = pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventUntil = t + 4500; }
             audio.touchdown(pendingEvent.speed, ship.landing.maxVz);
             const severity = Math.min(1, pendingEvent.speed / ship.landing.maxVz);
             padHub.rumble({ strong: severity, weak: severity * 0.6, ms: 180 + 220 * severity });

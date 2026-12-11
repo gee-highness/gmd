@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { type Vec3, geodeticToEcef, rad } from './geo';
+import { type Solid, makeSolid } from './collision';
 import { STYLES, hash01, pickStyle, wallColour } from './future/styles';
 
 export interface Footprint {
@@ -105,6 +106,8 @@ export interface BuildingGeometry {
 	uvs: Float32Array;
 	/** Per-vertex facade data: (building seed 0..1, surface 0 wall / 1 roof / 2 glowing solid, neon amount 0..1, building height m). */
 	fx: Float32Array;
+	/** One collision solid per drawn prism, from the same rings and heights as the mesh (see collision.ts). */
+	solids: Solid[];
 	buildings: number;
 	triangles: number;
 	tallest: number;
@@ -127,13 +130,15 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 	const b = cellBounds(cell);
 	const center = geodeticToEcef(rad((b.north + b.south) / 2), rad((b.east + b.west) / 2), 0);
 	const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [], uvs: number[] = [], fxs: number[] = [];
-	let tallest = 0, count = 0;
+	let tallest = 0, count = 0, curId = 0;
+	const solids: Solid[] = [];
 	const lin = (c: number) => Math.pow(c, 2.2);
 	const rel = (lat: number, lon: number, h: number) => { const p = geodeticToEcef(rad(lat), rad(lon), h); return [p[0] - center[0], p[1] - center[1], p[2] - center[2]]; };
 
 	/** Emits one prism (walls + flat top) from a CCW ring between two heights. `surface`: 0 normal facade, 2 glowing solid. */
 	const prism = (ring: [number, number][], lowZ: number, topZ: number, upC: THREE.Vector3, tint: number[], roofTint: number[], seed: number, neon: number, surface: number, buildingH: number) => {
 		const n = ring.length;
+		solids.push(makeSolid(curId, ring, lowZ, topZ)); // the hitbox is the prism that is about to be drawn
 		const lat0 = ring.reduce((s2, p) => s2 + p[1], 0) / n;
 		const kx = 111320 * Math.cos(rad(lat0)), ky = 110574;
 		let run = 0;
@@ -173,6 +178,7 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 	};
 
 	for (const f of footprints) {
+		curId = f.id;
 		let ring = f.ring;
 		// Make the ring counter-clockwise in (lon, lat) so the winding is known.
 		let area2 = 0;
@@ -222,7 +228,7 @@ export function extrudeBuildings(footprints: Footprint[], cell: Cell, ground: (l
 	}
 	return {
 		center, positions: new Float32Array(pos), normals: new Float32Array(nrm), colors: new Float32Array(col), indices: new Uint32Array(idx),
-		uvs: new Float32Array(uvs), fx: new Float32Array(fxs),
+		uvs: new Float32Array(uvs), fx: new Float32Array(fxs), solids,
 		buildings: count, triangles: idx.length / 3, tallest,
 	};
 }

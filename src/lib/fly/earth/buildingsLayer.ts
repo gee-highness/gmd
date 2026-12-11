@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { type Cell, CELL_DEG, OVERPASS_ENDPOINTS, cellKey, cellOf, extrudeBuildings, overpassQuery, parseOverpass } from './buildings';
 import type { LocalFrame } from './frame';
 import { ResourceTracker, geometryBytes } from '../stream';
+import { SolidIndex } from './collision';
 import { applyFacade, makeFacadeUniforms } from './future/facade';
 
 export interface BuildingStats { cells: number; buildings: number; loading: boolean; failed: number; estimatedShare: number }
@@ -39,6 +40,8 @@ export class BuildingsLayer {
 	private busy = false;
 	private disposed = false;
 	enabled = true;
+	/** Collision solids of the drawn cells, built from the very prisms that were extruded (earth/collision.ts). */
+	readonly solids = new SolidIndex();
 
 	constructor(private deps: BuildingsDeps, private tracker: ResourceTracker, private ground: (latDeg: number, lonDeg: number) => number | null, private maxCells = 16, cheap = false) {
 		this.material = cheap ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 });
@@ -61,6 +64,7 @@ export class BuildingsLayer {
 		const wanted = this.cellsFor(latDeg, lonDeg, agl);
 		const keys = new Set(wanted.map(cellKey));
 		for (const r of this.recs.values()) { if (r.mesh) r.mesh.visible = keys.has(r.key); }
+		this.solids.setActiveOwners(this.enabled ? keys : new Set()); // only what is drawn can be hit
 		for (const c of wanted) {
 			const key = cellKey(c);
 			let r = this.recs.get(key);
@@ -85,6 +89,7 @@ export class BuildingsLayer {
 			if (this.disposed) return;
 			const fps = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
 			const geo = extrudeBuildings(fps, r.cell, (la, lo) => this.ground(la, lo) ?? 0, { future: true });
+			this.solids.setOwner(r.key, geo.solids);
 			r.buildings = geo.buildings; r.estimated = fps.filter((f) => f.estimated).length;
 			if (geo.triangles > 0) {
 				const g = new THREE.BufferGeometry();
@@ -111,6 +116,7 @@ export class BuildingsLayer {
 
 	private drop(r: CellRec) {
 		r.abort?.abort();
+		this.solids.removeOwner(r.key);
 		if (r.mesh) { this.root.remove(r.mesh); this.tracker.release(r.mesh.geometry); }
 		this.recs.delete(r.key);
 	}

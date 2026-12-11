@@ -68,3 +68,44 @@ describe('extrudeBuildings future mode', () => {
 		expect(g.triangles).toBeLessThan(500 * 60);
 	});
 });
+
+describe('hitboxes follow the drawn geometry', () => {
+	const sq2 = (lon: number, lat: number, d = 0.0002): [number, number][] => [[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d]];
+	const L: [number, number][] = [[8.54, 47.37], [8.5406, 47.37], [8.5406, 47.3702], [8.5402, 47.3702], [8.5402, 47.3706], [8.54, 47.3706]];
+	const fps: Footprint[] = [
+		{ id: 1, ring: sq2(8.5401, 47.3701), height: 150, estimated: false, kind: 'office' }, // tiered/spire/crown kits likely
+		{ id: 2, ring: L, height: 60, estimated: false, kind: 'industrial' },               // concave
+		{ id: 3, ring: sq2(8.5412, 47.3701, 0.0003), height: 35, estimated: false, kind: 'apartments' },
+		...Array.from({ length: 40 }, (_, i) => ({ id: 100 + i, ring: sq2(8.541 + (i % 8) * 0.0004, 47.3712 + Math.floor(i / 8) * 0.0004, 0.00025), height: 30 + i * 9, estimated: false, kind: i % 3 ? 'office' : 'hotel' })),
+	];
+	const cell = { ix: 854, iy: 4737 };
+	for (const future of [false, true]) {
+		it(`every drawn vertex lies on a solid's outline and between its base and top (${future ? 'future' : 'plain'} mode)`, async () => {
+			const { ecefToGeodetic, deg } = await import('../geo');
+			const g = extrudeBuildings(fps, cell, (la) => 400 + (la > 47.371 ? 3 : 0), { future });
+			expect(g.solids.length).toBeGreaterThanOrEqual(fps.length);
+			const tol = 0.06; let checked = 0;
+			for (let i = 0; i < g.positions.length; i += 3) {
+				const gd = ecefToGeodetic(g.center[0] + g.positions[i], g.center[1] + g.positions[i + 1], g.center[2] + g.positions[i + 2]);
+				const lat = deg(gd.lat), lon = deg(gd.lon), kx = 111320 * Math.cos(gd.lat);
+				const ok = g.solids.some((s) => {
+					if (gd.h < s.low - tol || gd.h > s.top + tol) return false;
+					// distance to the outline (planar metres)
+					const r = s.ring, n = r.length / 2; let best = Infinity;
+					for (let a = 0, b = n - 1; a < n; b = a++) {
+						const ax = (r[2 * b] - lon) * kx, ay = (r[2 * b + 1] - lat) * 110574, bx = (r[2 * a] - lon) * kx, by = (r[2 * a + 1] - lat) * 110574, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+						const t = l2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0; best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+					}
+					return best <= tol;
+				});
+				expect(ok, `vertex ${i / 3} (${lat.toFixed(6)}, ${lon.toFixed(6)}, ${gd.h.toFixed(2)}) is not on any solid`).toBe(true);
+				checked++;
+			}
+			expect(checked).toBeGreaterThan(100);
+		});
+	}
+	it('the tallest solid top equals the tallest drawn height', () => {
+		const g = extrudeBuildings(fps, cell, () => 400, { future: true });
+		expect(Math.max(...g.solids.map((s) => s.top)) - 400).toBeCloseTo(g.tallest, 0);
+	});
+});

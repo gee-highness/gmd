@@ -14,6 +14,8 @@ import { G0, KESTREL, type ShipSpec } from '../ships/specs';
 import { EARTH, WGS84, type Vec3, ecefToGeodetic, enuBasis, geodeticToEcef, gravityEcef, rad, deg } from '../earth/geo';
 import { airAt, dynamicPressure } from '../earth/atmosphere';
 import { type OrbitInfo, orbitOf } from '../earth/orbit';
+import type { Hitbox, HitSphere } from '../ship/hitbox';
+import type { SphereHit } from '../earth/collision';
 import { FOOT_OFFSET, MAX_RATE, RCS_FORCE, RETRO_FRACTION, axes } from './flight';
 
 export interface EarthState {
@@ -29,7 +31,7 @@ export interface EarthState {
 	gear: boolean;
 	landed: boolean;
 	time: number;
-	event: null | { kind: 'landed' | 'rough' | 'crash'; speed: number; time: number };
+	event: null | { kind: 'landed' | 'rough' | 'crash'; speed: number; time: number; /** What was hit: the ground under the feet, terrain by the hull, or a building. */ cause?: 'ground' | 'terrain' | 'building' };
 	hover: number;
 	main: number;
 	/** Forward thrust, newtons, signed (negative while braking). */
@@ -51,7 +53,18 @@ export interface TerrainQuery {
 	height(lat: number, lon: number): number | null;
 }
 
+/** What the sim needs from the city: sphere overlap tests and the roof under a point (see earth/collision.ts). */
+export interface SolidQuery {
+	sphere(latRad: number, lonRad: number, h: number, r: number): SphereHit | null;
+	roofAt(latRad: number, lonRad: number, hMax: number): number | null;
+	near(latRad: number, lonRad: number, h: number, rM: number): boolean;
+}
+
 export interface EarthOptions {
+	/** Collision spheres fitted to the ship's mesh (ship/hitbox.ts). Without it only the single foot point touches the ground, as before. */
+	hitbox?: Hitbox;
+	/** The drawn buildings as collision solids. */
+	solids?: SolidQuery;
 	spec?: ShipSpec;
 	hoverAssist?: boolean;
 	levelAssist?: boolean;
@@ -301,7 +314,8 @@ function substep(s: EarthState, input: import('./flight').FlightInput, dt: numbe
 	s.propellant = Math.max(0, s.propellant - ((Math.abs(hover) + Math.abs(main) + Math.abs(rcs) * 0.2) / (spec.isp * G0)) * dt);
 	s.hover = hover; s.main = Math.abs(main); s.mainSigned = main;
 
-	contact(s, geo, ground, terrain, spec, dt, m, gLocal, hover);
+	contact(s, geo, ground, terrain, spec, dt, m, gLocal, hover, opts);
+	bodyCollide(s, ground, terrain, spec, opts);
 
 	// Felt g-force, from the RK4 step already taken (no extra accel() call): a1 is total acceleration at the step's
 	// start (gravity + Coriolis/centrifugal + thrust + aero), so subtracting true gravity there leaves what the pilot
@@ -323,15 +337,19 @@ export function groundNormal(lat: number, lon: number, terrain: TerrainQuery, d 
 	return [0, 1, 2].map((i) => (b.east[i] * nx + b.north[i] * ny + b.up[i] * nz) / l) as Vec3;
 }
 
-function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery, spec: ShipSpec, dt: number, m: number, gLocal: number, hover: number) {
+function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery, spec: ShipSpec, dt: number, m: number, gLocal: number, hover: number, opts: EarthOptions = {}) {
 	const g2 = geoOf(s.pos);
-	const gh = Math.max(0, terrain.height(g2.lat, g2.lon) ?? ground); // the sea surface is solid ground here
+	let gh = Math.max(0, terrain.height(g2.lat, g2.lon) ?? ground); // the sea surface is solid ground here
 	const foot = s.gear ? FOOT_OFFSET.down : FOOT_OFFSET.up;
+	// A flat roof under the ship is ground too (a landing pad on a tower), but only one the ship is at or above: beside a tower it is a wall.
+	const roof = opts.solids?.roofAt(g2.lat, g2.lon, g2.h - foot + 1.5) ?? null;
+	const onRoof = roof !== null && roof > gh;
+	if (onRoof) gh = roof!;
 	const clearance = g2.h - (gh + foot);
 	const nUp = new THREE.Vector3(...g2.up);
 	const { up } = axes(s.q);
 	if (clearance <= 0) {
-		const nGround = new THREE.Vector3(...groundNormal(g2.lat, g2.lon, terrain));
+		const nGround = onRoof ? nUp.clone() : new THREE.Vector3(...groundNormal(g2.lat, g2.lon, terrain));
 		const vn = s.vel.dot(nGround);
 		const impact = -vn;
 		if (!s.landed && impact > 0.05) {
@@ -340,7 +358,7 @@ function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery,
 			const bad = Math.max(impact / spec.landing.maxVz, vt / 2.5, tilt / (spec.landing.maxSlopeDeg * 1.2));
 			const kind = !s.gear ? (impact > 1.5 ? 'crash' : 'rough') : bad > 2 ? 'crash' : bad > 1 ? 'rough' : 'landed';
 			const rank = { landed: 0, rough: 1, crash: 2 } as const;
-			if (!s.event || rank[kind] > rank[s.event.kind]) s.event = { kind, speed: impact, time: s.time };
+			if (!s.event || rank[kind] > rank[s.event.kind]) s.event = { kind, speed: impact, time: s.time, cause: onRoof ? 'building' : 'ground' };
 		}
 		s.pos.addScaledVector(nUp, -clearance); // seat the feet on the ground along the vertical
 		if (vn < 0) s.vel.addScaledVector(nGround, -vn * (impact > 2 ? 1.12 : 1)); // remove the normal component (small bounce when hard)
@@ -357,6 +375,51 @@ function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery,
 	} else if (clearance > 0.3) s.landed = false;
 }
 
+/** Impact speeds (m/s, GAMEPLAY values) at which striking something with the hull is a rough hit / a crash. */
+export const HIT_ROUGH = 3, HIT_CRASH = 9;
+
+const hullCache = new WeakMap<Hitbox, { all: HitSphere[]; body: HitSphere[] }>();
+const _v = new THREE.Vector3(), _n = new THREE.Vector3();
+
+/**
+ * Every sphere of the ship's fitted hitbox against the terrain (hull spheres only: the feet are the landing logic's job) and against the
+ * drawn buildings. Each overlap is pushed out along its normal, the velocity into it is removed (a little bounce), and a hard enough hit
+ * is a 'rough' or 'crash' event. Skipped altogether in open air, so it costs nothing at altitude.
+ */
+function bodyCollide(s: EarthState, ground: number, terrain: TerrainQuery, spec: ShipSpec, opts: EarthOptions) {
+	const hb = opts.hitbox; if (!hb) return;
+	const g0 = geoOf(s.pos);
+	const nearTerrain = g0.h - ground < 25, nearSolids = opts.solids?.near(g0.lat, g0.lon, g0.h, 14) ?? false;
+	if (!nearTerrain && !nearSolids) return;
+	let c = hullCache.get(hb); if (!c) { c = { all: [...hb.body, ...hb.feet], body: hb.body }; hullCache.set(hb, c); }
+	for (const sp of s.gear ? c.all : c.body) {
+		_v.set(sp.x, sp.y, sp.z).applyQuaternion(s.q).add(s.pos);
+		const g = geoOf(_v);
+		let depth = 0, e = 0, n = 0, u = 0, cause: 'terrain' | 'building' = 'terrain';
+		if (!sp.foot) { const th = terrain.height(g.lat, g.lon); if (th !== null) { const pen = Math.max(0, th) - (g.h - sp.r); if (pen > 0) { depth = pen; u = 1; } } }
+		const hit = nearSolids ? opts.solids!.sphere(g.lat, g.lon, g.h, sp.r) : null;
+		if (hit && sp.foot && hit.u > 0.7) continue; // a foot on a roof is the landing logic's job (contact treats the roof as ground)
+		if (hit && hit.depth > depth) { depth = hit.depth; e = hit.e; n = hit.n; u = hit.u; cause = 'building'; }
+		if (depth <= 0) continue;
+		_n.set(0, 0, 0).addScaledVector(_enu(g.east), e).addScaledVector(_enu(g.north), n).addScaledVector(_enu(g.up), u);
+		s.pos.addScaledVector(_n, depth);
+		const vn = s.vel.dot(_n);
+		if (vn < 0) {
+			const impact = -vn;
+			s.vel.addScaledVector(_n, -vn * 1.15); // remove the approach speed, with a little bounce
+			s.w.multiplyScalar(impact > 2 ? 0.7 : 0.97);
+			if (impact >= HIT_ROUGH) {
+				const kind = impact >= HIT_CRASH ? 'crash' : 'rough', rank = { landed: 0, rough: 1, crash: 2 } as const;
+				if (!s.event || rank[kind] > rank[s.event.kind]) s.event = { kind, speed: impact, time: s.time, cause };
+			}
+			s.landed = false;
+		}
+	}
+	void spec;
+}
+const _e = new THREE.Vector3();
+const _enu = (a: Vec3) => _e.set(a[0], a[1], a[2]);
+
 export interface EarthTelemetry {
 	hoverN: number; mainN: number; flightMode: boolean; throttle: number;
 	lat: number; lon: number; altitudeMsl: number; altitudeAgl: number;
@@ -367,11 +430,13 @@ export interface EarthTelemetry {
 	orbit: OrbitInfo;
 }
 
-export function earthTelemetry(s: EarthState, terrain: TerrainQuery, spec: ShipSpec = KESTREL): EarthTelemetry {
+export function earthTelemetry(s: EarthState, terrain: TerrainQuery, spec: ShipSpec = KESTREL, solids?: SolidQuery): EarthTelemetry {
 	const g = geoOf(s.pos);
 	const n = new THREE.Vector3(...g.up), E = new THREE.Vector3(...g.east), N = new THREE.Vector3(...g.north);
 	const foot = s.gear ? FOOT_OFFSET.down : FOOT_OFFSET.up;
-	const gnd = Math.max(0, terrain.height(g.lat, g.lon) ?? 0);
+	let gnd = Math.max(0, terrain.height(g.lat, g.lon) ?? 0);
+	const roof = solids?.roofAt(g.lat, g.lon, g.h - foot + 1.5); // height above a roof when over a building
+	if (roof != null && roof > gnd) gnd = roof;
 	const vz = s.vel.dot(n);
 	const horiz = s.vel.clone().addScaledVector(n, -vz);
 	const { fwd } = axes(s.q);
