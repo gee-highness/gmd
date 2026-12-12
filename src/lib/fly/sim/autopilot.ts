@@ -5,7 +5,7 @@
 import { type RefId, type V3, add, cross, dot, muOf, norm, radiusOf, relState, scale, sub, unit } from '../worlds/frames';
 import { siteById } from '../worlds/sites';
 import { heightAt } from '../worlds/terrain';
-import { type Command, type SpaceState, groundVelocity, shipMass, surfacePoint } from './spaceflight';
+import { type Command, type SpaceState, groundVelocity, shipMass, surfaceOf, surfacePoint } from './spaceflight';
 
 /** Height (m) of the top of the landing funnel above a site. */
 export const FUNNEL_TOP = 30_000;
@@ -46,7 +46,7 @@ export function autopilot(s: SpaceState, t: Target, maxAccel: number, opt: Autop
 		const R = radiusOf(s.ref), rs = 1.25 * R + 150_000, tc = -dot(s.pos, los);
 		if (tc > 0 && tc < dg * 0.98) {
 			const cp = add(s.pos, scale(los, tc)), miss = norm(cp);
-			if (miss < rs) { const perp = miss > 1 ? unit(cp) : unit(cross(los, [0, 0, 1])); los = unit(add(los, scale(perp, 1.6 * (1 - miss / rs) + 0.2))); }
+			if (miss < rs) { const perp = miss > 1 ? unit(cp) : unit(cross(los, [0, 0, 1])); los = unit(add(los, scale(perp, 3 * (1 - miss / rs) + 0.3))); }
 		}
 	}
 	const g = s.ref === 'Sun' ? ([0, 0, 0] as V3) : scale(s.pos, -muOf(s.ref) / norm(s.pos) ** 3); // local gravity is always cancelled so the ship never sags while manoeuvring
@@ -54,7 +54,12 @@ export function autopilot(s: SpaceState, t: Target, maxAccel: number, opt: Autop
 	const vDes = Math.min(opt.vMax, Math.max(dg > 50 ? opt.vFloor : 0.4, Math.sqrt(2 * opt.brake * aEff * dg)));
 	const soft = t.kind === 'site' && here0 ? 1 + 0.1 * dg : Infinity; // soft-landing profile: touchdown speed shrinks with the last few metres
 	const vDes2 = Math.min(vDes, soft);
-	const vWant = add(ts.vel, scale(los, vDes2)), tau = Math.max(1, Math.min(120, (dg / Math.max(1, vDes2)) * 0.2));
+	let vWant = add(ts.vel, scale(los, vDes2));
+	if (s.ref !== 'Sun') { // never plan to arrive at the ground faster than we can stop: cap the planned sink rate by the braking curve for our own height
+		const up = unit(s.pos), alt = surfaceOf(s)?.agl ?? norm(s.pos) - radiusOf(s.ref), radial = dot(vWant, up), cap = Math.sqrt(2 * 0.6 * aEff * Math.max(0, alt - 300)) + 3;
+		if (radial < -cap) vWant = sub(vWant, scale(up, radial + cap));
+	}
+	const tau = Math.max(1, Math.min(120, (dg / Math.max(1, vDes2)) * 0.2));
 	let a = scale(sub(vWant, s.vel), 1 / tau);
 	const closing = dot(sub(s.vel, ts.vel), los); // speed towards the goal
 	if (vDes2 > 3 * opt.vFloor && vDes2 < opt.vMax) a = sub(a, scale(los, opt.brake * aEff * Math.max(0, Math.min(1, closing / vDes2)))); // ride the braking curve: its own deceleration is feed-forward, so the loop only corrects errors

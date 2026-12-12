@@ -341,4 +341,4 @@ Each item lists the phase that should own it.
 - [ ] Residency manager, scheduler, interest/predict, workers (carried to P1)
 
 - [x] P7 Seamless flight core: continuous solar-system state, SOI frames, Kepler coasting, Earth hand-over, autopilot to any site, prefetch planner, Pluto/Charon (docs/fly/14-seamless-flight.md)
-- [ ] P7 Seamless flight rendering: generalise EarthFlight to render the ruling body, cockpit target picker/warp/ETA HUD
+- [x] P7 Seamless flight rendering: `SpaceFlight.tsx` renders the ruling body (sphere + terrain patch + atmosphere), all bodies/Sun at true angular size, cockpit (destination picker, autopilot, warp, SAS holds, ETA, fuel); Earth hand-over both ways; Worlds tab "Fly there". Open: art pass on the ship/plume, orbit-insertion autopilot mode, mission markers

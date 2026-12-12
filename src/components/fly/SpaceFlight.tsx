@@ -1,0 +1,268 @@
+// src/components/fly/SpaceFlight.tsx
+// The deep-space half of the seamless flight: renders whichever world rules the ship (sphere + procedural terrain patch near the ground, atmosphere, sky),
+// every other body and the Sun at their true angular size, and carries the cockpit (destination autopilot, time warp, attitude hold, ETA, fuel). It runs
+// the continuous solar-system simulation (sim/spaceflight.ts) and hands the ship to/from the detailed Earth scene without any loading screen.
+'use client';
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Button, Flex, Text } from '@chakra-ui/react';
+import { BODIES, type BodyId, airDensity, bodyById } from '@/lib/fly/worlds/bodies';
+import { type V3, bodyFrame, helioPos, norm, radiusOf, relState, unit, muOf, dot } from '@/lib/fly/worlds/frames';
+import { SITES, siteById, sitesOn } from '@/lib/fly/worlds/sites';
+import { WARPS, bodyTexture, etaSeconds, latLonSphere, patchHalf, placeFar, terrainPatch, warpLimit } from '@/lib/fly/worlds/render';
+import { type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from '@/lib/fly/sim/spaceflight';
+import { type Target, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
+import { TORCH_SHIP, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
+import { jdFromUnixMs } from '@/lib/astro/julian';
+
+type Sas = 'free' | 'prograde' | 'retro' | 'radial' | 'target';
+interface Hud {
+  ref: string; alt: number; speed: number; vspeed: number; fuel: number; dv: number; throttle: number; warp: number; warpMax: number; auto: boolean; sas: Sas;
+  dist: number; eta: number; phase: string; landed: string | null; crashed: string | null; toast: string; date: string; lowFuel: boolean;
+}
+const num = (v: string | null, d: number) => { const n = v === null ? NaN : Number(v); return Number.isFinite(n) ? n : d; };
+export const fmtDist = (m: number) => !Number.isFinite(m) ? '—' : Math.abs(m) < 1e4 ? `${m.toFixed(0)} m` : Math.abs(m) < 1e7 ? `${(m / 1000).toFixed(1)} km` : Math.abs(m) < 1.5e10 ? `${(m / 1e6).toFixed(1)} Mm` : `${(m / 1.495978707e11).toFixed(2)} AU`;
+export const fmtSpeed = (v: number) => Math.abs(v) < 1e4 ? `${v.toFixed(1)} m/s` : `${(v / 1000).toFixed(1)} km/s`;
+export const fmtTime = (s: number) => !Number.isFinite(s) ? '—' : s < 90 ? `${s.toFixed(0)} s` : s < 5400 ? `${(s / 60).toFixed(0)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`;
+const targetOf = (id: string): Target | null => { if (id.startsWith('body:')) { const b = id.slice(5) as BodyId, R = bodyById(b).radiusKm * 1000; return { kind: 'body', id: b, standoffM: Math.max(300_000, 0.15 * R) }; } if (id.startsWith('site:') && siteById(id.slice(5))) return { kind: 'site', siteId: id.slice(5) }; return null; };
+
+export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; onEarth: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [dest, setDest] = useState('');
+  const act = useRef<{ engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void } | null>(null);
+  const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
+  useEffect(() => { act.current?.setDest(dest); }, [dest]);
+
+  useEffect(() => {
+    const el = host.current; if (!el) return; let dispose = () => {}; let dead = false;
+    void (async () => {
+      const THREE = await import('three'); if (dead) return;
+      const params = new URLSearchParams(window.location.search);
+      const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:none'; el.appendChild(canvas);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+      const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 1e9);
+      const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
+      fit(); const ro = new ResizeObserver(fit); ro.observe(el);
+
+      // ── state ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      const ship = { ...TORCH_SHIP };
+      const fromEarth = takeHandoff('space'), startH = takeHandoff('start');
+      const startAt = (body: BodyId, altKm: number, jd: number): SpaceState => { const r = radiusOf(body) + altKm * 1000, vc = Math.sqrt(muOf(body) / r), sd = unit(helioPos(body, jd).map((x) => -x) as V3), side = unit([-sd[1], sd[0], 0]); // start over the sunlit side, moving along the terminator
+        const rd = unit([sd[0] * 0.8 + side[0] * 0.6, sd[1] * 0.8 + side[1] * 0.6, 0.15]), vd = unit([-rd[1], rd[0], 0]); return { jd, ref: body, pos: [rd[0] * r, rd[1] * r, rd[2] * r], vel: [vd[0] * vc, vd[1] * vc, 0], ship: { ...TORCH_SHIP }, landed: null }; };
+      const nowJd = () => jdFromUnixMs(Date.now());
+      const bodyParam = params.get('at') as BodyId | null;
+      const initial = (): SpaceState => fromEarth ? fromEarthFixed(fromEarth.pos, fromEarth.vel, fromEarth.jd, ship) : startH ? startAt(startH.body as BodyId, startH.altKm, startH.jd) : startAt(bodyParam && BODIES.some((b) => b.id === bodyParam) ? bodyParam : 'Earth', num(params.get('alt'), 400), nowJd());
+      const s: SpaceState = initial(); let spawn0 = { ref: s.ref, pos: [...s.pos] as V3, vel: [...s.vel] as V3 };
+      let target: Target | null = targetOf(startH?.dest ? 'site:' + startH.dest : params.get('dest') ? 'site:' + params.get('dest') : ''); let auto = params.get('auto') === '1' && !!target;
+      if (target) setDest(target.kind === 'site' ? 'site:' + target.siteId : 'body:' + target.id);
+      let throttle = 0, sas: Sas = fromEarth ? 'prograde' : 'free', warpI = Math.max(0, WARPS.indexOf(num(params.get('warp'), 1))), toast = '', toastUntil = 0, crashed: string | null = null, landedAt: string | null = null, alive = true;
+
+      // ── scene objects ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      const C = (v: V3): V3 => [v[0], v[2], -v[1]]; // ecliptic (z north) → three (y north)
+      const basis = (m: ArrayLike<number>) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...C([m[0], m[3], m[6]])), new THREE.Vector3(...C([m[1], m[4], m[7]])), new THREE.Vector3(...C([m[2], m[5], m[8]])));
+      const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.3); scene.add(sunLight); scene.add(new THREE.AmbientLight(0x303848, 0.5));
+      const starGeo = new THREE.BufferGeometry(), sp = new Float32Array(3600); for (let i = 0; i < 1200; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, r = Math.sqrt(1 - u * u); sp[i * 3] = r * Math.cos(a) * 7e8; sp[i * 3 + 1] = u * 7e8; sp[i * 3 + 2] = r * Math.sin(a) * 7e8; }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3)); const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, depthWrite: false, transparent: true });
+      const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; stars.renderOrder = -10; scene.add(stars);
+      const sph = latLonSphere(64, 32), sphereGeo = new THREE.BufferGeometry(); sphereGeo.setAttribute('position', new THREE.BufferAttribute(sph.pos, 3)); sphereGeo.setAttribute('uv', new THREE.BufferAttribute(sph.uv, 2)); sphereGeo.setAttribute('normal', new THREE.BufferAttribute(sph.pos, 3)); sphereGeo.setIndex(new THREE.BufferAttribute(sph.idx, 1));
+      const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: 0xfff1c0 })); scene.add(sunMesh);
+      const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128; { const g = glowCv.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.15, 'rgba(255,220,150,.55)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); scene.add(glow);
+      const textures = new Map<string, import('three').Texture>();
+      const texFor = (id: BodyId) => { let t = textures.get(id); if (!t) { const w = 192, h = 96, px = bodyTexture(id, w, h); t = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; textures.set(id, t); } return t; };
+      const atmMat = (col: number[]) => new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { col: { value: new THREE.Color(col[0], col[1], col[2]) }, sunV: { value: new THREE.Vector3(1, 0, 0) } },
+        vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; varying vec3 vV;\nvoid main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = mv.xyz; gl_Position = projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
+        fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform vec3 col; uniform vec3 sunV; varying vec3 vN; varying vec3 vV;\nvoid main(){\n#include <logdepthbuf_fragment>\n float f = pow(1.0-abs(dot(normalize(vN), normalize(-vV))), 2.4); float lit = clamp(dot(normalize(vN), sunV)*0.8+0.25,0.0,1.0); gl_FragColor = vec4(col*f*lit*1.6, f*lit); }',
+      });
+      interface BodyObj { mesh: import('three').Mesh; atm: import('three').Mesh | null; textured: boolean }
+      const objs = new Map<BodyId, BodyObj>();
+      for (const b of BODIES) {
+        const col = new THREE.Color(b.colour), mesh = new THREE.Mesh(sphereGeo, new THREE.MeshStandardMaterial({ color: col, roughness: 1, metalness: 0 })); scene.add(mesh);
+        let atm: import('three').Mesh | null = null; if (b.pressurePa > 2e3 || b.id === 'Pluto') { atm = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), atmMat(b.sky[0] + b.sky[1] + b.sky[2] > 0 ? b.sky : [0.4, 0.5, 0.7])); scene.add(atm); }
+        objs.set(b.id, { mesh, atm, textured: false });
+      }
+      let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number } | null = null;
+      const patchMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
+      const shipGroup = new THREE.Group(); {
+        const hull = new THREE.MeshStandardMaterial({ color: 0xaab4c4, roughness: 0.45, metalness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x30384a, roughness: 0.6, metalness: 0.5 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 14, 20).rotateX(Math.PI / 2), hull), nose = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 20).rotateX(Math.PI / 2), dark); nose.position.z = 10;
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 5), dark); wing.position.z = -3; const fin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4, 4), dark); fin.position.set(0, 2.5, -4);
+        const holo = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 8), new THREE.MeshBasicMaterial({ color: 0x6ff0ff, transparent: true, opacity: 0.55 })); holo.position.set(0, 1.6, 3.5);
+        shipGroup.add(body, nose, wing, fin, holo);
+      }
+      const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -7; shipGroup.add(plume); scene.add(shipGroup);
+
+      // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      const att = new THREE.Quaternion(), keys = new Set<string>(); let camYaw = 0.4, camPitch = 0.25, camDist = 46, dragging = false, lx = 0, ly = 0;
+      const nose = () => new THREE.Vector3(0, 0, 1).applyQuaternion(att), toEcl = (v: import('three').Vector3): V3 => [v.x, -v.z, v.y];
+      const aim = (dir: V3) => { const z = new THREE.Vector3(...C(unit(dir))), hint = s.ref === 'Sun' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(...C(unit(s.pos))), up0 = Math.abs(z.dot(hint)) > 0.98 ? new THREE.Vector3(1, 0, 0) : hint, x = new THREE.Vector3().crossVectors(up0, z).normalize(), y = new THREE.Vector3().crossVectors(z, x); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
+      { const v0 = s.ref === 'Sun' ? s.vel : s.vel; att.copy(aim(norm(v0) > 1 ? v0 : unit(s.pos))); }
+      const onKey = (e: KeyboardEvent) => {
+        const t = e.target as HTMLElement | null; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.type === 'keyup') { keys.delete(k); return; } keys.add(k);
+        if (k === 'z') throttle = 1; if (k === 'x') throttle = 0; if (k === 'g') api.engage(!auto); if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
+        if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
+      };
+      window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
+      const down = (e: PointerEvent) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture?.(e.pointerId); }, move = (e: PointerEvent) => { if (!dragging) return; camYaw -= (e.clientX - lx) * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; }, up = () => { dragging = false; };
+      const wheel = (e: WheelEvent) => { e.preventDefault(); camDist = Math.max(12, Math.min(3000, camDist * Math.exp(e.deltaY * 0.001))); };
+      canvas.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); canvas.addEventListener('wheel', wheel, { passive: false });
+
+      const say = (m: string) => { toast = m; toastUntil = performance.now() + 5000; };
+      const api = {
+        engage: (on: boolean) => { if (on && !target) { say('Choose a destination first'); return; } auto = on; if (on) { sas = 'free'; say('Autopilot engaged'); } else { throttle = 0; } },
+        sas: (m: Sas) => { sas = m; auto = false; }, throttle: (v: number) => { throttle = v; auto = false; },
+        warp: (d: number) => { warpI = Math.max(0, Math.min(WARPS.length - 1, warpI + d)); },
+        restart: () => { Object.assign(s, { ref: spawn0.ref, pos: [...spawn0.pos], vel: [...spawn0.vel], landed: null, ship: { ...TORCH_SHIP } }); crashed = null; landedAt = null; throttle = 0; auto = false; },
+        setDest: (id: string) => { target = targetOf(id); if (!target) auto = false; },
+      };
+      act.current = api;
+
+      // ── loop ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      let last = performance.now(), hudAt = 0, raf = 0, patchAt = -1e9; const q = new THREE.Quaternion(), tmp = new THREE.Vector3();
+      const onEvents = (evs: SpaceEvent[]) => {
+        for (const e of evs) {
+          if (e.type === 'soi') say(e.to === 'Sun' ? `Leaving ${bodyById(e.from as BodyId).name}: interplanetary space` : `Entering ${bodyById(e.to as BodyId).name}'s sphere of influence`);
+          else if (e.type === 'landed') { const sf = surfaceOf(s)!, site = SITES.find((x) => x.body === s.ref && Math.abs(x.lat - sf.lat) < 1.5 && Math.abs(((x.lon - sf.lon + 540) % 360) - 180) < 1.5); landedAt = `${site ? site.name : bodyById(s.ref as BodyId).name} · ${sf.lat.toFixed(2)}°, ${sf.lon.toFixed(2)}° · touchdown ${e.speed.toFixed(1)} m/s`; auto = false; warpI = 0; throttle = 0; }
+          else if (e.type === 'crash') { crashed = e.cause === 'atmosphere' ? 'Crushed by the atmosphere' : e.cause === 'sun' ? 'Burned up near the Sun' : `Hit the ground at ${fmtSpeed(e.speed)}`; auto = false; warpI = 0; }
+          else if (e.type === 'liftoff') { landedAt = null; say('Lift-off'); }
+          else if (e.type === 'out-of-fuel') { auto = false; throttle = 0; say('Out of fuel'); }
+        }
+      };
+      const loop = (tms: number) => {
+        raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000); last = tms; if (!alive) return;
+        // attitude
+        const rate = 0.9 * dtR, k = keys;
+        if (!auto) {
+          if (k.has('w')) att.multiply(q.setFromAxisAngle(tmp.set(1, 0, 0), rate)); if (k.has('s')) att.multiply(q.setFromAxisAngle(tmp.set(1, 0, 0), -rate));
+          if (k.has('a')) att.multiply(q.setFromAxisAngle(tmp.set(0, 1, 0), rate)); if (k.has('d')) att.multiply(q.setFromAxisAngle(tmp.set(0, 1, 0), -rate));
+          if (k.has('q')) att.multiply(q.setFromAxisAngle(tmp.set(0, 0, 1), rate)); if (k.has('e')) att.multiply(q.setFromAxisAngle(tmp.set(0, 0, 1), -rate));
+          if (k.has('Shift')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('Control')) throttle = Math.max(0, throttle - dtR * 0.8);
+          if ('wasdqe'.split('').some((c) => k.has(c))) sas = 'free';
+        }
+        const sf0 = s.ref === 'Sun' ? null : surfaceOf(s), rel = s.ref === 'Sun' ? s.vel : sf0 ? ((): V3 => { const gv = [s.vel[0] - 0, 0, 0]; void gv; return s.vel; })() : s.vel;
+        const wantDir = (): V3 | null => { if (sas === 'prograde') return rel; if (sas === 'retro') return [-rel[0], -rel[1], -rel[2]]; if (sas === 'radial') return s.ref === 'Sun' ? null : s.pos; if (sas === 'target' && target) { const ts = targetState(s, target); return [ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]]; } return null; };
+        // simulate (with time warp)
+        const lim = warpLimit(sf0 ? sf0.agl : null, throttle > 0 || auto); while (WARPS[warpI] > lim && warpI > 0) warpI--; const warp = WARPS[warpI];
+        if (!crashed && !landedAt || (landedAt && (throttle > 0 || auto))) {
+          let remaining = dtR * warp, guard = 0;
+          while (remaining > 1e-9 && guard++ < 400 && !crashed) {
+            const h = Math.min(remaining, Math.max(0.02, suggestDt(s) * (warp > 1 ? 1 : 0.5))), a = maxAccelOf(s);
+            let cmd = { dir: toEcl(nose()), throttle };
+            if (auto && target && a > 0) { cmd = autopilot(s, target, a); throttle = cmd.throttle; att.slerp(aim(cmd.dir), Math.min(1, 3 * h)); }
+            else { const wd = wantDir(); if (wd && norm(wd) > 0) att.slerp(aim(wd), Math.min(1, 2 * h)); }
+            if (landedAt && !(cmd.throttle > 0)) break;
+            onEvents(stepSpace(s, cmd, h)); remaining -= h;
+            if (auto && target) { const dg = distanceToGo(s, target); if (target.kind === 'body' && dg < 2000 && norm(relState(target.id, s.ref, s.jd).vel) >= 0 && norm([s.vel[0] - relState(target.id, s.ref, s.jd).vel[0], s.vel[1] - relState(target.id, s.ref, s.jd).vel[1], s.vel[2] - relState(target.id, s.ref, s.jd).vel[2]]) < 5) { auto = false; throttle = 0; warpI = 0; say(`Arrived at ${bodyById(target.id as BodyId).name}`); } }
+          }
+        } else if (landedAt) { s.jd += (dtR * warp) / 86400; }
+        // earth hand-back
+        if (s.ref === 'Earth') { const sf = surfaceOf(s); if (sf && sf.alt < EARTH_HANDOVER_DOWN && sf.vertical < 0 && !crashed) { const e = toEarthFixed(s); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd }); alive = false; onEarth(); return; } }
+
+        // ── draw ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        const refH = s.ref === 'Sun' ? ([0, 0, 0] as V3) : helioPos(s.ref, s.jd), shipH: V3 = [refH[0] + s.pos[0], refH[1] + s.pos[1], refH[2] + s.pos[2]];
+        const sunRel: V3 = [-shipH[0], -shipH[1], -shipH[2]], sunDirT = new THREE.Vector3(...C(unit(sunRel)));
+        sunLight.position.copy(sunDirT).multiplyScalar(1000); sunLight.target.position.set(0, 0, 0);
+        const sp2 = placeFar(sunRel, 2e8); sunMesh.position.set(...C(sp2.pos)); sunMesh.scale.setScalar(Math.max(6.957e8 * sp2.k, norm(sp2.pos) * 0.0016)); glow.position.copy(sunMesh.position); glow.scale.setScalar(Math.max(sunMesh.scale.x * 6, norm(sp2.pos) * 0.04));
+        const inv = new THREE.Matrix4().copy(camera.matrixWorldInverse), sunV = sunDirT.clone().transformDirection(inv);
+        let rulingAgl = Infinity;
+        for (const b of BODIES) {
+          const o = objs.get(b.id)!, R = b.radiusKm * 1000, relPos: V3 = b.id === s.ref ? [-s.pos[0], -s.pos[1], -s.pos[2]] : ((): V3 => { const h = helioPos(b.id, s.jd); return [h[0] - shipH[0], h[1] - shipH[1], h[2] - shipH[2]]; })();
+          const pl = placeFar(relPos), d = norm(pl.pos), r = Math.max(R * pl.k, d * 0.0009);
+          o.mesh.position.set(...C(pl.pos)); o.mesh.visible = true;
+          if (d < 4e9 && !o.textured && b.landable) { (o.mesh.material as import('three').MeshStandardMaterial).map = texFor(b.id); (o.mesh.material as import('three').MeshStandardMaterial).color.set(0xffffff); (o.mesh.material as import('three').MeshStandardMaterial).needsUpdate = true; o.textured = true; }
+          else if (d < 4e9 && !o.textured && !b.landable) { (o.mesh.material as import('three').MeshStandardMaterial).map = texFor(b.id); (o.mesh.material as import('three').MeshStandardMaterial).color.set(0xffffff); (o.mesh.material as import('three').MeshStandardMaterial).needsUpdate = true; o.textured = true; }
+          const sunk = b.id === s.ref ? 0.9996 : 1; o.mesh.scale.setScalar(r * sunk);
+          if (d < 2e10 || b.id === s.ref) o.mesh.quaternion.setFromRotationMatrix(basis(bodyFrame(b.id, s.jd)));
+          if (o.atm) { const H = Math.max(b.scaleHeightKm, 8) * 1000; o.atm.position.copy(o.mesh.position); o.atm.scale.setScalar(r + H * 6 * pl.k); o.atm.visible = d < 4e9; const u = (o.atm.material as import('three').ShaderMaterial).uniforms.sunV.value as import('three').Vector3; u.copy(sunV); }
+          if (b.id === s.ref) rulingAgl = sf0 ? sf0.agl : Infinity;
+        }
+        // terrain patch under the ship
+        const sf = s.ref === 'Sun' ? null : surfaceOf(s), refB = s.ref === 'Sun' ? null : bodyById(s.ref as BodyId);
+        if (sf && refB && refB.landable && s.ref !== 'Earth' && sf.agl < 4e6) {
+          const half = patchHalf(Math.max(sf.agl, 0)), need = !patch || patch.id !== s.ref || patch.half > half * 1.6 || patch.half < half / 1.6 || Math.hypot((sf.lat - patch.lat) * Math.PI / 180 * refB.radiusKm * 1000, (sf.lon - patch.lon) * Math.PI / 180 * refB.radiusKm * 1000 * Math.cos(sf.lat * Math.PI / 180)) > patch.half * 0.3;
+          if (need && tms - patchAt > 250) {
+            patchAt = tms; const tp = terrainPatch(s.ref as BodyId, sf.lat, sf.lon, half, 65, 0.0004);
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tp.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(tp.uv, 2)); g.setIndex(new THREE.BufferAttribute(tp.idx, 1)); g.computeVertexNormals();
+            if (patch) { scene.remove(patch.mesh); patch.mesh.geometry.dispose(); }
+            patchMat.map = texFor(s.ref as BodyId); patchMat.needsUpdate = true; const mesh = new THREE.Mesh(g, patchMat); mesh.frustumCulled = false; scene.add(mesh); patch = { mesh, id: s.ref as BodyId, lat: sf.lat, lon: sf.lon, half };
+            (patch as unknown as { tp: typeof tp }).tp = tp;
+          }
+          if (patch) {
+            const tp = (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, M = bodyFrame(s.ref as BodyId, s.jd), mv = (v: V3): V3 => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+            const R = radiusOf(s.ref), c = mv([tp.up[0] * (R + tp.centreHeight), tp.up[1] * (R + tp.centreHeight), tp.up[2] * (R + tp.centreHeight)]);
+            patch.mesh.position.set(...C([c[0] - s.pos[0], c[1] - s.pos[1], c[2] - s.pos[2]]));
+            patch.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...C(mv(tp.east))), new THREE.Vector3(...C(mv(tp.north))), new THREE.Vector3(...C(mv(tp.up))))); patch.mesh.visible = true;
+          }
+        } else if (patch) patch.mesh.visible = false;
+        // sky inside an atmosphere
+        let skyF = 0; if (refB && sf) { const rho = airDensity(refB, Math.max(0, sf.alt)), rho0 = airDensity(refB, 0); skyF = rho0 > 0 ? Math.min(1, rho / rho0 * 3) : 0; }
+        const dayF = sf ? Math.min(1, Math.max(0, (dot(unit(s.pos), unit(sunRel)) + 0.1) * 3)) : 0, skyC = refB ? refB.sky : [0, 0, 0];
+        renderer.setClearColor(new THREE.Color(skyC[0] * skyF * dayF, skyC[1] * skyF * dayF, skyC[2] * skyF * dayF), 1); starMat.opacity = 1 - Math.min(1, skyF * dayF * 1.4);
+        // ship + camera
+        shipGroup.quaternion.copy(att); const thr = throttle * (s.ship.fuelKg > 0 ? 1 : 0); plume.scale.set(1, 1, 0.1 + thr * 9); plume.visible = thr > 0.01;
+        const back = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(camDist).applyQuaternion(att);
+        camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(att); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+        stars.position.set(0, 0, 0); (stars.geometry as import('three').BufferGeometry).boundingSphere = null; stars.position.copy(camera.position);
+        renderer.render(scene, camera);
+        // HUD
+        if (tms - hudAt > 120) {
+          hudAt = tms; const tgt = target, a = maxAccelOf(s), dg = tgt ? distanceToGo(s, tgt) : NaN, ts = tgt ? targetState(s, tgt) : null;
+          const vc = ts ? dot([s.vel[0] - ts.vel[0], s.vel[1] - ts.vel[1], s.vel[2] - ts.vel[2]], unit([ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]])) : 0;
+          const m = shipMass(s.ship), sf2 = sf;
+          setHud({ ref: s.ref === 'Sun' ? 'Interplanetary' : bodyById(s.ref as BodyId).name, alt: sf2 ? sf2.agl : norm(s.pos), speed: sf2 ? sf2.speed : norm(s.vel), vspeed: sf2 ? sf2.vertical : 0, fuel: s.ship.fuelKg / TORCH_SHIP.fuelKg, dv: s.ship.ispS * G0 * Math.log(m / s.ship.dryKg), throttle, warp, warpMax: lim, auto, sas, dist: dg, eta: tgt ? etaSeconds(dg, vc, a * 0.7) : NaN,
+            phase: !auto ? 'Manual' : s.ref === 'Sun' ? 'Cruise' : tgt && ((tgt.kind === 'site' && siteById(tgt.siteId)!.body === s.ref) || (tgt.kind === 'body' && tgt.id === s.ref)) ? (sf2 && sf2.agl < 40_000 ? 'Descent funnel' : 'Approach') : 'Departure',
+            landed: landedAt, crashed, toast: tms < toastUntil ? toast : '', date: new Date((s.jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' '), lowFuel: s.ship.fuelKg < 0.1 * TORCH_SHIP.fuelKg });
+        }
+        void rulingAgl;
+      };
+      raf = requestAnimationFrame(loop);
+      (window as unknown as { __space?: unknown }).__space = { s, get auto() { return auto; } };
+      dispose = () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); renderer.dispose(); canvas.remove(); act.current = null; };
+    })();
+    return () => { dead = true; dispose(); };
+  }, [onBack, onEarth]);
+
+  const glass = { className: 'holo', borderRadius: 'lg', p: 2, style: { position: 'absolute' as const } };
+  const H = hud;
+  return (
+    <Box position="fixed" inset={0} bg="black" data-testid="space-flight">
+      <Box ref={host} position="absolute" inset={0} />
+      {H && <>
+        <Box {...glass} position="absolute" top={2} left={2} minW="190px" fontSize="xs" data-testid="space-hud">
+          <Text className="holo-text" fontWeight={800}>{H.ref.toUpperCase()}</Text>
+          <Text>{H.landed ? 'LANDED' : H.crashed ? 'DESTROYED' : H.ref === 'Interplanetary' ? 'Distance from Sun' : 'Height'}: {fmtDist(H.alt)}</Text>
+          <Text>Speed {fmtSpeed(H.speed)}{H.ref !== 'Interplanetary' ? ` · vertical ${H.vspeed.toFixed(1)} m/s` : ''}</Text>
+          <Text color={H.lowFuel ? 'orange.300' : undefined}>Fuel {(H.fuel * 100).toFixed(0)}% · Δv {fmtSpeed(H.dv)}</Text>
+          <Text>Throttle {(H.throttle * 100).toFixed(0)}% · {H.date} UT</Text>
+        </Box>
+        <Box {...glass} position="absolute" top={2} right={2} w={{ base: '210px', md: '260px' }} fontSize="xs" data-testid="space-nav">
+          <Text className="holo-text" fontWeight={800} mb={1}>NAVIGATION</Text>
+          <select value={dest} onChange={(e) => setDest(e.target.value)} aria-label="Destination" data-testid="dest-select" style={{ width: '100%', background: 'rgba(8,24,36,.85)', color: '#bff', border: '1px solid rgba(110,235,255,.5)', padding: 4, borderRadius: 4 }}>
+            <option value="">Choose destination…</option>
+            {options.map(({ b, sites }) => (<optgroup key={b.id} label={b.name}><option value={`body:${b.id}`}>{b.name}: orbit</option>{sites.map((x) => <option key={x.id} value={`site:${x.id}`}>{x.name}</option>)}</optgroup>))}
+          </select>
+          <Flex gap={1} mt={1}><Button size="xs" className="holo-btn" flex={1} aria-pressed={H.auto} onClick={() => act.current?.engage(!H.auto)} data-testid="autopilot">{H.auto ? 'Cancel autopilot (G)' : 'Engage autopilot (G)'}</Button></Flex>
+          {dest && <><Text mt={1}>Phase: {H.phase}</Text><Text>To go {fmtDist(H.dist)} · ETA {fmtTime(H.eta)}</Text></>}
+        </Box>
+        <Flex position="absolute" bottom={2} left="50%" transform="translateX(-50%)" gap={1} wrap="wrap" justify="center" maxW="96vw" {...glass} fontSize="xs">
+          <Button size="xs" className="holo-btn" onClick={() => act.current?.warp(-1)} aria-label="Slower time warp">−</Button>
+          <Text alignSelf="center" minW="64px" textAlign="center" data-testid="warp-label">Warp ×{H.warp.toLocaleString()}</Text>
+          <Button size="xs" className="holo-btn" onClick={() => act.current?.warp(1)} aria-label="Faster time warp" isDisabled={H.warp >= H.warpMax}>+</Button>
+          {(['free', 'prograde', 'retro', 'radial', 'target'] as Sas[]).map((m) => <Button key={m} size="xs" className="holo-btn" aria-pressed={H.sas === m && !H.auto} onClick={() => act.current?.sas(m)}>{m}</Button>)}
+          {[0, 0.5, 1].map((v) => <Button key={v} size="xs" className="holo-btn" onClick={() => act.current?.throttle(v)}>{v * 100}%</Button>)}
+          <Button size="xs" className="holo-btn" onClick={onBack}>Hangar</Button>
+        </Flex>
+        {H.toast && <Box {...glass} position="absolute" top="64px" left="50%" transform="translateX(-50%)" fontSize="sm" role="status" data-testid="space-toast">{H.toast}</Box>}
+        {(H.landed || H.crashed) && <Box {...glass} position="absolute" top="40%" left="50%" transform="translate(-50%,-50%)" textAlign="center" p={4} data-testid="space-result">
+          <Text className="holo-text" fontSize="lg" fontWeight={800}>{H.crashed ? H.crashed : 'Touchdown'}</Text>{H.landed && <Text fontSize="sm">{H.landed}</Text>}
+          <Flex gap={2} mt={2} justify="center">{H.crashed ? <Button size="sm" className="holo-btn" onClick={() => act.current?.restart()}>Restart in orbit</Button> : <Text fontSize="xs">Pick a new destination, or throttle up to lift off.</Text>}</Flex>
+        </Box>}
+        <Text position="absolute" bottom={1} left={2} fontSize="10px" color="whiteAlpha.600">W/S/A/D/Q/E attitude · Shift/Ctrl throttle · Z/X full/cut · T/R/Y/U hold · G autopilot · , . warp · drag to look · wheel to zoom</Text>
+      </>}
+    </Box>
+  );
+}

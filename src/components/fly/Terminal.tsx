@@ -19,7 +19,7 @@ const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
 const dockOf = () => { const h = hubById(loadSettings().homeHub); const c = h ? [...CITIES].sort((a, b) => distanceKm(h.lat, h.lon, a.lat, a.lon) - distanceKm(h.lat, h.lon, b.lat, b.lon))[0] : CITIES.find((x) => x.name === 'Zürich')!; return `${c.id}-dock`; };
 
 /** The Vault terminal: fleet (select / buy / sell / refuel), job board, market, status and the cheats console. Only the selected ship is ever loaded. */
-export default function Terminal({ onBack, onFly }: { onBack: () => void; onFly: (placeId: string) => void }) {
+export default function Terminal({ onBack, onFly, onFlyTo }: { onBack: () => void; onFly: (placeId: string) => void; onFlyTo?: (siteId: string) => void }) {
   const [s, setS] = useState<Save>(() => loadGame());
   const [dock] = useState(dockOf);
   const [msg, setMsg] = useState('');
@@ -62,7 +62,7 @@ export default function Terminal({ onBack, onFly }: { onBack: () => void; onFly:
             <Text fontSize="xs" color="content.muted" mb={2}>Cargo you carry: {Object.entries(s.cargo).filter(([, q]) => q > 0).map(([k, q]) => `${k} ${q}`).join(', ') || 'none'}</Text>
             {COMMODITIES.filter((c) => c.id in market.stock).map((c) => <Flex key={c.id} gap={2} align="center" mb={1}><Text fontSize="sm" flex="1">{c.name}{c.legality !== 'legal' ? ` (${c.legality})` : ''} · stock {Math.round(market.stock[c.id])} · buy {Math.round(buyPrice(market, c.id))} / sell {Math.round(sellPrice(market, c.id))}</Text><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.buy(g, dock, c.id, 10); })}>Buy 10</Button><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.sell(g, dock, c.id, 10); })}>Sell 10</Button></Flex>)}
           </TabPanel>
-          <TabPanel><WorldsPanel day={s.day} /></TabPanel>
+          <TabPanel><WorldsPanel day={s.day} onFlyTo={onFlyTo} /></TabPanel>
           <TabPanel>
             <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
             {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}

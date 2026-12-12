@@ -14,7 +14,7 @@ const W = 288, H = 144;
 const hex = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 
 /** Worlds tab: every body of the solar system with its real physical data, a shaded relief map of the procedural terrain, landing sites and the trip planner. */
-export default function WorldsPanel({ day }: { day: number }) {
+export default function WorldsPanel({ day, onFlyTo }: { day: number; onFlyTo?: (siteId: string) => void }) {
   const [id, setId] = useState<BodyId>('Mars');
   const [from, setFrom] = useState<BodyId>('Earth');
   const b = bodyById(id), cv = useRef<HTMLCanvasElement>(null);
@@ -45,7 +45,7 @@ export default function WorldsPanel({ day }: { day: number }) {
           <Text>Day {Math.round(solarDayH(b, yearDaysOf(b)) * 10) / 10} h · year {Math.round(yearDaysOf(b)).toLocaleString()} d (parent planet) · tilt {b.tiltDeg.toFixed(1)}°</Text>
           <Text>Air {b.pressurePa < 1 ? 'none' : `${(b.pressurePa / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} kPa, ${airDensity(b, 0).toFixed(2)} kg/m³`} · {Math.round(b.tempK)} K</Text>
           <Text>Ascent to orbit {(ascentDv(b) / 1000).toFixed(1)} km/s · sun now {Math.round(sun)}° at 0°N 0°E{id === 'Mars' ? ` · dust ${Math.round(dust('Mars', gameJd(day)) * 100)}%` : ''}</Text>
-          {sitesOn(id).map((s) => <Text key={s.id} fontSize="xs" color="content.muted">▸ <b>{s.name}</b> ({s.lat.toFixed(1)}°, {s.lon.toFixed(1)}°){s.pop ? ` · pop. ${s.pop.toLocaleString()}` : ''} — {s.blurb}</Text>)}
+          {sitesOn(id).map((s) => <Text key={s.id} fontSize="xs" color="content.muted">▸ <b>{s.name}</b> ({s.lat.toFixed(1)}°, {s.lon.toFixed(1)}°){s.pop ? ` · pop. ${s.pop.toLocaleString()}` : ''} — {s.blurb} {onFlyTo && <Button size="xs" className="holo-btn" ml={1} onClick={() => onFlyTo(s.id)} data-testid={`flyto-${s.id}`}>Fly there</Button>}</Text>)}
         </Box>
       </Flex>
       <Box mt={3} p={2} borderWidth="1px" borderColor="rgba(110,235,255,.35)" borderRadius="md">

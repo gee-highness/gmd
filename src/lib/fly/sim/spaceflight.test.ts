@@ -104,3 +104,15 @@ describe('prefetch planner', () => {
 		const m = prefetchPlan(near, { kind: 'site', siteId: 'moon-tranquility' }); expect(m.some((t) => t.tier === 'terrain-lod' && t.needBySec < 600)).toBe(true); expect(m.some((t) => t.tier === 'site-detail')).toBe(true);
 	});
 });
+
+describe('landing from a low orbit (the browser start)', () => {
+	for (const [body, site, alt] of [['Moon', 'moon-tranquility', 60e3], ['Mars', 'mars-jezero', 150e3], ['Pluto', 'pluto-sputnik', 100e3]] as const) {
+		it(`low orbit of ${body} to ${site}`, { timeout: 120000 }, () => {
+			const r = (body === 'Moon' ? 1737.4e3 : body === 'Mars' ? 3389.5e3 : 1188.3e3) + alt, mu = { Moon: 4.9048695e12, Mars: 4.282837e13, Pluto: 8.696e11 }[body], vc = Math.sqrt(mu / r);
+			const s: SpaceState = { jd: JD0, ref: body, pos: [r * 0.8, r * 0.6, 0], vel: [-vc * 0.6, vc * 0.8, 0], ship: { ...TORCH }, landed: null };
+			let crash = '', landed = false;
+			for (let i = 0; i < 200_000 && !landed; i++) { const a = maxAccelOf(s); for (const e of stepSpace(s, autopilot(s, { kind: 'site', siteId: site }, a), suggestDt(s))) { if (e.type === 'landed') landed = true; if (e.type === 'crash') { crash = e.cause + e.speed; landed = true; } } }
+			expect(crash).toBe(''); expect(s.landed).not.toBeNull();
+		});
+	}
+});

@@ -16,7 +16,10 @@ Kepler propagation conserves energy and closes orbits; Earth↔continuous round 
 ## Pluto system
 Pluto and Charon added to bodies, terrain (Sputnik Planitia basin, Tombaugh Regio, craters on Charon), sites (Sputnik Landing, Tombaugh Heights, Mordor Watch) and `planTrip`.
 
-## Next phase (rendering, not yet done)
+## Rendering and cockpit (done: `components/fly/SpaceFlight.tsx`, `worlds/render.ts`)
+See TODO P7. Next-phase notes below are now partly done (scene + cockpit); remaining: orbit-insertion mode, ship art, mission markers.
+
+## Original plan notes
 - Generalise `EarthFlight.tsx` into a scene that renders the ruling body (sphere + procedural terrain LOD from `heightAt`, `sky.ts` colours, other bodies/Sun as distant discs, floating origin per frame) and calls `stepSpace` above the hand-over altitude.
 - Cockpit: autopilot target picker (Worlds tab), warp controls, ETA/Δv HUD, SOI notices, landing funnel guide.
 - Ship classes: torch-drive ships for deep space (test ship: 1.7 g, Isp 4 Ms); chemical ships use `planTrip` costs.

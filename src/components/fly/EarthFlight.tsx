@@ -22,6 +22,8 @@ import { ONBOARDING_DONE, ONBOARDING_STEPS, ONBOARDING_STEPS_TOUCH, nextOnboardi
 import { FlightAudio } from '@/lib/fly/audio';
 import { type FlightLogEntry, appendLogEntry, loadLog, nearestPlace } from '@/lib/fly/log';
 import { type Badge, computeBadges, loadAchievements, recordLanding, recordTick } from '@/lib/fly/achievements';
+import { setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
+import { EARTH_HANDOVER_UP } from '@/lib/fly/sim/spaceflight';
 import TouchControls from './TouchControls';
 import { useTouchDevice } from './useLandscape';
 import PlaceSearch from './PlaceSearch';
@@ -37,7 +39,8 @@ const EVENT_TEXT = { landed: 'Landed.', rough: 'Rough landing: slow your descent
 
 const num = (v: string | null, d: number) => { const n = v === null ? NaN : parseFloat(v); return Number.isFinite(n) ? n : d; };
 
-export default function EarthFlight({ onBack }: { onBack: () => void }) {
+export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; onSpace?: () => void }) {
+  const onSpaceRef = useRef(onSpace); onSpaceRef.current = onSpace;
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ViewMode>('third');
   const [hud, setHud] = useState<Hud | null>(null);
@@ -240,10 +243,16 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         const t0Date = params.get('t') ? new Date(params.get('t')!) : new Date();
         let timeOffsetMs = Number.isNaN(t0Date.getTime()) ? 0 : t0Date.getTime() - Date.now();
 
+        const back = takeHandoff('earth');
         const state = sim.spawnOnGround(start.lat, start.lon, start.hdg, 0, ship);
+        if (back) { // re-entry from deep space: continue the same flight, nose along the airflow, no spawn
+          state.pos.set(back.pos[0], back.pos[1], back.pos[2]); state.vel.set(back.vel[0], back.vel[1], back.vel[2]); state.landed = false; state.flightMode = true; state.gear = false;
+          const up = state.pos.clone().normalize(), fw = state.vel.clone().normalize(), rt = new THREE.Vector3().crossVectors(fw, up).normalize(), upL = new THREE.Vector3().crossVectors(rt, fw).normalize();
+          state.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fw, upL, rt)).normalize(); timeOffsetMs = (back.jd - 2440587.5) * 86400000 - Date.now();
+        }
         const frame = new LocalFrame([state.pos.x, state.pos.y, state.pos.z]);
         const rig = new CameraRig('third', { reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
-        let spawnInfo = { ...start, pending: true };
+        let spawnInfo = { ...start, pending: !back };
 
         const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
         fit();
@@ -306,7 +315,7 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
         const WARPS = [1, 2, 5, 10, 50];
         let warpTarget = 1, warpNow = 1;
         let warpMax = 1;
-        let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null;
+        let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null, spaceSent = false;
         let emaDt = 0.02, govAt = 0, calmSince = 0, lastDown = -1e9, gearPos = 1, gearDown = true;
         let lastView: ViewMode = 'third', eventText = '', eventNote = '', eventUntil = 0, raf = 0, last = performance.now(), hudAt = 0, flightStartMs = performance.now();
         const trailBuf: [number, number][] = []; // flight trail (docs/plan-fly-map-data.md §3): bounded ring buffer, synced to React state on each HUD tick
@@ -367,6 +376,9 @@ export default function EarthFlight({ onBack }: { onBack: () => void }) {
 
           frame.toLocal(state.pos, shipLocal); frame.quatToLocal(state.q, qLocal); frame.dirToLocal(state.vel, velLocal);
           const tel = sim.earthTelemetry(state, manager.terrain, ship, buildings.solids); lastTel = tel;
+          if (onSpaceRef.current && !spaceSent && !state.landed && tel.altitudeMsl > EARTH_HANDOVER_UP && !f.crashed) { // out of the atmosphere: the continuous deep-space flight takes over, no loading
+            spaceSent = true; setHandoff({ kind: 'space', pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], jd: (Date.now() + timeOffsetMs) / 86400000 + 2440587.5 }); onSpaceRef.current(); return;
+          }
           if (pendingEvent) {
             // Logbook + badges (docs/plan-fly-game-ux.md §4): every field here is a number the sim already
             // computed for this touchdown - no separate scoring system.
