@@ -21,10 +21,10 @@ export default function WorldsPanel({ day }: { day: number }) {
   const trip = useMemo(() => planTrip(from, id, day), [from, id, day]);
   useEffect(() => {
     const c = cv.current; if (!c) return; const ctx = c.getContext('2d'); if (!ctx) return;
-    const img = ctx.createImageData(W, H), base = hex(b.colour);
+    const img = ctx.createImageData(W, H), base = hex(b.colour), lod = (360 / W) * (Math.PI / 180) * b.radiusKm * 1.5; // km per map pixel ×1.5: craters smaller than this would alias
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const lat = 90 - ((y + 0.5) / H) * 180, lon = -180 + ((x + 0.5) / W) * 360, h = b.landable && id !== 'Earth' ? heightAt(id, lat, lon) : 0;
-      const s = b.landable && id !== 'Earth' ? shade(id, lat, lon) : 0.7 + 0.15 * Math.sin(lat * 0.35), k = 0.45 + 0.9 * s, el = Math.max(-1, Math.min(1, h / 6000)), o = (y * W + x) * 4;
+      const lat = 90 - ((y + 0.5) / H) * 180, lon = -180 + ((x + 0.5) / W) * 360, h = b.landable && id !== 'Earth' ? heightAt(id, lat, lon, lod) : 0;
+      const s = b.landable && id !== 'Earth' ? shade(id, lat, lon, 1.25, lod) : 0.7 + 0.15 * Math.sin(lat * 0.35), k = 0.45 + 0.9 * s, el = Math.max(-1, Math.min(1, h / 6000)), o = (y * W + x) * 4;
       img.data[o] = Math.min(255, base[0] * k * (1 + 0.25 * el)); img.data[o + 1] = Math.min(255, base[1] * k * (1 + 0.1 * el)); img.data[o + 2] = Math.min(255, base[2] * k * (1 - 0.15 * el)); img.data[o + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);

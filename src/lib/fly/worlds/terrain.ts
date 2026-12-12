@@ -43,11 +43,12 @@ function regionHeight(r: Region, distKm: number): number {
 const unit = (lat: number, lon: number): [number, number, number] => [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)];
 
 /** Crater contribution at a point: loops octaves of jittered 3D cells; each crater has a rim, a bowl (simple <15 km, complex deeper laws), and degraded older ones are shallower. */
-function craterHeight(id: BodyId, lat: number, lon: number, radiusKm: number): number {
+function craterHeight(id: BodyId, lat: number, lon: number, radiusKm: number, minKm = 0): number {
 	const spec = CRATERS[id]; if (!spec) return 0;
 	const [dMax, octaves, dens] = spec, p = unit(lat, lon), seed = SEED[id] ?? 1; let h = 0;
 	for (let k = 0; k < octaves; k++) {
-		const D = dMax / 2 ** k, cell = D * 2.6; // km: one potential crater per cell with probability ~dens, count ∝ D^-2
+		const D = dMax / 2 ** k; if (D < minKm) break; // level-of-detail: skip craters too small to resolve
+		const cell = D * 2.6; // km: one potential crater per cell with probability ~dens, count ∝ D^-2
 		const cx = p[0] * radiusKm / cell, cy = p[1] * radiusKm / cell, cz = p[2] * radiusKm / cell;
 		const ix = Math.floor(cx), iy = Math.floor(cy), iz = Math.floor(cz);
 		for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
@@ -67,19 +68,19 @@ function craterHeight(id: BodyId, lat: number, lon: number, radiusKm: number): n
 }
 
 /** Terrain height in metres above the mean radius at (lat, lon) degrees on `id`. Earth and the giants return 0 (Earth uses the DEM; giants have no surface). */
-export function heightAt(id: BodyId, latDeg: number, lonDeg: number): number {
+export function heightAt(id: BodyId, latDeg: number, lonDeg: number, minCraterKm = 0): number {
 	const b = bodyById(id); if (!b.landable || id === 'Earth') return 0;
 	let h = 0;
 	for (const r of REGIONS[id] ?? []) { const dKm = angularDistance(latDeg, lonDeg, r.lat, r.lon) * rad * b.radiusKm; if (dKm < r.rKm * 1.6) h += regionHeight(r, dKm); }
 	if (id === 'Moon') { const far = angularDistance(latDeg, lonDeg, 0, 0); h += 1200 * smooth(60, 150, far) - 300; } // far-side highlands sit ~1.5 km higher
 	if (id === 'Mars') h += (latDeg > 0 ? -3000 * smooth(0, 45, latDeg) : 1500 * smooth(0, -45, latDeg)); // north lowlands, south highlands
 	if (id === 'Venus' || id === 'Titan' || id === 'Europa' || id === 'Triton') h += 250 * (hash01(Math.floor(latDeg * 4) * 7919 + Math.floor(lonDeg * 4)) - 0.5);
-	return h + craterHeight(id, latDeg, lonDeg, b.radiusKm);
+	return h + craterHeight(id, latDeg, lonDeg, b.radiusKm, minCraterKm);
 }
 
 /** Slope-lit relief shade 0…1 for map previews (sun from the north-west), using finite differences of heightAt. */
-export function shade(id: BodyId, lat: number, lon: number): number {
-	const b = bodyById(id), d = 0.4, mPerDeg = b.radiusKm * 1000 * rad;
-	const dzdx = (heightAt(id, lat, lon + d) - heightAt(id, lat, lon - d)) / (2 * d * mPerDeg * Math.max(0.2, Math.cos(lat * rad))), dzdy = (heightAt(id, lat + d, lon) - heightAt(id, lat - d, lon)) / (2 * d * mPerDeg);
-	return Math.min(1, Math.max(0, 0.55 + 6 * (dzdx * -0.5 + dzdy * 0.5)));
+export function shade(id: BodyId, lat: number, lon: number, d = 0.4, minCraterKm = 0): number {
+	const b = bodyById(id), mPerDeg = b.radiusKm * 1000 * rad;
+	const dzdx = (heightAt(id, lat, lon + d, minCraterKm) - heightAt(id, lat, lon - d, minCraterKm)) / (2 * d * mPerDeg * Math.max(0.2, Math.cos(lat * rad))), dzdy = (heightAt(id, lat + d, lon, minCraterKm) - heightAt(id, lat - d, lon, minCraterKm)) / (2 * d * mPerDeg);
+	return Math.min(1, Math.max(0, 0.55 + 3 * (dzdx * -0.5 + dzdy * 0.5)));
 }
