@@ -113,6 +113,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] "Reality vs fiction" panel entries for every futurised element
 
 ## P6 — Moon world (R1)
+- [x] **All solar-system bodies modelled from the `/stars` engine data** (`src/lib/fly/worlds/`): 8 planets + Moon, Io, Europa, Ganymede, Callisto, Titan, Triton (`bodies.ts`: gravity, escape/orbit speed, day length, tilt, atmosphere density, ascent Δv), procedural terrain with the real large features and a crater population (`terrain.ts`: Moon maria and South Pole–Aitken, Mars Olympus Mons/Hellas/Valles/Tharsis/dichotomy, Venus Maxwell Montes, Mercury Caloris...), 18 landing sites/bases (`sites.ts`), sky/sun/season/dust per world (`sky.ts`, Mars storms from `astro/mars.ts`), and any-to-any trip planning (`travel.ts`). Worlds tab in the Vault terminal shows relief maps, facts, sites and the planner. **In-flight rendering of other worlds is not built yet** (EarthFlight is Earth-only): next step is to feed `heightAt`/`gravityAt`/`airDensity` into a generalised flight scene.
 - [ ] Moon quadtree from packs, crater-statistics detail synthesis below pack resolution
 - [ ] Regolith material, boulders, ejecta rays, dust ballistics, earthshine, hard shadows
 - [ ] Sites: Tranquility (heritage buffer + penalty), Shackleton rim colony, **Selene City**, Far-Side Array, Mare Mass Driver, He-3 strip mine, historic sites (⚠ verify coordinates), far-side pirate hideout, salvage fields

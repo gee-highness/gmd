@@ -12,6 +12,7 @@ import { boardFor, loadGame, saveGame } from '@/lib/fly/game/store';
 import { buyPrice, sellPrice } from '@/lib/fly/game/economy';
 import { prettyPlace, ratePerMinute } from '@/lib/fly/game/missions';
 import { FACTIONS, repTier, stars } from '@/lib/fly/game/factions';
+import WorldsPanel from './WorldsPanel';
 import { loadSettings } from '@/lib/fly/settings';
 
 const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
@@ -20,7 +21,7 @@ const dockOf = () => { const h = hubById(loadSettings().homeHub); const c = h ? 
 /** The Vault terminal: fleet (select / buy / sell / refuel), job board, market, status and the cheats console. Only the selected ship is ever loaded. */
 export default function Terminal({ onBack, onFly }: { onBack: () => void; onFly: (placeId: string) => void }) {
   const [s, setS] = useState<Save>(() => loadGame());
-  const [dock, setDock] = useState(dockOf);
+  const [dock] = useState(dockOf);
   const [msg, setMsg] = useState('');
   const [line, setLine] = useState('');
   const act = (f: (g: Save) => string | null | void) => { const g = structuredClone(s); let m: string | null | void; try { m = f(g); } catch (e) { m = (e as Error).message; } setMsg(m ?? ''); saveGame(g); setS(g); };
@@ -39,7 +40,7 @@ export default function Terminal({ onBack, onFly }: { onBack: () => void; onFly:
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
       <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
@@ -61,6 +62,7 @@ export default function Terminal({ onBack, onFly }: { onBack: () => void; onFly:
             <Text fontSize="xs" color="content.muted" mb={2}>Cargo you carry: {Object.entries(s.cargo).filter(([, q]) => q > 0).map(([k, q]) => `${k} ${q}`).join(', ') || 'none'}</Text>
             {COMMODITIES.filter((c) => c.id in market.stock).map((c) => <Flex key={c.id} gap={2} align="center" mb={1}><Text fontSize="sm" flex="1">{c.name}{c.legality !== 'legal' ? ` (${c.legality})` : ''} · stock {Math.round(market.stock[c.id])} · buy {Math.round(buyPrice(market, c.id))} / sell {Math.round(sellPrice(market, c.id))}</Text><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.buy(g, dock, c.id, 10); })}>Buy 10</Button><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.sell(g, dock, c.id, 10); })}>Sell 10</Button></Flex>)}
           </TabPanel>
+          <TabPanel><WorldsPanel day={s.day} /></TabPanel>
           <TabPanel>
             <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
             {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}
