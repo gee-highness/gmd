@@ -5,10 +5,12 @@
 // (gravity, drag, day length), not science claims.
 import { PLANETS, type PlanetId } from '../../astro/planets';
 
-export type BodyId = PlanetId | 'Moon' | 'Io' | 'Europa' | 'Ganymede' | 'Callisto' | 'Titan' | 'Triton';
+/** Helio-centric bodies: the eight planets plus the dwarf planet Pluto (ephemeris from astronomy-engine, not in the /stars PLANETS table). */
+export type HelioId = PlanetId | 'Pluto';
+export type BodyId = HelioId | 'Charon' | 'Moon' | 'Io' | 'Europa' | 'Ganymede' | 'Callisto' | 'Titan' | 'Triton';
 export type BodyKind = 'rocky' | 'icy' | 'gas-giant' | 'ice-giant';
 export interface WorldBody {
-	id: BodyId; name: string; kind: BodyKind; parent: PlanetId | null; radiusKm: number; massKg: number;
+	id: BodyId; name: string; kind: BodyKind; parent: HelioId | null; radiusKm: number; massKg: number;
 	/** sidereal rotation period, hours (negative = retrograde) */ rotationH: number; /** axial tilt, degrees */ tiltDeg: number;
 	/** surface (or 1-bar level) pressure, Pa; 0 = airless */ pressurePa: number; scaleHeightKm: number; /** surface air temperature, K */ tempK: number; airMolarMass: number;
 	/** can a ship stand on it? (gas and ice giants have only an atmosphere to fly in) */ landable: boolean; colour: string; sky: [number, number, number];
@@ -32,6 +34,8 @@ export const BODIES: WorldBody[] = [
 	{ id: 'Ganymede', name: 'Ganymede', kind: 'icy', parent: 'Jupiter', radiusKm: 2634.1, massKg: 1.4819e23, rotationH: 171.7, tiltDeg: 0.2, pressurePa: 1e-6, scaleHeightKm: 20, tempK: 110, airMolarMass: 0.032, landable: true, colour: '#a89f94', sky: [0, 0, 0] },
 	{ id: 'Callisto', name: 'Callisto', kind: 'icy', parent: 'Jupiter', radiusKm: 2410.3, massKg: 1.0759e23, rotationH: 400.5, tiltDeg: 0.3, pressurePa: 7.5e-7, scaleHeightKm: 20, tempK: 134, airMolarMass: 0.044, landable: true, colour: '#6f6458', sky: [0, 0, 0] },
 	{ id: 'Titan', name: 'Titan', kind: 'icy', parent: 'Saturn', radiusKm: 2574.7, massKg: 1.3452e23, rotationH: 382.7, tiltDeg: 26.7, pressurePa: 146_700, scaleHeightKm: 21, tempK: 94, airMolarMass: 0.028, landable: true, colour: '#d9a441', sky: [0.85, 0.6, 0.25] },
+	{ id: 'Pluto', name: 'Pluto', kind: 'icy', parent: null, radiusKm: 1188.3, massKg: 1.303e22, rotationH: 153.2928, tiltDeg: 122.53, pressurePa: 1.1, scaleHeightKm: 50, tempK: 40, airMolarMass: 0.028, landable: true, colour: '#cdb8a2', sky: [0.12, 0.15, 0.3] },
+	{ id: 'Charon', name: 'Charon', kind: 'icy', parent: 'Pluto', radiusKm: 606, massKg: 1.586e21, rotationH: 153.2928, tiltDeg: 0, pressurePa: 0, scaleHeightKm: 0, tempK: 53, airMolarMass: 0, landable: true, colour: '#9a9490', sky: [0, 0, 0] },
 	{ id: 'Triton', name: 'Triton', kind: 'icy', parent: 'Neptune', radiusKm: 1353.4, massKg: 2.14e22, rotationH: -141.04, tiltDeg: 0, pressurePa: 1.4, scaleHeightKm: 8, tempK: 38, airMolarMass: 0.028, landable: true, colour: '#cfd0c8', sky: [0, 0, 0] },
 ];
 export const bodyById = (id: BodyId) => BODIES.find((b) => b.id === id)!;
@@ -56,5 +60,5 @@ export function ascentDv(b: WorldBody): number {
 export function solarDayH(b: WorldBody, yearDays: number): number {
 	const yearH = yearDays * 24; const w = 1 / b.rotationH - 1 / yearH; return Math.abs(1 / w);
 }
-export const YEAR_DAYS: Record<PlanetId, number> = { Mercury: 87.97, Venus: 224.7, Earth: 365.256, Mars: 686.98, Jupiter: 4332.6, Saturn: 10759, Uranus: 30688, Neptune: 60182 };
-export const yearDaysOf = (b: WorldBody) => YEAR_DAYS[(b.parent ?? b.id) as PlanetId];
+export const YEAR_DAYS: Record<HelioId, number> = { Pluto: 90_560, Mercury: 87.97, Venus: 224.7, Earth: 365.256, Mars: 686.98, Jupiter: 4332.6, Saturn: 10759, Uranus: 30688, Neptune: 60182 };
+export const yearDaysOf = (b: WorldBody) => YEAR_DAYS[(b.parent ?? b.id) as HelioId];

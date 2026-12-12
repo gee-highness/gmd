@@ -339,3 +339,6 @@ Each item lists the phase that should own it.
 - [x] Streaming foundation L0 (ResourceTracker, budgets) and bundle check
 - [ ] Meridian, Wayfarer, mothership launch/dock (carried to P10/P11)
 - [ ] Residency manager, scheduler, interest/predict, workers (carried to P1)
+
+- [x] P7 Seamless flight core: continuous solar-system state, SOI frames, Kepler coasting, Earth hand-over, autopilot to any site, prefetch planner, Pluto/Charon (docs/fly/14-seamless-flight.md)
+- [ ] P7 Seamless flight rendering: generalise EarthFlight to render the ruling body, cockpit target picker/warp/ETA HUD

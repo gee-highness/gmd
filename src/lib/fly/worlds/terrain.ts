@@ -27,12 +27,14 @@ const REGIONS: Partial<Record<BodyId, Region[]>> = {
 	Venus: [{ lat: 65.2, lon: 3.3, rKm: 400, h: 10_800, shape: 'cone' }, { lat: 70, lon: 0, rKm: 1500, h: 3000, shape: 'plateau' }, { lat: -5, lon: 100, rKm: 1500, h: 3000, shape: 'plateau' }],
 	Io: [{ lat: 13, lon: -310 + 360, rKm: 100, h: -1500, shape: 'bowl' }, { lat: 20, lon: 0, rKm: 150, h: 9000, shape: 'cone' }],
 	Titan: [{ lat: 68, lon: -50, rKm: 500, h: -400, shape: 'bowl' }],
+	// Sputnik Planitia is a 1,000 km nitrogen-ice basin about 3 km deep; Tombaugh Regio's mountains stand ~3.5 km (New Horizons)
+	Pluto: [{ lat: 25, lon: 175, rKm: 500, h: -3000, shape: 'bowl' }, { lat: -12, lon: 150, rKm: 120, h: 3500, shape: 'plateau' }, { lat: 0, lon: 135, rKm: 350, h: 1200, shape: 'plateau' }],
 };
 /** Crater population per body: [largest diameter km, number of size octaves, spatial density multiplier]; none for ice-smooth or resurfaced worlds. */
 const CRATERS: Partial<Record<BodyId, [number, number, number]>> = {
-	Moon: [180, 8, 1.0], Mercury: [160, 8, 0.9], Mars: [120, 7, 0.55], Callisto: [150, 8, 1.2], Ganymede: [120, 7, 0.6], Europa: [20, 4, 0.1], Venus: [40, 3, 0.05], Titan: [60, 4, 0.1], Triton: [30, 4, 0.1], Io: [8, 2, 0.02],
+	Moon: [180, 8, 1.0], Mercury: [160, 8, 0.9], Mars: [120, 7, 0.55], Callisto: [150, 8, 1.2], Ganymede: [120, 7, 0.6], Europa: [20, 4, 0.1], Venus: [40, 3, 0.05], Titan: [60, 4, 0.1], Triton: [30, 4, 0.1], Pluto: [40, 4, 0.12], Charon: [60, 5, 0.3], Io: [8, 2, 0.02],
 };
-const SEED: Record<string, number> = { Moon: 11, Mercury: 23, Mars: 37, Callisto: 41, Ganymede: 53, Europa: 61, Venus: 71, Titan: 83, Triton: 97, Io: 101 };
+const SEED: Record<string, number> = { Moon: 11, Mercury: 23, Mars: 37, Callisto: 41, Ganymede: 53, Europa: 61, Venus: 71, Titan: 83, Triton: 97, Pluto: 109, Charon: 113, Io: 101 };
 
 function regionHeight(r: Region, distKm: number): number {
 	const x = distKm / r.rKm; if (x >= 1.6) return 0;

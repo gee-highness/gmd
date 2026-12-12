@@ -29,7 +29,7 @@ describe('bodies', () => {
 		expect(dv('Moon')).toBeGreaterThan(1.7); expect(dv('Moon')).toBeLessThan(2.3); expect(dv('Mars')).toBeGreaterThan(3.6); expect(dv('Mars')).toBeLessThan(4.8); expect(dv('Earth')).toBeGreaterThan(7.8); expect(dv('Earth')).toBeLessThan(10.5);
 		expect(dv('Mars')).toBeLessThan(dv('Earth')); expect(dv('Venus')).toBeGreaterThan(dv('Earth') * 0.9);
 	});
-	it('gas and ice giants are not landable, everything else is; every body has data', () => { for (const b of BODIES) { expect(b.radiusKm).toBeGreaterThan(1000); expect(b.massKg).toBeGreaterThan(1e22); expect(b.landable).toBe(b.kind === 'rocky' || b.kind === 'icy'); } });
+	it('gas and ice giants are not landable, everything else is; every body has data', () => { for (const b of BODIES) { expect(b.radiusKm).toBeGreaterThan(500); expect(b.massKg).toBeGreaterThan(1e21); expect(b.landable).toBe(b.kind === 'rocky' || b.kind === 'icy'); } });
 });
 describe('terrain', () => {
 	it('is deterministic and finite everywhere', () => { for (const b of BODIES) for (const [la, lo] of [[0, 0], [45, 90], [-80, -170], [89, 10]]) { const h = heightAt(b.id, la, lo); expect(Number.isFinite(h)).toBe(true); expect(heightAt(b.id, la, lo)).toBe(h); } });
@@ -79,5 +79,13 @@ describe('travel between any two worlds', () => {
 	it('thick air lowers the landing burn: Titan costs less to land than the airless Moon per unit of ascent Δv', () => { const t = planTrip('Earth', 'Titan', 0), mn = planTrip('Earth', 'Moon', 0); expect(t.legs.find((l) => /Landing/.test(l))).toMatch(/aerobraking/); expect(mn.legs.find((l) => /Landing/.test(l))).not.toMatch(/aerobraking/); });
 	it('a worse launch window burns more fuel for the same trip; same-place trips are refused', () => {
 		let best = 1e9, worst = 0; for (let d = 0; d < 800; d += 20) { const f = planTrip('Earth', 'Mars', d).fuelUnits; best = Math.min(best, f); worst = Math.max(worst, f); } expect(worst).toBeGreaterThan(best * 1.1); expect(planTrip('Mars', 'Mars', 0).error).toBeTruthy();
+	});
+});
+
+describe('Pluto system', () => {
+	it('is a real, landable world with sane gravity and a planned trip', async () => {
+		const { planTrip } = await import('./travel');
+		const g = surfaceGravity(bodyById('Pluto')); expect(g).toBeGreaterThan(0.55); expect(g).toBeLessThan(0.7);
+		const t = planTrip('Earth', 'Pluto', 0); expect(t.error).toBeUndefined(); expect(t.days).toBeGreaterThan(3000); expect(planTrip('Charon', 'Pluto', 0).error).toBeUndefined();
 	});
 });

@@ -22,6 +22,9 @@ export const SITES: Site[] = [
 	{ id: 'ganymede-galileo', name: 'Galileo Regio Port', body: 'Ganymede', lat: 20, lon: 160, blurb: 'The largest moon: the outer system\'s hub.', pop: 200_000 },
 	{ id: 'callisto-valhalla', name: 'Valhalla Rest', body: 'Callisto', lat: 15, lon: -56, blurb: 'Quiet, radiation-safe stop on the way out.', pop: 60_000 },
 	{ id: 'titan-kraken', name: 'Kraken Harbour', body: 'Titan', lat: 68, lon: -50, blurb: 'Methane-sea port under an orange sky; thick air, 1.4 bar.', pop: 90_000 },
+	{ id: 'pluto-sputnik', name: 'Sputnik Landing', body: 'Pluto', lat: 25, lon: 175, blurb: 'The heart-shaped plain of nitrogen ice: the farthest dock anyone keeps lit.', pop: 600 },
+	{ id: 'pluto-tombaugh', name: 'Tombaugh Heights', body: 'Pluto', lat: -12, lon: 150, blurb: 'Water-ice mountains 3.5 km high above the dark.', pop: 0 },
+	{ id: 'charon-mordor', name: 'Mordor Watch', body: 'Charon', lat: 20, lon: 0, blurb: 'Sub-Pluto outpost where Pluto hangs fixed in the sky.', pop: 0 },
 	{ id: 'triton-cryo', name: 'Cryo Anchor', body: 'Triton', lat: -30, lon: 0, blurb: 'Nitrogen geysers; the last stop before the dark.', pop: 1_000 },
 ];
 export const sitesOn = (b: BodyId) => SITES.filter((s) => s.body === b);
