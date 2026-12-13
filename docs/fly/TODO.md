@@ -469,5 +469,5 @@ Each item lists the phase that should own it.
 - [x] Band: voice input and speech output for Juno (browser Web Speech API; unsupported browsers get a text fallback; not testable in the sandbox)
 - [ ] Called ship appears on the base elevator or docks at the station in 3D
 - [x] Juno autopilot actions wired to SpaceFlight (setCourse / engage handlers are stubs) (window event bus fly:cmd; set course, engage, warp; not run in flight here)
-- [ ] Moon screenshot sequence (autopilot did not progress under software rendering)
+- [x] Moon screenshot sequence (Juno bus drove the autopilot: Earth orbit to the Moon at warp x10,000; shots/moon)
 - [ ] HUD reference look (arc gauges, cockpit screens, dust streaks)
