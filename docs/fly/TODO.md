@@ -70,9 +70,9 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] Rapier (WASM) integration for rigid bodies, headless-capable
 - [ ] **Physics grids**: ship/station local frames, player moves in the grid frame, grid hand-over on thresholds
 - [ ] Per-thruster force model (torque emerges), gimbals, RCS clusters, throttle curves
-- [ ] Newtonian flight: coupled/decoupled, velocity limiter, boost/afterburner, precision mode
+- [x] Newtonian flight: coupled/decoupled, velocity limiter, boost/afterburner, precision mode
 - [ ] Flight assists (hold heading, auto-level, auto-land, match velocity, speed limiter)
-- [ ] Power triangle + power plant + heat model + radiators + signatures
+- [x] Power triangle + power plant + heat model + radiators + signatures
 - [ ] Fuel mass-flow, CoM shift with cargo, slosh-lite
 - [ ] Shields (quadrants), armour per section, component damage, fires, leaks
 - [ ] Depressurisation physics (suit timers, flung objects)
@@ -154,9 +154,9 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] Interaction UX for controller/touch (radial, 48 px targets)
 
 ## P10 — Ship systems, controls, classes (R10, R11)
-- [ ] Component slots (plant, shield, cooler, thrusters, weapons, scanner, comms, computer, cargo, tanks)
-- [ ] Ship spec schema extension (`class`, `cargo`, `hardpoints`, `eraFamily`, `requirements`)
-- [ ] Mission-vs-ship qualification check (cargo, Δv, hardpoints, licence)
+- [x] Component slots (plant, shield, cooler, thrusters, weapons, scanner, comms, computer, cargo, tanks)
+- [x] Ship spec schema extension (`class`, `cargo`, `hardpoints`, `eraFamily`, `requirements`)
+- [x] Mission-vs-ship qualification check (cargo, Δv, hardpoints, licence)
 - [ ] Drive families implemented as data + visuals (§8): ion, NTR, fusion torch, antimatter, sail, tether, lane
 - [ ] Control schemes: KB/mouse, mouse-flight, DS4/gamepad (existing), joystick/HOTAS, mobile virtual sticks; full remap UI
 - [ ] Scanner/ping, target lock, comms, nav/route planner map, star-map screen
@@ -342,3 +342,9 @@ Each item lists the phase that should own it.
 
 - [x] P7 Seamless flight core: continuous solar-system state, SOI frames, Kepler coasting, Earth hand-over, autopilot to any site, prefetch planner, Pluto/Charon (docs/fly/14-seamless-flight.md)
 - [x] P7 Seamless flight rendering: `SpaceFlight.tsx` renders the ruling body (sphere + terrain patch + atmosphere), all bodies/Sun at true angular size, cockpit (destination picker, autopilot, warp, SAS holds, ETA, fuel); Earth hand-over both ways; Worlds tab "Fly there". Open: art pass on the ship/plume, orbit-insertion autopilot mode, mission markers
+
+## Done this pass
+- [x] SCM/NAV master modes, power pips, g meter, target/prograde markers (SpaceFlight)
+- [x] Original roster (31 ships, careers × S0-S4, slots, signatures) `ships/roster.ts`
+- [x] Contacts, IR/EM/CS detection, lock-on and fire (`sim/contacts.ts`), HUD contact list (T target, F fire)
+- Not buildable here: 3D ship models, data packs, device builds, audio assets, Vault 3D/on-foot/stations (large separate phases).

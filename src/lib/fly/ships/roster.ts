@@ -1,0 +1,67 @@
+// src/lib/fly/ships/roster.ts
+// Original ship roster (docs/fly/16): career, size S0-S4, slots, signatures. Data only, models are planned. Not copies of any real game's ships.
+export type Career = 'starter' | 'military' | 'transport' | 'exploration' | 'industrial' | 'support' | 'competition';
+export type SizeClass = 0 | 1 | 2 | 3 | 4;
+export type SlotKind = 'plant' | 'shield' | 'cooler' | 'drive' | 'weapon' | 'missile' | 'scanner' | 'comms' | 'tool';
+export interface RosterShip { id: string; name: string; career: Career; role: string; size: SizeClass; crew: number; cargoT: number; mass: number; slots: Partial<Record<SlotKind, number>>; /** hull cross-section 0..1 */ cs: number }
+
+const S = (id: string, name: string, career: Career, role: string, size: SizeClass, crew: number, cargoT: number, slots: RosterShip['slots']): RosterShip =>
+	({ id, name, career, role, size, crew, cargoT, slots, mass: [800, 5500, 22_000, 90_000, 600_000][size] * (1 + cargoT / 200), cs: [0.1, 0.25, 0.5, 0.75, 1][size] });
+
+export const ROSTER: RosterShip[] = [
+	S('kestrel', 'Kestrel', 'starter', 'courier', 1, 1, 0.4, { plant: 1, shield: 1, cooler: 1, drive: 1, weapon: 1, scanner: 1, comms: 1 }),
+	S('skiff', 'Skiff', 'starter', 'runabout', 1, 2, 0.2, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 1, comms: 1 }),
+	S('shrike', 'Shrike', 'military', 'fighter', 1, 1, 0, { plant: 1, shield: 1, cooler: 1, drive: 1, weapon: 3, missile: 4, scanner: 1, comms: 1 }),
+	S('harrier', 'Harrier', 'military', 'heavy fighter', 2, 2, 1, { plant: 1, shield: 2, cooler: 2, drive: 1, weapon: 5, missile: 8, scanner: 1, comms: 1 }),
+	S('snare', 'Snare', 'military', 'interdictor', 2, 2, 0, { plant: 1, shield: 2, cooler: 2, drive: 1, weapon: 2, scanner: 2, comms: 1, tool: 1 }),
+	S('hearth', 'Hearth', 'military', 'drop ship', 3, 14, 12, { plant: 2, shield: 2, cooler: 2, drive: 1, weapon: 4, missile: 4, scanner: 1, comms: 1 }),
+	S('anvil-wing', 'Anvil-wing', 'military', 'bomber', 2, 2, 4, { plant: 1, shield: 2, cooler: 2, drive: 1, weapon: 2, missile: 6, scanner: 1, comms: 1 }),
+	S('frigate', 'Picket', 'military', 'frigate', 3, 6, 4, { plant: 2, shield: 3, cooler: 3, drive: 2, weapon: 8, missile: 12, scanner: 2, comms: 2 }),
+	S('bulwark', 'Bulwark', 'military', 'capital', 4, 40, 200, { plant: 4, shield: 6, cooler: 6, drive: 3, weapon: 20, missile: 30, scanner: 4, comms: 3 }),
+	S('wayfarer', 'Wayfarer', 'transport', 'light freight', 2, 2, 2, { plant: 1, shield: 1, cooler: 1, drive: 1, weapon: 1, scanner: 1, comms: 1 }),
+	S('hauler-ps4', 'Gamepad Hauler', 'transport', 'freight', 3, 3, 40, { plant: 2, shield: 2, cooler: 2, drive: 1, weapon: 2, scanner: 1, comms: 1 }),
+	S('meridian', 'Meridian', 'transport', 'heavy freight', 4, 12, 2000, { plant: 3, shield: 4, cooler: 4, drive: 3, weapon: 6, scanner: 2, comms: 2 }),
+	S('lantern', 'Lantern', 'transport', 'passenger', 3, 6, 6, { plant: 2, shield: 2, cooler: 2, drive: 1, weapon: 2, scanner: 1, comms: 2 }),
+	S('whisper', 'Whisper', 'transport', 'data runner', 1, 1, 0, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 1, comms: 3 }),
+	S('compass', 'Compass', 'exploration', 'pathfinder', 1, 1, 0.5, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 2, comms: 2, tool: 1 }),
+	S('odyssey', 'Odyssey', 'exploration', 'expedition', 3, 8, 30, { plant: 2, shield: 2, cooler: 2, drive: 1, weapon: 2, scanner: 3, comms: 2, tool: 2 }),
+	S('prism', 'Prism', 'exploration', 'touring', 2, 6, 1, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 1, comms: 1 }),
+	S('miner', 'Digger', 'industrial', 'mining', 2, 2, 25, { plant: 1, shield: 1, cooler: 2, drive: 1, scanner: 2, comms: 1, tool: 2 }),
+	S('behemoth', 'Behemoth', 'industrial', 'heavy mining', 3, 6, 200, { plant: 2, shield: 2, cooler: 3, drive: 1, scanner: 2, comms: 1, tool: 4 }),
+	S('scrapper', 'Scrapper', 'industrial', 'salvage', 2, 2, 20, { plant: 1, shield: 1, cooler: 2, drive: 1, scanner: 1, comms: 1, tool: 3 }),
+	S('orrery', 'Orrery', 'industrial', 'science', 2, 3, 4, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 4, comms: 2, tool: 1 }),
+	S('hydro', 'Hydro', 'industrial', 'agriculture', 3, 4, 80, { plant: 2, shield: 1, cooler: 2, drive: 1, scanner: 1, comms: 1, tool: 2 }),
+	S('mercy', 'Mercy', 'support', 'medical', 2, 4, 2, { plant: 1, shield: 2, cooler: 1, drive: 1, scanner: 2, comms: 2, tool: 1 }),
+	S('tanker', 'Cistern', 'support', 'refuelling', 3, 4, 300, { plant: 2, shield: 2, cooler: 2, drive: 1, scanner: 1, comms: 1, tool: 2 }),
+	S('pump', 'Pump', 'support', 'refuelling', 1, 1, 8, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 1, comms: 1, tool: 1 }),
+	S('wrench', 'Wrench', 'support', 'repair', 2, 3, 3, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 1, comms: 1, tool: 3 }),
+	S('newshawk', 'Newshawk', 'support', 'reporting', 1, 2, 0.2, { plant: 1, shield: 1, cooler: 1, drive: 1, scanner: 2, comms: 3 }),
+	S('streak', 'Streak', 'competition', 'racing', 1, 1, 0, { plant: 1, cooler: 1, drive: 2, scanner: 1, comms: 1 }),
+	S('pup', 'Pup', 'military', 'snub fighter', 0, 1, 0, { plant: 1, weapon: 2, comms: 1 }),
+	S('rover', 'Rover', 'exploration', 'surface rover', 0, 2, 0.3, { plant: 1, scanner: 1, comms: 1, tool: 1 }),
+	S('hopper', 'Hopper', 'starter', 'cargo hopper', 0, 1, 0.5, { plant: 1, comms: 1 }),
+];
+export const rosterById = (id: string) => ROSTER.find((s) => s.id === id);
+export const byCareer = (c: Career) => ROSTER.filter((s) => s.career === c);
+
+export interface Needs { cargoT?: number; size?: SizeClass; weapons?: number; tools?: number; scanners?: number; crew?: number; career?: Career[] }
+/** Mission-vs-ship qualification: returns the list of unmet requirements (empty = qualifies). */
+export function qualifies(ship: RosterShip, n: Needs): string[] {
+	const miss: string[] = [];
+	if (n.cargoT !== undefined && ship.cargoT < n.cargoT) miss.push(`cargo ${ship.cargoT} t < ${n.cargoT} t`);
+	if (n.size !== undefined && ship.size < n.size) miss.push(`size S${ship.size} < S${n.size}`);
+	if (n.weapons !== undefined && (ship.slots.weapon ?? 0) < n.weapons) miss.push(`weapons ${(ship.slots.weapon ?? 0)} < ${n.weapons}`);
+	if (n.tools !== undefined && (ship.slots.tool ?? 0) < n.tools) miss.push(`tools ${(ship.slots.tool ?? 0)} < ${n.tools}`);
+	if (n.scanners !== undefined && (ship.slots.scanner ?? 0) < n.scanners) miss.push(`scanners ${(ship.slots.scanner ?? 0)} < ${n.scanners}`);
+	if (n.crew !== undefined && ship.crew < n.crew) miss.push(`crew ${ship.crew} < ${n.crew}`);
+	if (n.career && !n.career.includes(ship.career)) miss.push(`career ${ship.career}`);
+	return miss;
+}
+/** Mission class → ship requirements. */
+export const CLASS_NEEDS: Record<string, Needs> = { cargo: { cargoT: 1 }, surface: { cargoT: 0.2 }, satellite: { cargoT: 2, tools: 1 }, construction: { cargoT: 10, tools: 2 }, rescue: { crew: 2, tools: 1 }, salvage: { tools: 3 }, security: { weapons: 2 }, crime: { weapons: 1 }, tourism: { crew: 2 }, exploration: { scanners: 2 } };
+
+/** Signatures 0..1 from heat (0..1), power draw (0..1) and hull size. IR ~ heat, EM ~ power, CS ~ hull. */
+export function signatures(ship: RosterShip, heat: number, power: number): { ir: number; em: number; cs: number } {
+	const k = 0.4 + 0.15 * ship.size; const c = (v: number) => Math.max(0, Math.min(1, v));
+	return { ir: c(k * (0.2 + 0.8 * heat)), em: c(k * (0.2 + 0.8 * power)), cs: ship.cs };
+}
