@@ -6,8 +6,9 @@ import { pbrMaterial, scaleUV, type SurfaceKind } from '@/lib/fly/gfx/pbr';
 type T = typeof THREE_NS;
 export const SHAFT = { half: 20, depth: 30, deckTop: -0.05, bay: -30, platform: 36 } as const;
 export interface Elevator { platform: THREE_NS.Group; update(lift: number, hatch: number, t: number, warn: boolean): void; platformY(lift: number): number; dispose(): void }
-/** Scale of the lift: 5x the base shaft = a 180 m platform, enough for a 160 m S4 capital ship with room to spare. */
-export const LIFT_SCALE = 5;
+/** The platform is 200 m x 200 m (base platform 36 units x LIFT_SCALE): room for a 160 m S4 capital ship with margin all round. */
+export const PLATFORM_M = 200;
+export const LIFT_SCALE = PLATFORM_M / SHAFT.platform;
 export function buildElevator(THREE: T, scene: THREE_NS.Scene): Elevator {
 	const k = LIFT_SCALE, root = new THREE.Group(); root.scale.setScalar(k); scene.add(root);
 	const { half, depth, deckTop, bay, platform: P } = SHAFT, own: { dispose(): void }[] = [], add = <O extends THREE_NS.Object3D>(o: O) => { root.add(o); return o; };
