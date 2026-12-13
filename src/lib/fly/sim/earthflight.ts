@@ -6,7 +6,7 @@
 //   • drag from the 1976 standard atmosphere with a transonic drag rise, no air above ~100 km;
 //   • propellant mass flow ṁ = F/(Isp·g0), so mass falls as it burns;
 //   • ground contact against the real terrain heights, with slope, friction and touchdown classification.
-// NOT modelled yet (stated in the HUD and docs): wind, weather, re-entry heating damage, geoid (heights are MSL used as ellipsoid height),
+// NOT modelled yet (stated in the HUD and docs): wind, weather, geoid (heights are MSL used as ellipsoid height),
 // water buoyancy (the sea surface is treated as ground).
 
 import * as THREE from 'three';

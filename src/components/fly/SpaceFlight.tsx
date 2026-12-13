@@ -5,6 +5,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { massProps, shipMasses, stepBody, type Body, type Q as PQ } from '@/lib/fly/physics/rigidbody';
+import { attitudeTorque, gainsFor, rateTorque } from '@/lib/fly/physics/attitude';
 import { Governor, tierById } from '@/lib/fly/quality';
 import { hit as sysHit, quadOf, newSystems, stepSystems, engineFactor, repair, type Systems } from '@/lib/fly/ship/systems';
 import { rosterById as rosterOf } from '@/lib/fly/ships/roster';
@@ -37,7 +39,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const host = useRef<HTMLDivElement>(null), brk = useRef<HTMLDivElement>(null), pro = useRef<HTMLDivElement>(null);
   const [hud, setHud] = useState<Hud | null>(null);
   const [dest, setDest] = useState('');
-  const [perf, setPerf] = useState<{ fps: number; ms: number; calls: number; tris: number; tier: string } | null>(null); const perfOn = useRef(false); const [perfShown, setPerfShown] = useState(false);
+  const [perf, setPerf] = useState<{ fps: number; ms: number; calls: number; tris: number; tier: string } | null>(null); const perfOn = useRef(false); const [help, setHelp] = useState(false); const [perfShown, setPerfShown] = useState(false);
   const act = useRef<{ mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
   useEffect(() => { act.current?.setDest(dest); }, [dest]);
@@ -67,7 +69,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let target: Target | null = targetOf(startH?.dest ? 'site:' + startH.dest : params.get('dest') ? 'site:' + params.get('dest') : ''); let auto = params.get('auto') === '1' && !!target;
       if (target) setDest(target.kind === 'site' ? 'site:' + target.siteId : 'body:' + target.id);
       let mode: 'SCM' | 'NAV' = params.get('auto') === '1' ? 'NAV' : 'SCM', spool = mode === 'NAV' ? 1 : 0, pendingAuto = false, bHeld = 0, bDone = false; const power: [number, number, number] = [2, 2, 2];
-      const rship = rosterOf(shipId) ?? rosterOf('kestrel')!; let sys: Systems = newSystems(rship); let enemyCd = 3; let stnD = NaN, stnV = NaN; let contacts: Contact[] = spawnContacts(Math.floor(s.jd) % 9973, [0, 0, 0], 5), sel = '', fireCd = 0;
+      const rship = rosterOf(shipId) ?? rosterOf('kestrel')!; let sys: Systems = newSystems(rship); const wCmd = [0, 0, 0], bodyW = [0, 0, 0]; let attTarget: import('three').Quaternion | null = null; const shipLen = 16; let enemyCd = 3, padA = false, padB = false, padX = false, padY = false; let stnD = NaN, stnV = NaN; let contacts: Contact[] = spawnContacts(Math.floor(s.jd) % 9973, [0, 0, 0], 5), sel = '', fireCd = 0;
       const cgroup = new THREE.Group(); scene.add(cgroup); const cmesh = new Map<string, import('three').Mesh>();
       // Co-orbiting station (primitives): a ring, hub and spokes 6 km ahead on the starting orbit; dock within 80 m and 3 m/s to refuel and repair.
       const stn = { on: s.ref !== 'Sun' && !!s.pos, ref: s.ref, jd0: s.jd, r0: norm(s.pos), h: unit([s.pos[1] * s.vel[2] - s.pos[2] * s.vel[1], s.pos[2] * s.vel[0] - s.pos[0] * s.vel[2], s.pos[0] * s.vel[1] - s.pos[1] * s.vel[0]] as V3), p0: [...s.pos] as V3, n: Math.sqrt(muOf(s.ref as BodyId) / Math.pow(norm(s.pos), 3)), docked: false };
@@ -114,7 +116,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         const t = e.target as HTMLElement | null; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.type === 'keyup') { keys.delete(k); if (k === 'b') { bHeld = 0; bDone = false; } return; } keys.add(k);
         if (k === 'z') throttle = 1; if (k === 'x') throttle = 0; if (k === 'g') api.engage(!auto); if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
-        if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
+        if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
       };
       window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
       const down = (e: PointerEvent) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture?.(e.pointerId); }, move = (e: PointerEvent) => { if (!dragging) return; camYaw -= (e.clientX - lx) * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; }, up = () => { dragging = false; };
@@ -155,14 +157,18 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         enemyCd -= dtR; if (enemyCd <= 0) { const e = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (e) { const d = new THREE.Vector3(...C(unit(e.pos))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), 40 + 20 * e.ship.size); say(`Hit from ${e.ship.name}`); } enemyCd = 4; }
         fireCd = Math.max(0, fireCd - dtR); { const f = toEcl(nose()); contacts = contacts.map((c) => c.id === sel ? stepLock(c, [0, 0, 0], f, dtR) : c.lock ? { ...c, lock: 0, locked: false } : c); }
         for (const c of contacts) { let m = cmesh.get(c.id); if (!m) { m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: c.hostile ? 0xff5050 : 0x60e0ff, wireframe: true })); cgroup.add(m); cmesh.set(c.id, m); } m.visible = c.hull > 0; m.position.set(...C(c.pos)); m.scale.setScalar(8 + 14 * c.ship.size); }
-        // attitude
+        // attitude: rotational dynamics (docs/fly physics): pilot stick = body-rate command, autopilot/SAS = attitude target; torque is limited by RCS authority and inertia
+        wCmd[0] = wCmd[1] = wCmd[2] = 0; attTarget = null;
         const rate = 0.9 * dtR, k = keys;
         if (!auto) {
-          if (k.has('w')) att.multiply(q.setFromAxisAngle(tmp.set(1, 0, 0), rate)); if (k.has('s')) att.multiply(q.setFromAxisAngle(tmp.set(1, 0, 0), -rate));
-          if (k.has('a')) att.multiply(q.setFromAxisAngle(tmp.set(0, 1, 0), rate)); if (k.has('d')) att.multiply(q.setFromAxisAngle(tmp.set(0, 1, 0), -rate));
-          if (k.has('q')) att.multiply(q.setFromAxisAngle(tmp.set(0, 0, 1), rate)); if (k.has('e')) att.multiply(q.setFromAxisAngle(tmp.set(0, 0, 1), -rate));
+          wCmd[0] = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0);
           if (k.has('Shift')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('Control')) throttle = Math.max(0, throttle - dtR * 0.8);
           if ('wasdqe'.split('').some((c) => k.has(c))) sas = 'free';
+          // Gamepad (standard mapping): left stick pitch/yaw, right stick X roll, triggers throttle (RT up, LT down), A autopilot, B master mode, X/Y warp.
+          { const gp = typeof navigator !== 'undefined' ? navigator.getGamepads?.().find((x) => x && x.connected) : null; if (gp) { const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v); const ax = (i: number) => dz(gp.axes[i] ?? 0);
+            wCmd[0] += -ax(1); wCmd[1] += -ax(0); wCmd[2] += -ax(2);
+            throttle = Math.max(0, Math.min(1, throttle + ((gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0)) * dtR * 0.8)); if (ax(0) || ax(1) || ax(2)) sas = 'free';
+            const pr = (i: number) => !!gp.buttons[i]?.pressed; if (pr(0) && !padA) api.engage(!auto); padA = pr(0); if (pr(1) && !padB) setMode(mode === 'NAV' ? 'SCM' : 'NAV'); padB = pr(1); if (pr(2) && !padX) api.warp(-1); padX = pr(2); if (pr(3) && !padY) api.warp(1); padY = pr(3); } }
         }
         const sf0 = s.ref === 'Sun' ? null : surfaceOf(s), rel = s.ref === 'Sun' ? s.vel : sf0 ? ((): V3 => { const gv = [s.vel[0] - 0, 0, 0]; void gv; return s.vel; })() : s.vel;
         const wantDir = (): V3 | null => { if (sas === 'prograde') return rel; if (sas === 'retro') return [-rel[0], -rel[1], -rel[2]]; if (sas === 'radial') return s.ref === 'Sun' ? null : s.pos; if (sas === 'target' && target) { const ts = targetState(s, target); return [ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]]; } return null; };
@@ -173,8 +179,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           while (remaining > 1e-9 && guard++ < 400 && !crashed) {
             const h = Math.min(remaining, Math.max(0.02, suggestDt(s) * (warp > 1 ? 1 : 0.5))), a = maxAccelOf(s);
             let cmd = { dir: toEcl(nose()), throttle };
-            if (auto && target && a > 0) { cmd = autopilot(s, target, a); throttle = cmd.throttle; att.slerp(aim(cmd.dir), Math.min(1, 3 * h)); }
-            else { const wd = wantDir(); if (wd && norm(wd) > 0) att.slerp(aim(wd), Math.min(1, 2 * h)); }
+            if (auto && target && a > 0) { cmd = autopilot(s, target, a); throttle = cmd.throttle; attTarget = aim(cmd.dir); }
+            else { const wd = wantDir(); if (wd && norm(wd) > 0) attTarget = aim(wd); }
             if (landedAt && !(cmd.throttle > 0)) break;
             onEvents(stepSpace(s, cmd, h)); remaining -= h;
             if (auto && target) { const dg = distanceToGo(s, target); if (target.kind === 'body' && dg < 2000 && norm(relState(target.id, s.ref, s.jd).vel) >= 0 && norm([s.vel[0] - relState(target.id, s.ref, s.jd).vel[0], s.vel[1] - relState(target.id, s.ref, s.jd).vel[1], s.vel[2] - relState(target.id, s.ref, s.jd).vel[2]]) < 5) { auto = false; throttle = 0; warpI = 0; say(`Arrived at ${bodyById(target.id as BodyId).name}`); } }
@@ -185,6 +191,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
 
         // ── draw ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
         const refH = s.ref === 'Sun' ? ([0, 0, 0] as V3) : helioPos(s.ref, s.jd), shipH: V3 = [refH[0] + s.pos[0], refH[1] + s.pos[1], refH[2] + s.pos[2]];
+        { const L = shipLen, mp = massProps(shipMasses(L, s.ship.dryKg, s.ship.fuelKg)); const alpha = 1.3 / (1 + 0.7 * (rship.size ?? 1)); const mt: [number, number, number] = [mp.inertia[0] * alpha, mp.inertia[4] * alpha, mp.inertia[8] * alpha]; const gains = gainsFor(mp.inertia, mt, 2.2);
+          if (warp > 1 && attTarget) { att.copy(attTarget); bodyW[0] = bodyW[1] = bodyW[2] = 0; } else {
+            const n = Math.max(1, Math.ceil(dtR / 0.02)), h2 = dtR / n; let bq: PQ = [att.x, att.y, att.z, att.w], b: Body = { q: bq, w: [bodyW[0], bodyW[1], bodyW[2]] };
+            for (let i = 0; i < n; i++) { const tau = attTarget ? attitudeTorque(b, [attTarget.x, attTarget.y, attTarget.z, attTarget.w], mp.inertia, gains) : rateTorque(b, [wCmd[0] * 0.9, wCmd[1] * 0.9, wCmd[2] * 0.9], mp.inertia, gains); b = stepBody(b, tau, mp.inertia, h2); }
+            att.set(b.q[0], b.q[1], b.q[2], b.q[3]); bodyW[0] = b.w[0]; bodyW[1] = b.w[1]; bodyW[2] = b.w[2]; } }
         const sunRel: V3 = [-shipH[0], -shipH[1], -shipH[2]], sunDirT = new THREE.Vector3(...C(unit(sunRel)));
         sunLight.position.copy(sunDirT).multiplyScalar(1000); sunLight.target.position.set(0, 0, 0);
         const sp2 = placeFar(sunRel, 2e8); sunMesh.position.set(...C(sp2.pos)); sunMesh.scale.setScalar(Math.max(6.957e8 * sp2.k, norm(sp2.pos) * 0.0016)); glow.position.copy(sunMesh.position); glow.scale.setScalar(Math.max(sunMesh.scale.x * 6, norm(sp2.pos) * 0.04));
@@ -258,6 +269,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       <Box ref={brk} display="none" position="absolute" w="26px" h="26px" ml="-13px" mt="-13px" border="2px solid rgba(110,235,255,.9)" borderRadius="4px" pointerEvents="none" data-testid="target-bracket" />
       <Box ref={pro} display="none" position="absolute" w="14px" h="14px" ml="-7px" mt="-7px" border="2px solid rgba(160,255,140,.9)" borderRadius="50%" pointerEvents="none" data-testid="prograde-marker" />
       {perfShown && perf && <Box position="absolute" bottom="2" left="2" fontSize="10px" fontFamily="mono" bg="rgba(0,0,0,.6)" px={2} py={1} borderRadius="md" data-testid="profiler" style={{ position: 'absolute', bottom: 40 }}>{perf.fps.toFixed(0)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} calls · {(perf.tris / 1000).toFixed(0)}k tris · {perf.tier}</Box>}
+      {help && <Box {...glass} top="50%" left="50%" style={{ position: 'absolute', transform: 'translate(-50%,-50%)' }} fontSize="xs" maxW="min(92vw, 520px)" data-testid="help">
+        <Text className="holo-text" fontWeight={800} mb={1}>CONTROLS (H to close)</Text>
+        <Text>W/S pitch · A/D yaw · Q/E roll · Shift/Ctrl throttle · Z full · X cut</Text><Text>B hold: SCM/NAV drive · G autopilot · , . time warp (NAV only) · T target · F fire</Text>
+        <Text>F5/F6/F7 power engines/systems/shields · T/R/Y/U/C attitude holds · F3 profiler · Esc back</Text><Text>Gamepad: sticks fly, RT/LT throttle, A autopilot, B mode, X/Y warp · Touch: use the on-screen buttons</Text>
+        <Text mt={1} opacity={0.7}>Dock at the station: under 80 m and 3 m/s. Heat above 100% halves your engines.</Text></Box>}
       {H && <>
         <Box {...glass} position="absolute" top={2} left={2} minW="190px" fontSize="xs" data-testid="space-hud">
           <Text className="holo-text" fontWeight={800}>{H.ref.toUpperCase()}</Text>

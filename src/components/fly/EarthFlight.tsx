@@ -32,7 +32,7 @@ const Minimap = dynamic(() => import('./Minimap'), { ssr: false });
 
 interface Hud {
   lat: number; lon: number; msl: number; agl: number; speed: number; vs: number; heading: number; mach: number; fuel: number; mass: number;
-  pressure: number; temperature: number; q: number; heat: number; sunElev: number; utc: string; event: string;
+  hullHeat: number; pressure: number; temperature: number; q: number; heat: number; sunElev: number; utc: string; event: string;
   terrainReady: number; underfoot: boolean; offline: boolean; imagery: number; tiles: number; buildings: number; estimated: number; buildingsLoading: boolean; buildingsFailed: boolean; space: boolean; flight: boolean; throttle: number; pitch: number; warp: number; warpMax: number; ap: number | null; pe: number; vOrb: number; vCirc: number; inOrbit: boolean; gForce: number;
 }
 const EVENT_TEXT = { landed: 'Landed.', rough: 'Rough landing: slow your descent and level out.', crash: 'Hard impact. Back at your last takeoff point.' } as const;
@@ -315,7 +315,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const WARPS = [1, 2, 5, 10, 50];
         let warpTarget = 1, warpNow = 1;
         let warpMax = 1;
-        let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null, spaceSent = false;
+        let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null, spaceSent = false, hullHeat = 0;
         let emaDt = 0.02, govAt = 0, calmSince = 0, lastDown = -1e9, gearPos = 1, gearDown = true;
         let lastView: ViewMode = 'third', eventText = '', eventNote = '', eventUntil = 0, raf = 0, last = performance.now(), hudAt = 0, flightStartMs = performance.now();
         const trailBuf: [number, number][] = []; // flight trail (docs/plan-fly-map-data.md §3): bounded ring buffer, synced to React state on each HUD tick
@@ -376,6 +376,8 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
 
           frame.toLocal(state.pos, shipLocal); frame.quatToLocal(state.q, qLocal); frame.dirToLocal(state.vel, velLocal);
           const tel = sim.earthTelemetry(state, manager.terrain, ship, buildings.solids); lastTel = tel;
+          // Re-entry heating wears the hull above 60 W/cm2 (the HUD warns from 25); at zero the ship is lost like a crash. Landed or paused: it cools.
+          if (!f.crashed && !f.paused) { const wcm2 = tel.heatFlux / 1e4; hullHeat = wcm2 > 60 ? Math.min(1, hullHeat + (wcm2 - 60) * 0.0004 * dt) : Math.max(0, hullHeat - 0.002 * dt); if (hullHeat >= 1) { hullHeat = 0; setCrashInfo({ speed: tel.speed, maxVz: ship.landing.maxVz }); try { const g = loadGame(); gameCareer.onCrash(g); saveGame(g); } catch { /* ignore */ } } }
           if (onSpaceRef.current && !spaceSent && !state.landed && tel.altitudeMsl > EARTH_HANDOVER_UP && !f.crashed) { // out of the atmosphere: the continuous deep-space flight takes over, no loading
             spaceSent = true; setHandoff({ kind: 'space', pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], jd: (Date.now() + timeOffsetMs) / 86400000 + 2440587.5 }); onSpaceRef.current(); return;
           }
@@ -491,7 +493,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
                 setTrail(trailBuf.slice());
               }
             }
-            setHud({
+            setHud({ hullHeat,
               lat: rd(tel.lat, 4), lon: rd(tel.lon, 4), msl: tel.altitudeMsl, agl: tel.altitudeAgl, speed: tel.speed, vs: tel.verticalSpeed, heading: tel.heading, mach: tel.mach,
               fuel: tel.fuelFraction, mass: tel.mass, pressure: tel.air.pressure / 1000, temperature: tel.air.temperature - 273.15, q: tel.q / 1000, heat: tel.heatFlux / 1e4, sunElev,
               utc: now.toISOString().slice(0, 16).replace('T', ' ') + ' UTC', event: t < eventUntil ? eventText : '',
@@ -645,7 +647,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
               </Flex>
             )}
             {hud?.event && <Text {...glass} px={3} py={1} fontSize="sm" data-testid="earth-event">{hud.event}</Text>}
-            {hud && hud.heat > 25 && <Text {...glass} px={3} py={1} fontSize="sm" color="orange.200">Re-entry heating {fmt(hud.heat)} W/cm² (damage is not modelled yet)</Text>}
+            {hud && hud.heat > 25 && <Text {...glass} px={3} py={1} fontSize="sm" color="orange.200">Re-entry heating {fmt(hud.heat)} W/cm²{hud.heat > 60 ? ` · hull ${Math.round((1 - hud.hullHeat) * 100)}%` : ''}</Text>}
             <Flex direction="column" align="center" gap={1} fontFamily="mono" color="white" textShadow="0 1px 6px rgba(0,0,0,0.9)" data-testid="earth-hud" pointerEvents="auto" cursor="pointer" role="button" tabIndex={0} aria-pressed={details} aria-label="Detailed telemetry (T)" onClick={() => setDetails((v) => !v)} onKeyDown={(e) => { if (e.key === 'Enter') setDetails((v) => !v); }}>
               <Flex align="baseline" gap={{ base: 4, md: 6 }}>
                 <Text fontSize="xs" color="whiteAlpha.700">HDG <b>{fmt(hud?.heading ?? 0)}</b>°</Text>
