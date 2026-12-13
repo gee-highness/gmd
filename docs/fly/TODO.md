@@ -467,7 +467,7 @@ Each item lists the phase that should own it.
 - [x] Band hologram UI: home, Juno chat, Ships (choose to launch, call to any location), notes, clock, map, wallet, settings; toggle with backquote (UI checked via Playwright)
 - [x] Band: messages, contacts, calendar, music, camera, gallery, mail, news, health apps (planned, not built) (built: messages, contacts, calendar, music, gallery, news, health with tests; camera is a gallery photo log, mail not built)
 - [x] Band: voice input and speech output for Juno (browser Web Speech API; unsupported browsers get a text fallback; not testable in the sandbox)
-- [ ] Called ship appears on the base elevator or docks at the station in 3D
+- [x] Called ship appears on the base elevator (rebuilds via fly:shipChanged; station docking 3D still open; not browser-tested)
 - [x] Juno autopilot actions wired to SpaceFlight (setCourse / engage handlers are stubs) (window event bus fly:cmd; set course, engage, warp; not run in flight here)
 - [x] Moon screenshot sequence (Juno bus drove the autopilot: Earth orbit to the Moon at warp x10,000; shots/moon)
 - [ ] HUD reference look (arc gauges, cockpit screens, dust streaks)
