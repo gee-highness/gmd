@@ -263,7 +263,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Basic audio module (`lib/fly/audio.ts`)
 
 ## P17 — Persistence, saves, multi-device
-- [ ] Save slots with autosave, manual save, export/import `.save` file (no cloud)
+- [x] Save slots with autosave, manual save, export/import `.save` file (no cloud) (rules + tests: slots, backup restore, .save export/import; UI open)
 - [x] Vault/fleet/parked ships/missions/economy/rep/wanted/cheat-flag in save schema with migrations (rules + tests; UI/visual wiring open)
 - [x] Economy catch-up on load (rules + tests; UI/visual wiring open)
 - [x] Settings/profile separate from saves (rules + tests; UI/visual wiring open)
@@ -430,12 +430,12 @@ Each item lists the phase that should own it.
 
 ## Menus and flow (see docs/fly/21-menus-and-flow-plan.md)
 - [x] Menu, screen and flow plan: audit, design system, navigation map, every screen specified, build plan, test plan
-- [ ] Screen state machine with back stack and URL per screen, shared Frame component
+- [x] Screen state machine with back stack and URL per screen, shared Frame component (rules + tests; UI wiring open)
 - [ ] Boot screen and Home (title) menu: Continue, New game, Load, Fly over Earth, Settings, Career, About
 - [ ] New game flow: callsign and hub, difficulty and hints, controls check, summary
-- [ ] Load game screen: slot cards, import/export, backup restore, corrupt-save messages
-- [ ] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data
-- [ ] Pause menu in flight, save and resume mid-flight (Esc no longer leaves flight)
+- [x] Load game screen: slot cards, import/export, backup restore, corrupt-save messages (rules + tests; screen UI open)
+- [x] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data (rules + tests: schema, tiers, validation; screen UI open)
+- [x] Pause menu in flight, save and resume mid-flight (Esc no longer leaves flight) (Esc state rules only; UI open)
 - [ ] Vault Hub left-rail navigation replacing the 11 tabs
 - [ ] First-class Map screen with route planner
 - [ ] Arrival, result and crash screens with rescue and insurance flow
@@ -452,7 +452,7 @@ Each item lists the phase that should own it.
 - [ ] Restyle Welcome, Terminal, Yard, Map, Pause and Arrival screens
 - [ ] Warm 3D hub lighting, dusk sky gradient, aurora band
 - [ ] Icon set (line icons) and empty-state illustrations
-- [ ] Alternate themes in Settings: Aurora, Paper-dusk, High contrast, colour-blind variants
+- [x] Alternate themes in Settings: Aurora, Paper-dusk, High contrast, colour-blind variants (tokens + contrast tests; not applied to the UI yet)
 - [ ] UI sound pack (clicks, chimes, panel hum)
 
 ## Base, elevator, PBR, wrist computer and Juno (this phase)
@@ -465,9 +465,9 @@ Each item lists the phase that should own it.
 - [x] Call-ship rules: 10 locations, quotes, refusals, fees, state machine, cancel refund (tests)
 - [x] Juno assistant: 46 skills, entity parsing, units, safe calculator, memory, confirmations, proactive tips (tests)
 - [x] Band hologram UI: home, Juno chat, Ships (choose to launch, call to any location), notes, clock, map, wallet, settings; toggle with backquote (UI checked via Playwright)
-- [ ] Band: messages, contacts, calendar, music, camera, gallery, mail, news, health apps (planned, not built)
-- [ ] Band: voice input and speech output for Juno
+- [x] Band: messages, contacts, calendar, music, camera, gallery, mail, news, health apps (planned, not built) (built: messages, contacts, calendar, music, gallery, news, health with tests; camera is a gallery photo log, mail not built)
+- [x] Band: voice input and speech output for Juno (browser Web Speech API; unsupported browsers get a text fallback; not testable in the sandbox)
 - [ ] Called ship appears on the base elevator or docks at the station in 3D
-- [ ] Juno autopilot actions wired to SpaceFlight (setCourse / engage handlers are stubs)
+- [x] Juno autopilot actions wired to SpaceFlight (setCourse / engage handlers are stubs) (window event bus fly:cmd; set course, engage, warp; not run in flight here)
 - [ ] Moon screenshot sequence (autopilot did not progress under software rendering)
 - [ ] HUD reference look (arc gauges, cockpit screens, dust streaks)

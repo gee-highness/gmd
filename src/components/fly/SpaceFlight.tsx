@@ -75,6 +75,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const act = useRef<{ mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
   useEffect(() => { act.current?.setDest(dest); }, [dest]);
+  // Juno (the Band) drives the autopilot through window events: { kind: 'course', dest } | { kind: 'engage', on } | { kind: 'warp', dir }
+  useEffect(() => { const h = (e: Event) => { const d = (e as CustomEvent<{ kind: string; dest?: string; on?: boolean; dir?: number }>).detail; if (d.kind === 'course' && d.dest) setDest(d.dest); else if (d.kind === 'engage') window.setTimeout(() => act.current?.engage(!!d.on), 50); else if (d.kind === 'warp') act.current?.warp(d.dir ?? 1); }; window.addEventListener('fly:cmd', h); return () => window.removeEventListener('fly:cmd', h); }, []);
   useEffect(() => { try { return installErrorLog(window.localStorage); } catch { return undefined; } }, []);
 
   useEffect(() => {
