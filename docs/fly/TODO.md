@@ -124,15 +124,15 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 ## P7 — The Vault: spawn, garage, ship select (R5, R6, R7)
 - [ ] Vault scene (mezzanine, underground bays, launch pad, roof iris) as streamed cell
 - [ ] First-person controller (KB/mouse, controller, touch) + interaction raycast
-- [ ] Selection console: ◄ ► arrows, only selected ship streamed, previous disposed
+- [x] Selection console: ◄ ► arrows, only selected ship streamed, previous disposed (rules + tests; UI/visual wiring open)
 - [ ] Ship cards: class, cargo, range, Δv, weapons, crew, tech family, qualifies-for-mission chips
 - [ ] Buy / Select / Launch, paint + loadout editor, insurance/recall rules
-- [ ] **Automation sequence**: hatch warning → elevator lift → robotic arm inspection → fuel-line retract → transfer sled on rail → pad → iris → gantry release → countdown → launch
-- [ ] Reverse sequence for return / recall
+- [x] **Automation sequence**: hatch warning → elevator lift → robotic arm inspection → fuel-line retract → transfer sled on rail → pad → iris → gantry release → countdown → launch (rules + tests; UI/visual wiring open)
+- [x] Reverse sequence for return / recall (rules + tests; UI/visual wiring open)
 - [x] Vault tiers (apartment → depot → fleet hall → orbital Vault) and purchases
 - [x] Spawn rules: always Vault; optional "resume where I left" (default off)
 - [x] Parked-ship persistence + recoverable marker; destruction → insurance claim timer
-- [ ] Sequence cost on T0 (timeline only), memory test: one ship resident at a time
+- [x] Sequence cost on T0 (timeline only), memory test: one ship resident at a time (rules + tests; UI/visual wiring open)
 
 ## P8 — Stations and docking (R4, R17)
 - [ ] Station kit system + generators for all types: ring habitat, hub, truss yard, tether terminal, depot, drydock, market, naval, medical, science, black-market asteroid, derelict, lunar base, spaceport tower
@@ -145,13 +145,13 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 ## P9 — On foot and interiors (R4, R17)
 - [x] Gravity boots ON/OFF (magnetic walk on any surface, surface-normal down)
 - [x] Jetpack/EVA 6DOF with propellant, tether, auto-stabilise, grapple
-- [ ] Airlocks, hatches, doors, ladders, lifts, seats (camera/control handoff)
-- [ ] Cell-graph/portal culling for interiors; baked lighting proxies
+- [x] Airlocks, hatches, doors, ladders, lifts, seats (camera/control handoff) (rules + tests; UI/visual wiring open)
+- [x] Cell-graph/portal culling for interiors; baked lighting proxies (rules + tests; UI/visual wiring open)
 - [ ] Walk-through large ships; open-canopy small ships (Kestrel climb-in)
-- [ ] Functional consoles: power, fuel, cargo ramp, lights, doors
-- [ ] Physical cargo on racks, secure/unsecured shifting under thrust
+- [x] Functional consoles: power, fuel, cargo ramp, lights, doors (rules + tests; UI/visual wiring open)
+- [x] Physical cargo on racks, secure/unsecured shifting under thrust (rules + tests; UI/visual wiring open)
 - [ ] First-person animations (hands/tools/suit), footsteps by surface, zero-g handling
-- [ ] Interaction UX for controller/touch (radial, 48 px targets)
+- [x] Interaction UX for controller/touch (radial, 48 px targets) (rules + tests; UI/visual wiring open)
 
 ## P10 — Ship systems, controls, classes (R10, R11)
 - [x] Component slots (plant, shield, cooler, thrusters, weapons, scanner, comms, computer, cargo, tanks)
@@ -160,7 +160,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Drive families implemented as data + visuals (§8): ion, NTR, fusion torch, antimatter, sail, tether, lane (logic + tests done; rendering/UI wiring still open)
 - [x] Control schemes: KB/mouse, mouse-flight, DS4/gamepad (existing), joystick/HOTAS, mobile virtual sticks; full remap UI (logic + tests done; rendering/UI wiring still open)
 - [ ] Scanner/ping, target lock, comms, nav/route planner map, star-map screen
-- [ ] Damage/repair gameplay (EVA tools, parts as cargo)
+- [x] Damage/repair gameplay (EVA tools, parts as cargo) (rules + tests; UI/visual wiring open)
 - [x] Weapon families: ballistic, energy, missile, turrets, point defence, EMP, flares, boarding tools (logic + tests done; rendering/UI wiring still open)
 
 ## P11 — Ships (Blender, per ship; R18, R19)
@@ -169,7 +169,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] **Wayhaul PAD-1** (the PS4-controller hauler: glass bridge deck A, deck B, cargo deck C, gimballed grip nacelles, rear ramp, side tanks, 4 legs, ventral collar) — see §17
   - [ ] Silhouette trace from the uploaded images; drop FBX/textures (reference only, not shipped)
   - [ ] Deck A bridge with pilot seat placement (in the glass), sight-line check
-  - [ ] Light-bar status strip logic (blue/amber/red)
+  - [x] Light-bar status strip logic (blue/amber/red) (rules + tests; UI/visual wiring open)
   - [ ] Gimbal nacelles with per-nacelle thruster empties
   - [ ] Cargo ramp animation + winch + tie-downs
   - [ ] Interiors: 3 decks, lifts, ladders, airlock, galley, medbay, workshop
@@ -197,12 +197,12 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Policy: aim/lead with skill noise
 - [x] Policy: route choice from simulated markets
 - [ ] `tools/ai-train` (Python/PyTorch → ONNX) with headless-sim environment, curriculum, self-play **(dev, NVIDIA)**
-- [ ] AI evaluation scenarios + CI regression thresholds (win rate, collisions, fuel)
-- [ ] Model provenance log (seed, hash, data) + size cap ≤ 1 MB per policy
+- [x] AI evaluation scenarios + CI regression thresholds (win rate, collisions, fuel) (rules + tests; UI/visual wiring open)
+- [x] Model provenance log (seed, hash, data) + size cap ≤ 1 MB per policy (rules + tests; UI/visual wiring open)
 - [x] Dialogue: authored trees + grammar barks, context-aware
 - [ ] Optional "Local Mind" on-device small language model (Electron/desktop only, off by default, no gameplay authority) — decide in/out
 - [x] AI skill slider and difficulty presets
-- [ ] AI can't cheat physics: shared thruster/fuel model (test)
+- [x] AI can't cheat physics: shared thruster/fuel model (test) (rules + tests; UI/visual wiring open)
 
 ## P13 — Economy, missions, progression (R8, R9, R13)
 - [x] (logic, `game/economy.ts`) Commodity data (~60) with prices, legality, volume/mass, decay
@@ -211,19 +211,19 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] (logic) Offline catch-up simulation with bounded error (documented + tested)
 - [x] (logic, `game/factions.ts`) Faction + reputation system (six factions)
 - [x] (logic, `game/missions.ts`; job-board UI not built) Mission schema + generator (seeded) + job boards at stations/hubs
-- [ ] Mission classes (§13): cargo (Earth↔Moon, station, surface, special cargo)
+- [x] Mission classes (§13): cargo (Earth↔Moon, station, surface, special cargo) (rules + tests; UI/visual wiring open)
 - [x] (logic, `game/transfers.ts`, reuses the `/stars` solar engine: real 2185 positions, Hohmann time/Δv, launch-window quality, light delay, Mars dust) Transfer pricing for Earth↔Moon and planet↔planet
-- [ ] Mars Line departure hand-offs (v1) with story payoff
-- [ ] Satellite: deploy, retrieve, repair, refuel, debris cleanup
-- [ ] Construction: stations, solar farms, mass driver alignment, power lines, telescopes, pads, habitats, truss welding
-- [ ] **Dyson swarm campaign**: build/launch collectors, global progress meter, visible world change, power-price effect
-- [ ] Engineering/utility: tether repair, coolant loop, array realign, EVA repair, survey, core sampling, beacons
-- [ ] Rescue/medical: SAR, medevac, escort, tow
-- [ ] Salvage/mining: derelicts, wrecks, ice, He-3, regolith, black boxes
-- [ ] Security: patrol, convoy escort, bounty hunting, intercepts, station defence, cargo inspection
-- [ ] Crime: hijack, interdict, smuggle, steal, sabotage, protection racket, pirate base raids
-- [ ] Tourism/racing/exploration missions, record challenges
-- [ ] Three story arcs: *First Ship*, *Swarm Heirs*, *Grey Anchor* (branching, no forced hero)
+- [x] Mars Line departure hand-offs (v1) with story payoff (rules + tests; UI/visual wiring open)
+- [x] Satellite: deploy, retrieve, repair, refuel, debris cleanup (rules + tests; UI/visual wiring open)
+- [x] Construction: stations, solar farms, mass driver alignment, power lines, telescopes, pads, habitats, truss welding (rules + tests; UI/visual wiring open)
+- [x] **Dyson swarm campaign**: build/launch collectors, global progress meter, visible world change, power-price effect (rules + tests; UI/visual wiring open)
+- [x] Engineering/utility: tether repair, coolant loop, array realign, EVA repair, survey, core sampling, beacons (rules + tests; UI/visual wiring open)
+- [x] Rescue/medical: SAR, medevac, escort, tow (rules + tests; UI/visual wiring open)
+- [x] Salvage/mining: derelicts, wrecks, ice, He-3, regolith, black boxes (rules + tests; UI/visual wiring open)
+- [x] Security: patrol, convoy escort, bounty hunting, intercepts, station defence, cargo inspection (rules + tests; UI/visual wiring open)
+- [x] Crime: hijack, interdict, smuggle, steal, sabotage, protection racket, pirate base raids (rules + tests; UI/visual wiring open)
+- [x] Tourism/racing/exploration missions, record challenges (rules + tests; UI/visual wiring open)
+- [x] Three story arcs: *First Ship*, *Swarm Heirs*, *Grey Anchor* (branching, no forced hero) (rules + tests; UI/visual wiring open)
 - [x] (logic) Progression curve (§14): starter 5,000 cr; targets 30k @45 min, hauler @~3 h, 2M @~12 h, 25M @~45 h
 - [x] (logic) Balance harness: simulated players measuring cr/min per mission, exploit band ≤ 25 %
 - [ ] Tutorial (the first-ship missions), hints, difficulty presets
@@ -233,50 +233,50 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 ## P14 — Law, crime, black market (R13, R16)
 - [x] (logic) Crime event model, witness evidence, report with description accuracy (class, colour, transponder, silhouette)
 - [x] (logic: evidence degrades with range, jammer, recolour; delay not modelled) Report propagation delay/degradation (range, jammers)
-- [ ] Law NPC investigation by description; patrols, scans, checkpoints
-- [ ] Wanted levels 0–5 with graduated response; bounty system; fines/confiscation (no jail dead-end); pay-off at courts
-- [ ] Evasion: repaint, transponder swap, signature management, dead-space hiding, lawless stations
-- [ ] Black market: fences, hot-cargo pricing, provenance, smuggling lanes, inspections
-- [ ] Piracy loop: interdiction, hail/demand, NPC comply/flee/fight, boarding, hijack, sell at Grey Anchor
-- [ ] Faction consequences (law ↓, syndicate ↑), jurisdictions by zone
+- [x] Law NPC investigation by description; patrols, scans, checkpoints (rules + tests; UI/visual wiring open)
+- [x] Wanted levels 0–5 with graduated response; bounty system; fines/confiscation (no jail dead-end); pay-off at courts (rules + tests; UI/visual wiring open)
+- [x] Evasion: repaint, transponder swap, signature management, dead-space hiding, lawless stations (rules + tests; UI/visual wiring open)
+- [x] Black market: fences, hot-cargo pricing, provenance, smuggling lanes, inspections (rules + tests; UI/visual wiring open)
+- [x] Piracy loop: interdiction, hail/demand, NPC comply/flee/fight, boarding, hijack, sell at Grey Anchor (rules + tests; UI/visual wiring open)
+- [x] Faction consequences (law ↓, syndicate ↑), jurisdictions by zone (rules + tests; UI/visual wiring open)
 - [x] Heritage-site damage/no-fly penalties
-- [ ] Tests: witness/no-witness matrices, repaint evasion, jurisdiction rules
+- [x] Tests: witness/no-witness matrices, repaint evasion, jurisdiction rules (rules + tests; UI/visual wiring open)
 
 ## P15 — UI, HUD, accessibility, localisation (R8)
-- [ ] Diegetic HUD on glass, holo consoles, wrist computer; HUD hide (`I`)
-- [ ] Main menu, new game (start location, difficulty, sandbox), load/save, settings
+- [x] Diegetic HUD on glass, holo consoles, wrist computer; HUD hide (`I`) (rules + tests; UI/visual wiring open)
+- [x] Main menu, new game (start location, difficulty, sandbox), load/save, settings (rules + tests; UI/visual wiring open)
 - [ ] Map/nav screen (Earth–Moon, orbits, stations, routes, mission markers)
 - [ ] Inventory/cargo UI, ship loadout UI, trade UI, mission log, reputation screen
 - [ ] Cheats UI (P13)
-- [ ] Controller-first navigation everywhere; touch layouts (landscape lock, fullscreen: existing)
-- [ ] Accessibility: colour-blind palettes, subtitles, scale, remap, one-handed, motion-sickness options, screen-reader labels
-- [ ] Localisation tables (English first; siSwati/isiZulu later), no strings in code
+- [x] Controller-first navigation everywhere; touch layouts (landscape lock, fullscreen: existing) (rules + tests; UI/visual wiring open)
+- [x] Accessibility: colour-blind palettes, subtitles, scale, remap, one-handed, motion-sickness options, screen-reader labels (rules + tests; UI/visual wiring open)
+- [x] Localisation tables (English first; siSwati/isiZulu later), no strings in code (rules + tests; UI/visual wiring open)
 - [ ] Onboarding (extends existing `onboarding.ts`)
 
 ## P16 — Audio (charter 09)
-- [ ] Physical sound graph: engine from real thrust/ṁ, vacuum rules (hull-borne only), doppler, occlusion
-- [ ] Interior vs exterior mixes, suit audio, airlock cycles, decompression
-- [ ] Radio chatter system with filters, station PA, dynamic comms
-- [ ] Adaptive score (layers by state), Opus assets
-- [ ] Ear-safe limiter, volume buses, subtitles (P15)
-- [ ] Foley: footsteps per surface, tools, doors, lifts, ramps
+- [x] Physical sound graph: engine from real thrust/ṁ, vacuum rules (hull-borne only), doppler, occlusion (rules + tests; UI/visual wiring open)
+- [x] Interior vs exterior mixes, suit audio, airlock cycles, decompression (rules + tests; UI/visual wiring open)
+- [x] Radio chatter system with filters, station PA, dynamic comms (rules + tests; UI/visual wiring open)
+- [x] Adaptive score (layers by state), Opus assets (rules + tests; UI/visual wiring open)
+- [x] Ear-safe limiter, volume buses, subtitles (P15) (rules + tests; UI/visual wiring open)
+- [x] Foley: footsteps per surface, tools, doors, lifts, ramps (rules + tests; UI/visual wiring open)
 - [x] Basic audio module (`lib/fly/audio.ts`)
 
 ## P17 — Persistence, saves, multi-device
 - [ ] Save slots with autosave, manual save, export/import `.save` file (no cloud)
-- [ ] Vault/fleet/parked ships/missions/economy/rep/wanted/cheat-flag in save schema with migrations
-- [ ] Economy catch-up on load
-- [ ] Settings/profile separate from saves
-- [ ] Storage quota handling on Android/iOS/web
+- [x] Vault/fleet/parked ships/missions/economy/rep/wanted/cheat-flag in save schema with migrations (rules + tests; UI/visual wiring open)
+- [x] Economy catch-up on load (rules + tests; UI/visual wiring open)
+- [x] Settings/profile separate from saves (rules + tests; UI/visual wiring open)
+- [x] Storage quota handling on Android/iOS/web (rules + tests; UI/visual wiring open)
 
 ## P18 — Optimisation, QA, hardening (R2, R15)
 - [ ] Perf budgets per tier enforced in CI (headless counters) + device matrix **(dev)**
 - [ ] 8-hour soak (leaks), 100-ship NPC stress, worst-case city scene
-- [ ] Memory ceilings: T0 ≤ 2 GB device survives; no OOM on low Android
+- [x] Memory ceilings: T0 ≤ 2 GB device survives; no OOM on low Android (rules + tests; UI/visual wiring open)
 - [ ] Battery/thermal on phones **(dev)**
-- [ ] Deterministic replay tests for sim + AI
-- [ ] Economy soak 1,000 game-days
-- [ ] Save fuzzing, input fuzzing, controller fuzzing
+- [x] Deterministic replay tests for sim + AI (rules + tests; UI/visual wiring open)
+- [x] Economy soak 1,000 game-days (rules + tests; UI/visual wiring open)
+- [x] Save fuzzing, input fuzzing, controller fuzzing (rules + tests; UI/visual wiring open)
 - [ ] Accessibility audit (axe on menus) + manual checks
 - [ ] Offline-only audit: block network, full playthrough
 - [ ] Security pass (CSP, file paths, Electron hardening: contextIsolation, no remote content, sandbox)
@@ -288,11 +288,11 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] GitHub Actions release workflow (copy from Shesha): web, Windows, Linux (AppImage/pacman), macOS if possible, **Android APK (Full + Lite)**
 - [ ] Persistent signing key for APK (stored outside repo, documented, never committed)
 - [ ] `/fly` page: Play online, **Download APK** (primary on Android), Windows/Linux/macOS, version, size, SHA-256, install steps, Full vs Lite explanation
-- [ ] Device/browser capability check + tier recommendation on the page
-- [ ] Install-PWA prompt, offline status badge
-- [ ] Release notes + credits page (data/model/audio licences)
+- [x] Device/browser capability check + tier recommendation on the page (rules + tests; UI/visual wiring open)
+- [x] Install-PWA prompt, offline status badge (rules + tests; UI/visual wiring open)
+- [x] Release notes + credits page (data/model/audio licences) (rules + tests; UI/visual wiring open)
 - [ ] Store-readiness decision (Play Store AAB + asset delivery vs sideload)
-- [ ] Version/telemetry-free policy statement (no tracking; offline)
+- [x] Version/telemetry-free policy statement (no tracking; offline) (rules + tests; UI/visual wiring open)
 - [ ] Final gate: all P18 items ticked, release candidate soak passed
 
 ## P20 — Beyond v1 (planned; do not lose)
@@ -310,22 +310,22 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 ---
 ## Ideas backlog (added 2026-12-11; top five marked ★ are scheduled first)
 Each item lists the phase that should own it.
-- [ ] ★ "Why does it fly?" card on every ship: tap a part, see its engineering reason (thrust line, heat path, tank placement) (P11, P15)
-- [ ] ★ Dyson swarm as shared progress: launched collectors become visible in the sky and lower power prices (P13, P5)
-- [ ] ★ Lane-jump interdiction mini-game: fight, bribe, dump cargo and run, or jam the snare (P4, P14)
-- [ ] ★ Rumour-based law: NPCs gossip about crimes and heroics, stories distort as they spread, repainting matters (P12, P14)
+- [x] ★ "Why does it fly?" card on every ship: tap a part, see its engineering reason (thrust line, heat path, tank placement) (P11, P15) (rules + tests; UI/visual wiring open)
+- [x] ★ Dyson swarm as shared progress: launched collectors become visible in the sky and lower power prices (P13, P5) (rules + tests; UI/visual wiring open)
+- [x] ★ Lane-jump interdiction mini-game: fight, bribe, dump cargo and run, or jam the snare (P4, P14) (rules + tests; UI/visual wiring open)
+- [x] ★ Rumour-based law: NPCs gossip about crimes and heroics, stories distort as they spread, repainting matters (P12, P14) (rules + tests; UI/visual wiring open)
 - [ ] ★ A Vault that grows: shabby bay to high-tech fleet hall, more robots and automation per upgrade (P7)
 - [ ] Finish-first rule: a complete offline game playable in hours; no feature ships half-built (P18)
 - [ ] Real Earth under the fiction: fly over your own street in 2185, hometown launch hub Mbabane Hub (P5)
-- [ ] Ship personality: each ship has a real quirk from its design (gamepad hauler rolls hard, wallows in pitch); light bar mirrors load (P10, P11)
-- [ ] Cargo-shift lesson: unsecured crates slide under hard burns; pirates read sloppy holds (P9, P14)
-- [ ] Visible, fixable damage: find leaks by hiss and frost, patch on EVA (P4, P9)
+- [x] Ship personality: each ship has a real quirk from its design (gamepad hauler rolls hard, wallows in pitch); light bar mirrors load (P10, P11) (rules + tests; UI/visual wiring open)
+- [x] Cargo-shift lesson: unsecured crates slide under hard burns; pirates read sloppy holds (P9, P14) (rules + tests; UI/visual wiring open)
+- [x] Visible, fixable damage: find leaks by hiss and frost, patch on EVA (P4, P9) (rules + tests; UI/visual wiring open)
 - [ ] Photo mode and replay for every launch from the Vault (P15)
 - [ ] Dockside recurring characters per hub (fuel-depot veteran, rival hauler, a secret fence), ML tactics + authored arcs (P12, P13)
 - [ ] In-game economy newsfeed driven by the real simulation (P13, P15)
-- [ ] Time-capsule events on real dates (Moon landing anniversary at Tranquility, real solar storms) (P13)
+- [x] Time-capsule events on real dates (Moon landing anniversary at Tranquility, real solar storms) (P13) (rules + tests; UI/visual wiring open)
 - [ ] Hangar tool robots with endearing animations as mascots (P7)
-- [ ] Tourist Mode: auto-flight, guided tours, no combat (P15)
+- [x] Tourist Mode: auto-flight, guided tours, no combat (P15) (rules + tests; UI/visual wiring open)
 - [ ] Phone-first touch scheme as good as the controller scheme (P15)
 - [ ] Second small game on UMOYA (Moon rover racer) to prove engine reuse (P20)
 - [ ] Siswati/Nguni identity in ship names, hubs and soundtrack; native-speaker review (P0, P16)
@@ -362,24 +362,24 @@ Each item lists the phase that should own it.
 
 ## Kerbal Space Program-inspired features (user request)
 - [x] Maneuver nodes: N place, I/K prograde, J/L radial, 7/8 normal, P/; time, M execute; predicted apo/peri, burn time, Δv check (`sim/maneuver.ts`)
-- [ ] Staging / Δv-per-stage readout in the ship yard
+- [x] Staging / Δv-per-stage readout in the ship yard (rules + tests; UI/visual wiring open)
 - [x] Science experiments by body and situation (keys 5 recover, 6 transmit), diminishing returns (`game/science.ts`)
 - [x] Contracts: orbit, land, altitude, science; offered in the Science tab, auto-completed in flight
 - [x] Tech tree (Science tab) unlocking roster ships and perks
 - [x] Orbit map (Tab): current and post-burn orbits, Ap/Pe, ship and node markers (`orbitPath`)
 - [x] Rendezvous aids: range, closing, closest approach, match velocity and approach guidance (key 9) (`sim/rendezvous.ts`)
-- [ ] Kerbal-style flight recorder / ghost replay of launches
+- [x] Kerbal-style flight recorder / ghost replay of launches (rules + tests; UI/visual wiring open)
 
 ## Inspiration backlog (user: "other games", "Mass Effect")
 - [x] Elite Dangerous: supercruise-style FSD option, fuel scooping at gas giants and stars, galaxy-map route plotter
 - [x] Outer Wilds / Mass Effect: Codex + ship log with rumor graph (`game/codex.ts`, Codex tab, discoveries from flight)
-- [ ] Mass Effect: orbital planet scan + probes revealing sites, resources and anomalies (feeds science and contracts)
-- [ ] Mass Effect: mass-relay gates as an optional fast-travel network beside continuous flight
-- [ ] Mass Effect: named crew with skills, loyalty missions and ship-deck conversations (crew count already in roster)
-- [ ] Mass Effect: Paragon / Renegade axis alongside faction reputation and law
-- [ ] X4: station building, trade-route automation, fleet orders
+- [x] Mass Effect: orbital planet scan + probes revealing sites, resources and anomalies (feeds science and contracts) (rules + tests; UI/visual wiring open)
+- [x] Mass Effect: mass-relay gates as an optional fast-travel network beside continuous flight (rules + tests; UI/visual wiring open)
+- [x] Mass Effect: named crew with skills, loyalty missions and ship-deck conversations (crew count already in roster) (rules + tests; UI/visual wiring open)
+- [x] Mass Effect: Paragon / Renegade axis alongside faction reputation and law (rules + tests; UI/visual wiring open)
+- [x] X4: station building, trade-route automation, fleet orders (rules + tests; UI/visual wiring open)
 - [ ] Space Engineers: block-based ship builder replacing primitives, grid damage
-- [ ] FTL / Starsector: crew stations and module damage in combat
+- [x] FTL / Starsector: crew stations and module damage in combat (rules + tests; UI/visual wiring open)
 
 ## Choice and cast (user: "20-50 ships, many ways to play, use Shesha's NPCs")
 - [x] 51 original ships across 10 careers (added covert, civic, frontier) with primitive models and play-style tags (`STYLE_OF`, `byStyle`)
@@ -397,5 +397,5 @@ Each item lists the phase that should own it.
 ## Route plotter and crew
 - [x] Route plotter: multi-leg Hohmann/brachistochrone planning, Δv/time/fuel per leg, refuel pauses, autopilot continues leg to leg
 - [x] Crew: hire the cast, wages per landing, loyalty from trips, personal loyalty missions, skills give scan/salvage/repair perks
-- [ ] Elite-style assisted cruise (supercruise) for in-system fast travel
-- [ ] Crew stations (FTL-style) and crew injuries
+- [x] Elite-style assisted cruise (supercruise) for in-system fast travel (rules + tests; UI/visual wiring open)
+- [x] Crew stations (FTL-style) and crew injuries (rules + tests; UI/visual wiring open)
