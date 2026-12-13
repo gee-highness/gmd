@@ -24,3 +24,15 @@ Cockpit/HUD layout detail, MFD pages, mission/contract UI, inventory UI, quantum
 - https://starcitizen.tools/Quantum_travel
 - https://starcitizen.tools/Guide:Controls and https://starcitizen.tools/Keybinds
 - https://starcitizen.tools/Comm-Link:MobiGlas
+
+## Research pass 3 (signatures, missiles, mobiGlas, landing)
+
+Sources: starcitizen.tools (E-War, Missiles, Ship_emissions, Contracts), Doctrine guides (radar, stealth, missiles), RSI support (landing/MFD), RSI Comm-Links (Electronic Warfare, MobiGlas).
+
+- **Signatures:** three emissions: IR (three wavy lines), EM (lightning bolt), cross-section (diamond in brackets). HUD shows IR and EM on target status, not cross-section. Background noise near a target hides weak signatures. Our plan: heat → IR, power draw → EM, hull size → CS.
+- **Locks:** radar lock with T (also 5/7). Missile operator mode (middle mouse): target must sit in a large thin circle, small circle = acquired, second circle = locked. Guidance IR (fast, fooled by flares), EM (middle), CS (slow, hard to counter). Only one lock per rack. HUD: bottom-left countermeasure ammo; bottom-right missile seeker/count/locks.
+- **mobiGlas apps:** Contract Manager (contracts depend on area, CrimeStat, reputation), cargoManager (inventory), EasyShop (buy/sell), starmap, comms. Contract types: bounty (CrimeStat targets, guild certification), salvage, delivery, mining (paused).
+- **Landing:** request via comms MFD, mobiGlas or Left-Alt+N; works within 5–7 km; ATC assigns pad/hangar by ship size; outposts without services allow free landing.
+- **Quantum travel:** tap B spools, hold B jumps, destination via starmap, interdiction possible.
+- **MFDs:** multiple screens per ship, cycle by keybind; comms is one of them.
+- **Still unsourced:** exact cockpit layouts (we design our own per family).
