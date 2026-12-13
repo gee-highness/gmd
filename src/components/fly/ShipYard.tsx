@@ -13,11 +13,13 @@ import { ships } from '@/lib/fly/game/career';
 import { loadGame, saveGame } from '@/lib/fly/game/store';
 import { deepSpaceShip } from '@/lib/fly/sim/handoff';
 import { LAUNCH, seqAt, totalSeconds } from '@/lib/fly/game/launchseq';
+import { buildElevator, siren, LIFT_SCALE as K } from './elevator';
 import { G0 } from '@/lib/fly/sim/spaceflight';
 
 const glass = { className: 'holo', borderRadius: 'lg', p: 3, style: { position: 'absolute' as const } };
 export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onLaunch: () => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const LEN = [10, 22, 40, 80, 160] as const; // hull length in metres per size class S0-S4
   const order = ROSTER.map((r) => r.id);
   const [save, setSave] = useState(() => loadGame());
   const [i, setI] = useState(() => Math.max(0, order.indexOf(loadGame().hangar.selected)));
@@ -34,27 +36,25 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
     void (async () => {
       const THREE = await import('three'); if (!alive) return;
       const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); el.appendChild(renderer.domElement);
-      const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b14); scene.fog = new THREE.Fog(0x070b14, 60, 220);
-      const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
-      scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x202838, 0.9)); const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(10, 20, 14); scene.add(key);
-      const floor = new THREE.Mesh(new THREE.CylinderGeometry(34, 36, 1, 48), new THREE.MeshStandardMaterial({ color: 0x1a2230, metalness: 0.7, roughness: 0.4 })); floor.position.y = -8; scene.add(floor);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(30, 0.25, 8, 64), new THREE.MeshBasicMaterial({ color: 0x6eebff })); ring.rotation.x = Math.PI / 2; ring.position.y = -7.4; scene.add(ring);
-      const lift = new THREE.Group(); scene.add(lift); const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 14), new THREE.MeshStandardMaterial({ color: 0xff8a3a })); arm.position.set(10, 6, 0); scene.add(arm);
-      const irisM = new THREE.MeshStandardMaterial({ color: 0x10151f }); const irisL = new THREE.Mesh(new THREE.BoxGeometry(34, 1, 68), irisM), irisR = irisL.clone(); irisL.position.set(-17, 46, 0); irisR.position.set(17, 46, 0); scene.add(irisL, irisR);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xffb040 })); pad.position.set(70, -7.5, 0); scene.add(pad);
-      const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 12, 8), new THREE.MeshStandardMaterial({ color: 0x66d0ff })); hose.position.set(-10, -4, 0); hose.rotation.z = Math.PI / 2; scene.add(hose);
-      let seqT = -1; play.current = () => { seqT = 0; }; skip.current = () => { seqT = totalSeconds(LAUNCH) + 1; };
+      const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0818); scene.fog = new THREE.Fog(0x0b0818, 70 * K, 260 * K);
+      const cam = new THREE.PerspectiveCamera(40, 1, 0.5, 600 * K);
+      scene.add(new THREE.HemisphereLight(0xffe0b8, 0x2a1c3a, 0.8)); const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(10, 20, 14); scene.add(key);
+      const elev = buildElevator(THREE, scene); let stopSiren: (() => void) | null = null;
+      const lift = new THREE.Group(); scene.add(lift); const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 14), new THREE.MeshStandardMaterial({ color: 0xff8a3a })); arm.position.set(10 * K, 6 * K, 0); arm.scale.setScalar(K); scene.add(arm);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xffb040 })); pad.position.set(70 * K, -0.15, 0); pad.scale.set(K, 1, K); scene.add(pad);
+      const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 12, 8), new THREE.MeshStandardMaterial({ color: 0x66d0ff })); hose.position.set(-10 * K, elev.platformY(0) + 3 * K, 0); hose.scale.setScalar(K); hose.rotation.z = Math.PI / 2; scene.add(hose);
+      let seqT = -1; play.current = () => { seqT = 0; stopSiren?.(); stopSiren = siren(); }; skip.current = () => { seqT = totalSeconds(LAUNCH) + 1; };
       const turn = new THREE.Group(); lift.add(turn); let cur: ShipModel | null = null, radius = 22, token = 0;
-      swap.current = (sid) => { const my = ++token; void loadShipModel(THREE, sid, 22).then((m) => { if (my !== token || !alive) { m.dispose(); return; } if (cur) { turn.remove(cur.root); cur.dispose(); } cur = m; turn.add(m.root); setReal(m.real); }); };
+      swap.current = (sid) => { const my = ++token; void loadShipModel(THREE, sid, LEN[rosterById(sid)?.size ?? 1]).then((m) => { radius = LEN[rosterById(sid)?.size ?? 1]; if (my !== token || !alive) { m.dispose(); return; } if (cur) { turn.remove(cur.root); cur.dispose(); } cur = m; turn.add(m.root); setReal(m.real); }); };
       swap.current(id);
-      const npcG = new THREE.Group(); npcG.position.set(-17, -7.5, 9); npcG.scale.setScalar(4.2); npcG.rotation.y = Math.PI * 0.85; scene.add(npcG); let npcTok = 0;
+      const npcG = new THREE.Group(); npcG.position.set(-17 * K, -7.5 * K, 9 * K); npcG.scale.setScalar(4.2 * K); npcG.rotation.y = Math.PI * 0.85; scene.add(npcG); let npcTok = 0;
       npcSwap.current = (nid) => { const my = ++npcTok, n = npcById(nid); if (!n) return; void loadNpc(THREE, n).then((m) => { if (my !== npcTok || !alive || !m) return; npcG.clear(); npcG.add(m); }); };
       npcSwap.current(dealerFor(id).id);
       const resize = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
       const ro = new ResizeObserver(resize); ro.observe(el); resize();
-      let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; if (seqT >= 0) { seqT += dt; const q = seqAt(LAUNCH, seqT); setSeqLabel((p) => (p === q.label ? p : q.label)); lift.position.set(70 * q.rail, 26 * q.lift, 0); arm.position.x = 22 - 12 * q.arm; hose.position.x = -10 - 8 * (1 - q.fuel); irisL.position.x = -17 - 18 * q.iris; irisR.position.x = 17 + 18 * q.iris; turn.rotation.y *= 1 - Math.min(1, dt * 2); if (q.done) { seqT = -1; setSeqLabel(''); onLaunchRef.current(); } } else turn.rotation.y += dt * 0.35; const lx = lift.position.x, ly = lift.position.y; cam.position.set(lx + radius * 1.4, ly + radius * 0.55, radius * 1.6); cam.lookAt(lx, ly - 1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
+      let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; let warn = false, lv = 0, hv = 0, rl = 0; if (seqT >= 0) { seqT += dt; const q = seqAt(LAUNCH, seqT); setSeqLabel((p) => (p === q.label ? p : q.label)); lv = q.lift; hv = q.iris; rl = q.rail; warn = q.id === 'warn' || q.id === 'hatch' || q.id === 'lift' || q.id === 'settle'; arm.position.x = (22 - 12 * q.arm) * K; hose.position.x = (-10 - 8 * (1 - q.fuel)) * K; turn.rotation.y *= 1 - Math.min(1, dt * 2); if (q.done) { seqT = -1; setSeqLabel(''); stopSiren?.(); stopSiren = null; onLaunchRef.current(); } } else turn.rotation.y += dt * 0.35; elev.update(lv, hv, t, warn); const py = elev.platformY(lv); lift.position.set(70 * K * rl, py, 0); arm.position.y = py + 6 * K; hose.position.y = py + 3 * K; const lx = lift.position.x, ly = lift.position.y, shake = warn && lv > 0 && lv < 1 ? 0.06 * radius / 22 : 0; cam.position.set(lx + radius * 1.4 + (Math.random() - 0.5) * shake, ly + radius * 0.55 + (Math.random() - 0.5) * shake, radius * 1.6); cam.lookAt(lx, ly - 1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
       const kd = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') setI((x) => x - 1); if (e.key === 'ArrowRight') setI((x) => x + 1); }; window.addEventListener('keydown', kd);
-      dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); token++; if (cur) cur.dispose(); renderer.dispose(); renderer.domElement.remove(); };
+      dispose = () => { stopSiren?.(); elev.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); token++; if (cur) cur.dispose(); renderer.dispose(); renderer.domElement.remove(); };
     })();
     return () => { alive = false; dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

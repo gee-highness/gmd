@@ -5,8 +5,10 @@ export const LAUNCH: Step[] = [
 	{ id: 'warn', label: 'Hatch warning: stand clear', seconds: 2, lift: 0, arm: 0, fuel: 1, iris: 0, rail: 0 },
 	{ id: 'inspect', label: 'Robotic arm inspection', seconds: 3, lift: 0, arm: 1, fuel: 1, iris: 0, rail: 0 },
 	{ id: 'retract', label: 'Fuel line retract', seconds: 1.5, lift: 0, arm: 0, fuel: 0, iris: 0, rail: 0 },
-	{ id: 'lift', label: 'Elevator lift', seconds: 4, lift: 1, arm: 0, fuel: 0, iris: 0.5, rail: 0 },
-	{ id: 'sled', label: 'Transfer sled to the pad', seconds: 3, lift: 1, arm: 0, fuel: 0, iris: 1, rail: 1 },
+	{ id: 'hatch', label: 'Hatch opening: stand clear', seconds: 2.5, lift: 0, arm: 0, fuel: 0, iris: 1, rail: 0 },
+	{ id: 'lift', label: 'Elevator rising', seconds: 5, lift: 1, arm: 0, fuel: 0, iris: 1, rail: 0 },
+	{ id: 'settle', label: 'Locked flush with the deck', seconds: 1, lift: 1, arm: 0, fuel: 0, iris: 1, rail: 0 },
+	{ id: 'sled', label: 'Rolling out to the pad', seconds: 3, lift: 1, arm: 0, fuel: 0, iris: 1, rail: 1 },
 	{ id: 'pad', label: 'On the pad: clear to launch', seconds: 1.5, lift: 1, arm: 0, fuel: 0, iris: 1, rail: 1 },
 ];
 export const RECALL: Step[] = [...LAUNCH].reverse().map((s) => ({ ...s, label: s.label.replace('Hatch warning: stand clear', 'Bay sealed').replace('On the pad: clear to launch', 'Pad capture') }));
