@@ -5,6 +5,7 @@
 // analytic coasting (universal-variable Kepler) so time warp across 40 AU stays accurate. The detailed Earth simulator hands over to this above 100 km.
 import { airDensity, bodyById } from '../worlds/bodies';
 import { type RefId, type V3, add, bodyFrame, childrenOf, cross, dot, groundVelocityOf, helioPos, mulMTV, mulMV, muOf, norm, parentOf, radiusOf, relState, scale, soiRadius, sub, unit } from '../worlds/frames';
+import { J2, j2Accel } from '../physics/forces';
 import { heightAt } from '../worlds/terrain';
 import { EARTH } from '../earth/geo';
 
@@ -66,9 +67,14 @@ function dragAccel(s: SpaceState, mass: number): V3 {
 	const vr = sub(s.vel, groundVelocity(s.ref, s.jd, s.pos)), sp = norm(vr);
 	return scale(vr, (-0.5 * rho * s.ship.cdA * sp) / mass);
 }
+/** J2 oblateness acceleration (inertial) inside 30 body radii: the pole is the body-frame z axis. Rotated into the pole-aligned frame and back. */
+export function oblateAccel(s: SpaceState, pos: V3): V3 {
+	if (s.ref === 'Sun') return [0, 0, 0]; const j = J2[s.ref] ?? 0; if (j === 0) return [0, 0, 0]; const R = radiusOf(s.ref); if (norm(pos) > 30 * R) return [0, 0, 0];
+	const F = bodyFrame(s.ref, s.jd), local = mulMTV(F, pos), a = j2Accel(local, muOf(s.ref), R, j); return mulMV(F, a);
+}
 const accelAt = (s: SpaceState, pos: V3, vel: V3, cmd: Command): V3 => {
 	const tmp: SpaceState = { ...s, pos, vel }, m = shipMass(s.ship);
-	let a = add(gravity(s.ref, pos), dragAccel(tmp, m));
+	let a = add(add(gravity(s.ref, pos), oblateAccel(s, pos)), dragAccel(tmp, m));
 	if (cmd.throttle > 0 && s.ship.fuelKg > 0) a = add(a, scale(unit(cmd.dir), (cmd.throttle * s.ship.thrustN) / m));
 	return a;
 };
@@ -109,7 +115,7 @@ export function stepSpace(s: SpaceState, cmd: Command, dt: number): SpaceEvent[]
 		const clear = s.ref === 'Sun' ? true : sf > 5e3 + 0.02 * radiusOf(s.ref) && !atmo;
 		const cap = Math.min(left, Math.max(1, soiHorizon(s) * 0.5));
 		if (!burning && clear && (s.ref !== 'Sun' || r > 3e9)) { // coast on rails
-			h = Math.min(cap, left); const k = kepler(muOf(s.ref), s.pos, s.vel, h); s.pos = k.r; s.vel = k.v;
+			h = Math.min(cap, left); const k = kepler(muOf(s.ref), s.pos, s.vel, h); s.pos = k.r; s.vel = k.v; { const j = oblateAccel(s, s.pos); s.vel = add(s.vel, scale(j, h)); }
 		} else { // numerical: RK4
 			h = Math.min(cap, left, Math.max(0.02, dyn * 0.01), burning ? (sf > 1e8 ? 300 : 20) : 1e9, atmo || !clear ? 0.5 : 1e9); if (sf < 5e3 + 0.02 * radiusOf(s.ref === 'Sun' ? 'Earth' : s.ref) && s.ref !== 'Sun') h = Math.min(h, 0.1);
 			const p = s.pos, v = s.vel, a1 = accelAt(s, p, v, cmd);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bodyById, surfaceGravity } from '../worlds/bodies';
-import { AU, SUN_MU, bodyFrame, dominantAt, helioPos, helioState, mulMTV, norm, relState, soiRadius, sub, type V3 } from '../worlds/frames';
+import { AU, SUN_MU, bodyFrame, dominantAt, helioPos, helioState, mulMTV, mulMV, norm, relState, soiRadius, sub, type V3 } from '../worlds/frames';
 import { gameJd } from '../game/transfers';
 import { autopilot, maxAccelOf, type Target } from './autopilot';
 import { type SpaceShip, type SpaceState, fromEarthFixed, kepler, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from './spaceflight';
@@ -129,5 +129,17 @@ describe('every ship can go anywhere', () => {
 			for (let i = 0; i < 300_000 && !landed; i++) { const a = maxAccelOf(s); for (const e of stepSpace(s, a > 0 ? autopilot(s, { kind: 'site', siteId: 'pluto-sputnik' }, a) : { dir: [1, 0, 0], throttle: 0 }, suggestDt(s))) { if (e.type === 'landed') landed = true; if (e.type === 'crash') { crash = e.cause + e.speed; landed = true; } } }
 			expect(crash, f.id).toBe(''); expect(s.landed, f.id).not.toBeNull(); expect(s.ref, f.id).toBe('Pluto');
 		}
+	});
+});
+
+describe('J2 in the integrator', () => {
+	it('regresses the orbital node of a 51.6° LEO by about -5°/day', () => {
+		const r = 6371e3 + 400e3, vc = Math.sqrt(3.986004418e14 / r), inc = (51.6 * Math.PI) / 180;
+		const F = bodyFrame('Earth', JD0); const pos = mulMV(F, [r, 0, 0]), vel = mulMV(F, [0, vc * Math.cos(inc), vc * Math.sin(inc)]); // body-fixed pole frame → inertial
+		const s: SpaceState = { jd: JD0, ref: 'Earth', pos, vel, ship: { dryKg: 1000, fuelKg: 0, thrustN: 0, ispS: 300, cdA: 0 }, landed: null } as SpaceState;
+		const node = () => { const lp = mulMTV(bodyFrame('Earth', JD0), s.pos), lv = mulMTV(bodyFrame('Earth', JD0), s.vel); const h = [lp[1] * lv[2] - lp[2] * lv[1], lp[2] * lv[0] - lp[0] * lv[2]]; return Math.atan2(h[0], -h[1]); };
+		const n0 = node(); for (let i = 0; i < 1440; i++) stepSpace(s, { dir: [1, 0, 0], throttle: 0 }, 60);
+		let dn = ((node() - n0) * 180) / Math.PI; while (dn > 180) dn -= 360; while (dn < -180) dn += 360;
+		expect(dn).toBeLessThan(-3); expect(dn).toBeGreaterThan(-7);
 	});
 });
