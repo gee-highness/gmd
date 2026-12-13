@@ -38,7 +38,7 @@ export function play(s: BandState, q: string): { state: BandState; track?: Track
 export const stop = (s: BandState): BandState => ({ ...s, music: { ...s.music, playing: null } });
 export const next = (s: BandState): BandState => { const q = s.music.queue; if (!q.length) return stop(s); return { ...s, music: { ...s.music, playing: q[0], queue: q.slice(1) } }; };
 export const setVolume = (s: BandState, v: number): BandState => ({ ...s, music: { ...s.music, vol: Math.min(1, Math.max(0, Number.isFinite(v) ? v : s.music.vol)) } });
-export const takePhoto = (s: BandState, where: string, now: number, note = ''): BandState => ({ ...s, nextId: s.nextId + 1, photos: [{ id: id(s, 'p'), at: now, where, note }, ...s.photos].slice(0, 200) });
+export const takePhoto = (s: BandState, where: string, now: number, note = ''): BandState => ({ ...s, nextId: s.nextId + 1, photos: [{ id: id(s, 'p'), at: now, where, note }, ...s.photos].slice(0, 200).map((p, i) => (i >= 24 && p.note.startsWith('data:image') ? { ...p, note: '' } : p)) });
 export const deletePhoto = (s: BandState, pid: string): BandState => ({ ...s, photos: s.photos.filter((p) => p.id !== pid) });
 /** Health: derived from how long the player has been flying and sleeping. Deterministic for tests. */
 export function vitals(minutesFlying: number, minutesSinceRest: number, g = 1): Vitals { const f = Math.min(1, minutesFlying / 240), r = Math.min(1, minutesSinceRest / 480); return { heart: Math.round(62 + 18 * f + 12 * Math.max(0, g - 1)), o2: 98 - Math.round(f), stress: Math.round(100 * Math.min(1, 0.1 + 0.5 * f + 0.3 * r)), hydration: Math.round(100 - 40 * f - 20 * r), rest: Math.round(100 - 80 * r) }; }

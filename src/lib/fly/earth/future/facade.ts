@@ -80,7 +80,7 @@ float bWin = 0.0;
 		diffuseColor.rgb *= (0.86 + 0.28 * mot) * (1.0 - streak);
 		diffuseColor.rgb = mix(diffuseColor.rgb, dayGlass, win * glass);
 		bWin = win * glass;
-		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), bh(id + 3.7)) * 0.55;
+		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), bh(id + 3.7)) * 1.2;
 		float roofEdge = step(H - vBUv.y, 1.1) * step(0.5, neon);
 		float shop = step(vBUv.y, 3.6) * step(0.55, fract(seed * 13.0));
 		float stripe = step(mod(vBUv.x + seed * 30.0, 34.0), 0.45) * step(0.7, fract(seed * 5.0));
@@ -93,8 +93,8 @@ float bWin = 0.0;
 }`)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, bWin);')
 			.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.55, bWin);')
-			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;');
+			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// night auto-exposure runs up to x14: scale the glow against it so lit windows stay lights, not blown-out white\ntotalEmissiveRadiance += bGlow * min(1.0, 0.7 / max(toneMappingExposure, 0.001));');
 	};
-	mat.customProgramCacheKey = () => 'facade-v2';
+	mat.customProgramCacheKey = () => 'facade-v4';
 	mat.needsUpdate = true;
 }

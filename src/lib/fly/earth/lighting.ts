@@ -51,7 +51,10 @@ export function lightingFor(altitude: number, sunElevationDeg: number): Lighting
 	const hor = skyRadiance(altitude, [0, 0.04, -1], sun, up, 12, 5).rgb;
 	const skyColor = [0, 1, 2].map((c) => 0.45 * zenith[c] + 0.4 * mid[c] + 0.15 * hor[c]) as [number, number, number];
 	const bounce = 0.2 * SKY.sunIntensity * sinE / Math.PI;
-	const groundColor = [0, 1, 2].map((c) => bounce * T[c]) as [number, number, number];
+	// Night floor: starlight and distant city glow, so the ground never goes pure black (it is x14 exposure at night, so a small value reads as dim blue-grey).
+	const night = [0.010, 0.013, 0.024];
+	for (let c = 0; c < 3; c++) skyColor[c] = Math.max(skyColor[c], night[c]);
+	const groundColor = [0, 1, 2].map((c) => Math.max(bounce * T[c], night[c] * 0.6)) as [number, number, number];
 
 	// Auto-exposure: aim the average scene luminance at a fixed display level, clamped so night stays dark rather than turning to day.
 	const avg = 0.6 * lum(zenith) + 0.15 * (SKY.sunIntensity * sinE * lum(T)) / Math.PI + 0.012;

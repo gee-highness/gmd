@@ -472,5 +472,6 @@ Each item lists the phase that should own it.
 - [x] Moon screenshot sequence (Juno bus drove the autopilot: Earth orbit to the Moon at warp x10,000; shots/moon)
 - [ ] HUD reference look (arc gauges, cockpit screens, dust streaks)
 - [x] Sea ripple normal map (new `water` PBR surface), NPC cloth weave normal and hair/skin roughness, building wall mottling, weathering streaks and reflective glass (tests; browser: no shader errors)
-- [ ] BUG: Earth hub view (`?mode=earth`) renders the ground black and the buildings as blown-out white speckle (same before and after the texture work; windows are not the cause). Needs a lighting/exposure investigation
+- [x] FIXED: Earth hub night view blew buildings out to white (hologram ads and lit windows were multiplied by the x14 night auto-exposure). Glow is now scaled against exposure (verified in a browser). Ground was black at night: added a starlight/city-glow floor in `earth/lighting.ts` (tests pass; not re-shot)
+- [x] Band camera: grabs the 3D view as a thumbnail into the Gallery (24 newest kept)
 - [ ] Traffic and hologram HUD textures (traffic is unlit vertex colour by design; HUD still flat CSS)
