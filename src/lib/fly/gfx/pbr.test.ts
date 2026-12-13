@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fbm, makeSurface, vnoise, type SurfaceKind } from './pbr';
 
-const KINDS: SurfaceKind[] = ['concrete', 'brushedSteel', 'diamondPlate', 'hullPanel', 'hazard', 'asphalt', 'rock', 'regolith', 'soil', 'rubber', 'darkMetal', 'glassFrit'];
+const KINDS: SurfaceKind[] = ['concrete', 'brushedSteel', 'diamondPlate', 'hullPanel', 'hazard', 'asphalt', 'rock', 'regolith', 'soil', 'rubber', 'darkMetal', 'glassFrit', 'plaster'];
 
 describe('pbr surfaces', () => {
 	it('noise is deterministic, in range and tileable', () => {

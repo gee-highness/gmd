@@ -5,11 +5,11 @@ import type * as THREE_NS from 'three';
 import { pbrMaterial, scaleUV, type SurfaceKind } from '@/lib/fly/gfx/pbr';
 type T = typeof THREE_NS;
 export const SHAFT = { half: 20, depth: 30, deckTop: -0.05, bay: -30, platform: 36 } as const;
-export interface Elevator { platform: THREE_NS.Group; update(lift: number, hatch: number, t: number, warn: boolean): void; platformY(lift: number): number; dispose(): void }
+export interface Elevator { root: THREE_NS.Group; platform: THREE_NS.Group; update(lift: number, hatch: number, t: number, warn: boolean): void; platformY(lift: number): number; dispose(): void }
 /** The platform is 200 m x 200 m (base platform 36 units x LIFT_SCALE): room for a 160 m S4 capital ship with margin all round. */
 export const PLATFORM_M = 200;
 export const LIFT_SCALE = PLATFORM_M / SHAFT.platform;
-export function buildElevator(THREE: T, scene: THREE_NS.Scene): Elevator {
+export function buildElevator(THREE: T, scene: THREE_NS.Scene, o: { northWall?: boolean } = {}): Elevator {
 	const k = LIFT_SCALE, root = new THREE.Group(); root.scale.setScalar(k); scene.add(root);
 	const { half, depth, deckTop, bay, platform: P } = SHAFT, own: { dispose(): void }[] = [], add = <O extends THREE_NS.Object3D>(o: O) => { root.add(o); return o; };
 	const pb = (k: SurfaceKind, o: Parameters<typeof pbrMaterial>[2] = {}) => { const r = pbrMaterial(THREE, k, { size: 512, ...o }); own.push(r); return r.material; };
@@ -25,7 +25,7 @@ export function buildElevator(THREE: T, scene: THREE_NS.Scene): Elevator {
 	const leafG = scaleUV(new THREE.BoxGeometry(half + 0.4, 0.8, half * 2 + 0.4), 0.9), leafL = new THREE.Mesh(leafG, plate), leafR = new THREE.Mesh(leafG, plate); leafL.position.y = leafR.position.y = deckTop + 0.45; add(leafL); add(leafR);
 	for (const leaf of [leafL, leafR]) { const e = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(1.6, 0.9, half * 2 + 0.4), 1.5), hzMat(0.3, 6)); e.position.x = leaf === leafL ? half / 2 : -half / 2; leaf.add(e); }
 	// Shaft walls (the two walls facing the camera are left out as a cutaway), guide rails and light strips.
-	const wallH = Math.abs(bay) + 1; for (const [x, z, ry] of [[-half, 0, Math.PI / 2], [0, -half, 0]] as const) { const w = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(half * 2, wallH), 1.2), dark); w.position.set(x, bay / 2 - 0.5, z); w.rotation.y = ry; add(w); for (let k = -3; k <= 3; k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.4 : 0.4, wallH, 0.4), metal); r.position.set(x + (ry ? 0.3 : k * 5.5), bay / 2 - 0.5, z + (ry ? k * 5.5 : 0.3)); add(r); } for (let y = deckTop - 2; y > bay; y -= 4) { const l = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.2 : 1.6, 0.25, ry ? 1.6 : 0.2), glow); l.position.set(x + (ry ? 0.35 : 0), y, z + (ry ? 0 : 0.35)); add(l); } }
+	const wallH = Math.abs(bay) + 1; for (const [x, z, ry] of (o.northWall === false ? [[-half, 0, Math.PI / 2]] : [[-half, 0, Math.PI / 2], [0, -half, 0]]) as readonly (readonly [number, number, number])[]) { const w = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(half * 2, wallH), 1.2), dark); w.position.set(x, bay / 2 - 0.5, z); w.rotation.y = ry; add(w); for (let k = -3; k <= 3; k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.4 : 0.4, wallH, 0.4), metal); r.position.set(x + (ry ? 0.3 : k * 5.5), bay / 2 - 0.5, z + (ry ? k * 5.5 : 0.3)); add(r); } for (let y = deckTop - 2; y > bay; y -= 4) { const l = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.2 : 1.6, 0.25, ry ? 1.6 : 0.2), glow); l.position.set(x + (ry ? 0.35 : 0), y, z + (ry ? 0 : 0.35)); add(l); } }
 	const bayFloor = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(half * 2, 1, half * 2), 0.9), plate); bayFloor.position.y = bay - 0.5; add(bayFloor);
 	const bayRing = new THREE.Mesh(new THREE.TorusGeometry(half * 0.7, 0.18, 8, 48), glow); bayRing.rotation.x = Math.PI / 2; bayRing.position.y = bay + 0.1; add(bayRing);
 	// Platform: deck, hazard border, skirt, four hydraulic pistons, corner beacons and chase lights.
@@ -41,7 +41,7 @@ export function buildElevator(THREE: T, scene: THREE_NS.Scene): Elevator {
 	const lamp = new THREE.PointLight(0xffa850, 0, 60, 1.6); plat.add(lamp);
 	const local = (lift: number) => bay + 0.05 + (0 - bay - 0.05) * lift, platformY = (lift: number) => local(lift) * k;
 	return {
-		platform: plat, platformY,
+		root, platform: plat, platformY,
 		update(lift, hatch, t, warn) {
 			const y = local(lift); plat.position.y = y; const open = Math.max(0, Math.min(1, hatch));
 			leafL.position.x = -half / 2 - open * (half + 2); leafR.position.x = half / 2 + open * (half + 2);

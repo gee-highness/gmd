@@ -4,7 +4,7 @@
 // with a Sobel filter, so lighting sees real micro-relief (grooves, rivets, pits, scratches). `toTextures` wraps one for three.js.
 import type * as T from 'three';
 
-export type SurfaceKind = 'concrete' | 'brushedSteel' | 'diamondPlate' | 'hullPanel' | 'hazard' | 'asphalt' | 'rock' | 'regolith' | 'soil' | 'rubber' | 'darkMetal' | 'glassFrit';
+export type SurfaceKind = 'concrete' | 'brushedSteel' | 'diamondPlate' | 'hullPanel' | 'hazard' | 'asphalt' | 'rock' | 'regolith' | 'soil' | 'rubber' | 'darkMetal' | 'glassFrit' | 'plaster';
 export interface Surface { kind: SurfaceKind; size: number; albedo: Uint8Array; normal: Uint8Array; rough: Uint8Array; metal: number }
 export interface SurfaceOpts { size?: number; seed?: number; /** base colour 0xRRGGBB (hullPanel, hazard) */ tint?: number }
 
@@ -36,9 +36,9 @@ type Shader = (u: number, v: number, s: number, tint: RGB) => Px;
 const SHADERS: Record<SurfaceKind, { f: Shader; metal: number; relief: number; tint?: number }> = {
 	concrete: { metal: 0, relief: 3.2, f: (u, v, s) => {
 		const big = fbm(u, v, 4, 5, s), mid = fbm(u, v, 24, 3, s + 3), fine = vnoise(u, v, 256, 256, s + 5), pit = fine > 0.86 ? 1 : 0;
-		const crackN = Math.abs(fbm(u, v, 7, 4, s + 9) - 0.5), crack = clamp(1 - crackN * 40), stain = clamp((fbm(u, v, 3, 4, s + 11) - 0.4) * 2.2);
-		const g = 0.46 + (big - 0.5) * 0.32 + (mid - 0.5) * 0.16 + (fine - 0.5) * 0.08 - pit * 0.12 - crack * 0.2 - stain * 0.1;
-		return { h: 0.55 + (mid - 0.5) * 0.35 + (fine - 0.5) * 0.15 - pit * 0.3 - crack * 0.45, c: [g * 1.02, g, g * 0.95], r: clamp(0.86 + (fine - 0.5) * 0.12 - stain * 0.05) };
+		const crackN = Math.abs(fbm(u, v, 7, 4, s + 9) - 0.5), crack = clamp(1 - crackN * 90), stain = clamp((fbm(u, v, 3, 4, s + 11) - 0.4) * 2.2);
+		const g = 0.46 + (big - 0.5) * 0.32 + (mid - 0.5) * 0.16 + (fine - 0.5) * 0.08 - pit * 0.12 - crack * 0.07 - stain * 0.06;
+		return { h: 0.55 + (mid - 0.5) * 0.35 + (fine - 0.5) * 0.15 - pit * 0.2 - crack * 0.2, c: [g * 1.02, g, g * 0.95], r: clamp(0.86 + (fine - 0.5) * 0.12 - stain * 0.05) };
 	} },
 	brushedSteel: { metal: 1, relief: 0.8, f: (u, v, s) => {
 		const brush = vnoise(u, v, 3, 220, s) * 0.5 + vnoise(u, v, 5, 440, s + 4) * 0.3 + vnoise(u, v, 2, 90, s + 8) * 0.2, patina = fbm(u, v, 5, 4, s + 2);
@@ -96,8 +96,13 @@ const SHADERS: Record<SurfaceKind, { f: Shader; metal: number; relief: number; t
 	} },
 	darkMetal: { metal: 0.9, relief: 1.2, f: (u, v, s) => {
 		const brush = vnoise(u, v, 4, 260, s) * 0.6 + vnoise(u, v, 2, 120, s + 3) * 0.4, oil = fbm(u, v, 6, 4, s + 5), edge = clamp((fbm(u, v, 20, 4, s + 8) - 0.66) * 6);
-		const g = 0.16 + (brush - 0.5) * 0.06 + edge * 0.25;
+		const g = 0.16 + (brush - 0.5) * 0.06 + edge * 0.08;
 		return { h: 0.5 + (brush - 0.5) * 0.2, c: [g, g * 1.03, g * 1.1], r: clamp(0.5 + (oil - 0.5) * 0.3 - edge * 0.2) };
+	} },
+	plaster: { metal: 0, relief: 0.9, f: (u, v, s) => {
+		const soft = fbm(u, v, 3, 4, s), grain = vnoise(u, v, 180, 180, s + 2), trowel = fbm(u, v, 9, 3, s + 5), scuff = clamp((fbm(u, v * 0.5, 14, 4, s + 8) - 0.66) * 4);
+		const g = 0.82 + (soft - 0.5) * 0.1 + (grain - 0.5) * 0.035 - scuff * 0.08;
+		return { h: 0.5 + (trowel - 0.5) * 0.3 + (grain - 0.5) * 0.1, c: [g * 1.01, g, g * 0.95], r: clamp(0.88 + (grain - 0.5) * 0.08) };
 	} },
 	glassFrit: { metal: 0, relief: 0.2, f: (u, v, s) => { const n = fbm(u, v, 8, 3, s); return { h: 0.5, c: [0.9, 0.96, 1], r: clamp(0.05 + n * 0.08) }; } },
 };

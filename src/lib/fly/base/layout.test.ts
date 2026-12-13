@@ -48,7 +48,7 @@ describe('base layout: walking', () => {
 		expect(z).toBeGreaterThan(-16 + PLAYER_R - 1e-6);
 	});
 	it('a random walk never ends inside a wall or prop', () => {
-		let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296; let [x, z] = [SPAWN.x, SPAWN.z];
+		let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296; let x: number = SPAWN.x, z: number = SPAWN.z;
 		for (let i = 0; i < 4000; i++) { [x, z] = moveWithCollision(x, z, (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4); expect(walkable(x, z)).toBe(true); }
 	});
 	it('you can walk from the bay to every room through the doors (no teleport needed)', () => {

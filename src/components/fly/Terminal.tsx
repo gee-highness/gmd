@@ -30,7 +30,8 @@ const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
 const dockOf = () => { const h = hubById(loadSettings().homeHub); const c = h ? [...CITIES].sort((a, b) => distanceKm(h.lat, h.lon, a.lat, a.lon) - distanceKm(h.lat, h.lon, b.lat, b.lon))[0] : CITIES.find((x) => x.name === 'Zürich')!; return `${c.id}-dock`; };
 
 /** The Vault terminal: fleet (select / buy / sell / refuel), job board, market, status and the cheats console. Only the selected ship is ever loaded. */
-export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: () => void; onBack: () => void; onFly: (placeId: string) => void; onFlyTo?: (siteId: string) => void }) {
+const TAB_NAMES = ['Fleet', 'Jobs', 'Market', 'Worlds', 'Science', 'Codex', 'Crew', 'People', 'HUD', 'Career', 'Status', 'Console'];
+export default function Terminal({ onBack, onFly, onFlyTo, onYard, initialTab }: { initialTab?: string; onYard?: () => void; onBack: () => void; onFly: (placeId: string) => void; onFlyTo?: (siteId: string) => void }) {
   const [s, setS] = useState<Save>(() => loadGame());
   const [dock] = useState(dockOf);
   const [msg, setMsg] = useState('');
@@ -52,7 +53,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
         <Button className="holo-btn" size="sm" onClick={() => onFly(dock)} data-testid="terminal-fly">Launch from {here?.name} Dock</Button>
       </Flex>
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
-      <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
+      <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg" defaultIndex={Math.max(0, TAB_NAMES.indexOf(initialTab ?? ''))}>
         <Box className="holo-corners" aria-hidden="true" />
         <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>People</Tab><Tab>HUD</Tab><Tab>Career</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
