@@ -143,3 +143,13 @@ describe('J2 in the integrator', () => {
 		expect(dn).toBeLessThan(-3); expect(dn).toBeGreaterThan(-7);
 	});
 });
+
+describe('circularise', () => {
+	it('turns an eccentric lunar orbit into a near-circular one', async () => {
+		const { circularise } = await import('./autopilot'); const TORCHY = { dryKg: 80000, fuelKg: 90000, thrustN: 2.4e6, ispS: 4e6, cdA: 40 };
+		const { muOf } = await import('../worlds/frames'); const r = 1737.4e3 + 100e3, vc = Math.sqrt(muOf('Moon') / r);
+		const s: SpaceState = { jd: JD0, ref: 'Moon', pos: [r, 0, 0], vel: [0, vc * 1.25, 0], ship: { ...TORCHY }, landed: null } as SpaceState;
+		for (let i = 0; i < 20000; i++) { const a = maxAccelOf(s), c = circularise(s, a); if (c.done) break; stepSpace(s, c.cmd, 1); }
+		const rr = Math.hypot(...s.pos), vv = Math.hypot(...s.vel), vcc = Math.sqrt(muOf('Moon') / rr); expect(Math.abs(vv / vcc - 1)).toBeLessThan(0.01); expect(Math.abs((s.pos[0] * s.vel[0] + s.pos[1] * s.vel[1]) / (rr * vv))).toBeLessThan(0.05);
+	});
+});

@@ -357,4 +357,5 @@ Each item lists the phase that should own it.
 - [x] Station catalogue (8 stations, 7 primitive kinds with docking collars), mission-vs-ship warnings on the job board
 - [x] Physics system v1 (`physics/*`, docs/fly/17-physics.md): 6-DOF rigid body with inertia tensor and CoM shift, per-thruster model + allocator, PD attitude control, J2/drag/SRP/gravity-gradient/tides; J2 live in the integrator; attitude dynamic in space; re-entry heating damage
 - [x] Rapier (WASM) world with CCD and station colliders; thruster allocator drives attitude in the scene; realistic explosions (vacuum vs atmosphere) on destruction, crash and kills
+- [x] Cargo shifting, fuel slosh, cabin decompression + crew timer, Sun/Moon third-body + SRP in the integrator, explosions on Earth crashes, circularise-orbit assist (O), save export/import buttons in the Vault terminal
 - Not buildable here: 3D ship models, data packs, device builds, audio assets, Vault 3D/on-foot/stations (large separate phases).

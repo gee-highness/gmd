@@ -13,6 +13,7 @@ import { buyPrice, sellPrice } from '@/lib/fly/game/economy';
 import { prettyPlace, ratePerMinute } from '@/lib/fly/game/missions';
 import { FACTIONS, repTier, stars } from '@/lib/fly/game/factions';
 import { CLASS_NEEDS, qualifies, rosterById } from '@/lib/fly/ships/roster';
+import { exportSave, importSave } from '@/lib/fly/game/savefile';
 import WorldsPanel from './WorldsPanel';
 import { loadSettings } from '@/lib/fly/settings';
 
@@ -34,6 +35,8 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
     <Flex position="fixed" inset={0} zIndex={20} direction="column" bg="radial-gradient(ellipse at 50% 0%, rgba(6,40,60,0.92), rgba(2,6,14,0.97))" p={{ base: 2, md: 4 }} overflowY="auto" data-testid="terminal">
       <Flex align="center" gap={3} mb={2} wrap="wrap" pr="48px">
         <Button size="sm" variant="ghost" onClick={onBack}>← Back</Button>
+        <Button size="sm" variant="outline" onClick={() => { const blob = new Blob([exportSave(loadGame())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'umoya-save.json'; a.click(); URL.revokeObjectURL(a.href); }} data-testid="export-save">Export save</Button>
+        <Button size="sm" variant="outline" as="label" cursor="pointer">Import save<input type="file" accept="application/json" hidden data-testid="import-save" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = importSave(await f.text()); if (r.save) { saveGame(r.save); setS(r.save); setMsg('Save imported'); } else setMsg(r.error ?? 'Could not import'); e.target.value = ''; }} /></Button>
         {onYard && <Button size="sm" colorScheme="cyan" variant="outline" onClick={onYard} data-testid="open-yard">Ship yard (3D)</Button>}
         <Heading className="holo-text" size="sm">Vault terminal · {here?.name ?? dock}</Heading>
         <Text fontSize="sm" ml="auto" data-testid="credits-balance">{cr(s.credits)} · tier {tierOf(s)}{s.sandbox ? ' · SANDBOX' : ''}</Text>

@@ -73,3 +73,12 @@ export function autopilot(s: SpaceState, t: Target, maxAccel: number, opt: Autop
 }
 export const maxAccelOf = (s: SpaceState) => (s.ship.fuelKg > 0 ? s.ship.thrustN / shipMass(s.ship) : 0);
 export const targetBodyOf = (t: Target): RefId => (t.kind === 'site' ? siteById(t.siteId)!.body : t.id);
+
+/** Circularise at the current radius: burn toward the circular-orbit velocity (horizontal, prograde). Returns the command and the remaining Δv (m/s). */
+export function circularise(s: SpaceState, accel: number): { cmd: { dir: V3; throttle: number }; dv: number; done: boolean } {
+	if (s.ref === 'Sun') return { cmd: { dir: [1, 0, 0], throttle: 0 }, dv: 0, done: true };
+	const r = norm(s.pos), rh = unit(s.pos), vc = Math.sqrt(muOf(s.ref) / r);
+	let vt: V3 = sub(s.vel, scale(rh, dot(s.vel, rh))); if (norm(vt) < 1) vt = cross([0, 0, 1], rh); if (norm(vt) < 1e-6) vt = cross([0, 1, 0], rh);
+	const want = scale(unit(vt), vc), dvv = sub(want, s.vel), dv = norm(dvv);
+	return { cmd: { dir: unit(dvv), throttle: dv < 1 ? 0 : Math.min(1, (dv * 0.5) / Math.max(1e-6, accel * 2)) }, dv, done: dv < 2 };
+}

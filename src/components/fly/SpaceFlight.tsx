@@ -27,7 +27,7 @@ import { type V3, bodyFrame, helioPos, norm, radiusOf, relState, unit, muOf, dot
 import { SITES, siteById, sitesOn } from '@/lib/fly/worlds/sites';
 import { WARPS, bodyTexture, etaSeconds, latLonSphere, patchHalf, placeFar, terrainPatch, warpLimit } from '@/lib/fly/worlds/render';
 import { type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from '@/lib/fly/sim/spaceflight';
-import { type Target, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
+import { type Target, circularise, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
 import { loadGame } from '@/lib/fly/game/store';
 import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { jdFromUnixMs } from '@/lib/astro/julian';
@@ -83,7 +83,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const rcs = (() => { const mp0 = massProps(shipMasses(16, s.ship.dryKg, s.ship.fuelKg)), a0 = 1.3 / (1 + 0.7 * (rship.size ?? 1)); return standardLayout(16, 1, (Math.max(mp0.inertia[0], mp0.inertia[4], mp0.inertia[8]) * a0) / (8 * 0.15 * 16 * 0.6)); })(); const rcsMain = rcs.filter((t) => t.group === 'rcs'); let rcsActive = 0;
       const crates: { list: Crate[] } = { list: Array.from({ length: 4 }, (_, i) => ({ id: `c${i}`, mass: Math.max(40, (e0Cargo * 1000) / 4), x: (i % 2 ? 1 : -1) * 0.8, z: (i < 2 ? 1 : -1) * 1.2, secured: true, vx: 0, vz: 0 })) }; let cargoSecured = true;
       let cabin: Cabin = { volume: 6 + 8 * (rship.size ?? 1), pressure: 101325, temperature: 293, hole: 0 }, crewT = Infinity, slosh: Slosh = { theta: 0, omega: 0 };
-      let sloshTau = 0; const wCmd = [0, 0, 0], bodyW = [0, 0, 0]; let attTarget: import('three').Quaternion | null = null; const shipLen = 16; let enemyCd = 3, padA = false, padB = false, padX = false, padY = false; let stnD = NaN, stnV = NaN; let contacts: Contact[] = spawnContacts(Math.floor(s.jd) % 9973, [0, 0, 0], 5), sel = '', fireCd = 0;
+      let circ = false; let sloshTau = 0; const wCmd = [0, 0, 0], bodyW = [0, 0, 0]; let attTarget: import('three').Quaternion | null = null; const shipLen = 16; let enemyCd = 3, padA = false, padB = false, padX = false, padY = false; let stnD = NaN, stnV = NaN; let contacts: Contact[] = spawnContacts(Math.floor(s.jd) % 9973, [0, 0, 0], 5), sel = '', fireCd = 0;
       const cgroup = new THREE.Group(); scene.add(cgroup); const cmesh = new Map<string, import('three').Mesh>();
       // Co-orbiting station (primitives): a ring, hub and spokes 6 km ahead on the starting orbit; dock within 80 m and 3 m/s to refuel and repair.
       const stn = { on: s.ref !== 'Sun' && !!s.pos, ref: s.ref, jd0: s.jd, r0: norm(s.pos), h: unit([s.pos[1] * s.vel[2] - s.pos[2] * s.vel[1], s.pos[2] * s.vel[0] - s.pos[0] * s.vel[2], s.pos[0] * s.vel[1] - s.pos[1] * s.vel[0]] as V3), p0: [...s.pos] as V3, n: Math.sqrt(muOf(s.ref as BodyId) / Math.pow(norm(s.pos), 3)), docked: false };
@@ -130,7 +130,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         const t = e.target as HTMLElement | null; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.type === 'keyup') { keys.delete(k); if (k === 'b') { bHeld = 0; bDone = false; } return; } keys.add(k);
         if (k === 'z') throttle = 1; if (k === 'x') throttle = 0; if (k === 'g') api.engage(!auto); if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
-        if (k === 'v') { cargoSecured = !cargoSecured; crates.list = crates.list.map((c) => ({ ...c, secured: cargoSecured })); say(cargoSecured ? 'Cargo secured' : 'Cargo released'); } if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; { const nc = contacts.find((x) => x.id === c.id); if (nc && nc.hull <= 0) { const ms = 4000 * (1 + nc.ship.size * 3); fx.spawn([s.pos[0] + nc.pos[0], s.pos[1] + nc.pos[1], s.pos[2] + nc.pos[2]], [...s.vel] as V3, shipExplosionEnergy(ms, ms * 0.4, 0), ms, 0, ++boomSeed * 31); } } say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
+        if (k === 'o') { if (mode !== 'NAV') setMode('NAV'); circ = !circ; auto = false; say(circ ? 'Circularising…' : 'Circularise cancelled'); } if (k === 'v') { cargoSecured = !cargoSecured; crates.list = crates.list.map((c) => ({ ...c, secured: cargoSecured })); say(cargoSecured ? 'Cargo secured' : 'Cargo released'); } if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; { const nc = contacts.find((x) => x.id === c.id); if (nc && nc.hull <= 0) { const ms = 4000 * (1 + nc.ship.size * 3); fx.spawn([s.pos[0] + nc.pos[0], s.pos[1] + nc.pos[1], s.pos[2] + nc.pos[2]], [...s.vel] as V3, shipExplosionEnergy(ms, ms * 0.4, 0), ms, 0, ++boomSeed * 31); } } say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
       };
       window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
       const down = (e: PointerEvent) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture?.(e.pointerId); }, move = (e: PointerEvent) => { if (!dragging) return; camYaw -= (e.clientX - lx) * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; }, up = () => { dragging = false; };
@@ -143,7 +143,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         mode: setMode,
         pips: (i: 0 | 1 | 2) => { if (power[i] >= 4) return; const j = [0, 1, 2].filter((x) => x !== i).sort((a, b) => power[b] - power[a])[0]; if (power[j] <= 0) return; power[i]++; power[j]--; },
         engage: (on: boolean) => { if (on && !target) { say('Choose a destination first'); return; } if (!on) { auto = false; pendingAuto = false; throttle = 0; return; } if (mode !== 'NAV') { setMode('NAV'); pendingAuto = true; return; } auto = true; sas = 'free'; say('Autopilot engaged'); },
-        sas: (m: Sas) => { sas = m; auto = false; pendingAuto = false; }, throttle: (v: number) => { throttle = v; auto = false; },
+        sas: (m: Sas) => { sas = m; auto = false; pendingAuto = false; circ = false; }, throttle: (v: number) => { throttle = v; auto = false; },
         warp: (d: number) => { warpI = Math.max(0, Math.min(WARPS.length - 1, warpI + d)); },
         restart: () => { exploded = false; shipGroup.visible = true; sys = newSystems(rship); Object.assign(s, { ref: spawn0.ref, pos: [...spawn0.pos], vel: [...spawn0.vel], landed: null, ship: { ...TORCH_SHIP } }); crashed = null; landedAt = null; throttle = 0; auto = false; },
         setDest: (id: string) => { target = targetOf(id); if (!target) auto = false; },
@@ -204,7 +204,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           while (remaining > 1e-9 && guard++ < 400 && !crashed) {
             const h = Math.min(remaining, Math.max(0.02, suggestDt(s) * (warp > 1 ? 1 : 0.5))), a = maxAccelOf(s);
             let cmd = { dir: toEcl(nose()), throttle };
-            if (auto && target && a > 0) { cmd = autopilot(s, target, a); throttle = cmd.throttle; attTarget = aim(cmd.dir); }
+            if (circ && a > 0 && !s.landed) { const c = circularise(s, a); cmd = c.cmd; throttle = c.cmd.throttle; attTarget = aim(c.cmd.dir); if (c.done) { circ = false; throttle = 0; say('Orbit established'); } }
+            else if (auto && target && a > 0) { cmd = autopilot(s, target, a); throttle = cmd.throttle; attTarget = aim(cmd.dir); }
             else { const wd = wantDir(); if (wd && norm(wd) > 0) attTarget = aim(wd); }
             if (landedAt && !(cmd.throttle > 0)) break;
             onEvents(stepSpace(s, cmd, h)); remaining -= h;
@@ -296,7 +297,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       {perfShown && perf && <Box position="absolute" bottom="2" left="2" fontSize="10px" fontFamily="mono" bg="rgba(0,0,0,.6)" px={2} py={1} borderRadius="md" data-testid="profiler" style={{ position: 'absolute', bottom: 40 }}>{perf.fps.toFixed(0)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} calls · {(perf.tris / 1000).toFixed(0)}k tris · {perf.tier}</Box>}
       {help && <Box {...glass} top="50%" left="50%" style={{ position: 'absolute', transform: 'translate(-50%,-50%)' }} fontSize="xs" maxW="min(92vw, 520px)" data-testid="help">
         <Text className="holo-text" fontWeight={800} mb={1}>CONTROLS (H to close)</Text>
-        <Text>W/S pitch · A/D yaw · Q/E roll · Shift/Ctrl throttle · Z full · X cut</Text><Text>V secure/release cargo · B hold: SCM/NAV drive · G autopilot · , . time warp (NAV only) · T target · F fire</Text>
+        <Text>W/S pitch · A/D yaw · Q/E roll · Shift/Ctrl throttle · Z full · X cut</Text><Text>V secure/release cargo · O circularise orbit · B hold: SCM/NAV drive · G autopilot · , . time warp (NAV only) · T target · F fire</Text>
         <Text>F5/F6/F7 power engines/systems/shields · T/R/Y/U/C attitude holds · F3 profiler · Esc back</Text><Text>Gamepad: sticks fly, RT/LT throttle, A autopilot, B mode, X/Y warp · Touch: use the on-screen buttons</Text>
         <Text mt={1} opacity={0.7}>Dock at the station: under 80 m and 3 m/s. Heat above 100% halves your engines.</Text></Box>}
       {H && <>
