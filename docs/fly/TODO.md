@@ -347,4 +347,6 @@ Each item lists the phase that should own it.
 - [x] SCM/NAV master modes, power pips, g meter, target/prograde markers (SpaceFlight)
 - [x] Original roster (31 ships, careers × S0-S4, slots, signatures) `ships/roster.ts`
 - [x] Contacts, IR/EM/CS detection, lock-on and fire (`sim/contacts.ts`), HUD contact list (T target, F fire)
+- [x] Primitive 3D model for every roster ship (`ship/primitives.ts`), used in the space scene and the 3D ship yard (`ShipYard.tsx`: ◄ ► browse, card, Buy/Select/Launch, `/fly?mode=yard`); all roster ships joined the shop catalogue
+- [x] Co-orbiting station kit (primitives) with range/closing HUD and docking (refuel) in SpaceFlight
 - Not buildable here: 3D ship models, data packs, device builds, audio assets, Vault 3D/on-foot/stations (large separate phases).
