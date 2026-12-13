@@ -12,6 +12,7 @@ What runs in the game now, what is verified, and what is still to build. Tests l
 | Environment | `physics/forces.ts` | J2 (all bodies), exponential drag, solar radiation pressure, gravity-gradient torque, tidal acceleration |
 | In the game | `SpaceFlight.tsx` | ship attitude is now dynamic: sticks command body rates, autopilot/SAS command attitude targets, torque limited by inertia and RCS authority; at time warp the attitude is snapped to the target |
 | Ship systems | `ship/systems.ts` | power pips, heat with hysteresis overheat, quadrant shields, hull/engine/scanner damage, repair |
+| Collisions | `physics/collision.ts` | impulse resolution (restitution, friction, fixed structures), momentum conserved; the station is a solid in the space scene and impacts above 3 m/s damage the hull |
 | Re-entry | `EarthFlight.tsx` | heating flux accumulates hull damage above 60 W/cm², hull loss = crash |
 
 ## Not built yet (honest list)

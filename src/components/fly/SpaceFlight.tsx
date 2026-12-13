@@ -5,12 +5,13 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { resolve as resolveHit, sphereSphere, impactDamage, type Solid } from '@/lib/fly/physics/collision';
 import { massProps, shipMasses, stepBody, type Body, type Q as PQ } from '@/lib/fly/physics/rigidbody';
 import { attitudeTorque, gainsFor, rateTorque } from '@/lib/fly/physics/attitude';
 import { Governor, tierById } from '@/lib/fly/quality';
 import { hit as sysHit, quadOf, newSystems, stepSystems, engineFactor, repair, type Systems } from '@/lib/fly/ship/systems';
 import { rosterById as rosterOf } from '@/lib/fly/ships/roster';
-import { buildStation, stationFor } from '@/lib/fly/ship/stations';
+import { buildStation, collarZ, stationFor } from '@/lib/fly/ship/stations';
 import { loadShipModel } from '@/lib/fly/ship/models';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
@@ -153,7 +154,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (keys.has('b') && !bDone) { bHeld += dtR; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
         spool = mode === 'NAV' ? Math.min(1, spool + dtR / 2.5) : Math.max(0, spool - dtR / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
         sys = stepSystems(sys, rship, power, throttle, dtR); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys);
-        { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked) { stn.docked = true; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); say('Docked: refuelled and repaired'); } if (stnD > 400) stn.docked = false; } else { stnGroup.visible = false; stnD = NaN; stnV = NaN; } }
+        { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked) { stn.docked = true; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); say('Docked: refuelled and repaired'); } if (stnD > 400) stn.docked = false;
+          { const R = collarZ(stnDef.kind) * 0.9, shipR = 8; const st: Solid = { pos: rp, vel: [0, 0, 0], mass: Infinity, radius: R }, sh: Solid = { pos: [0, 0, 0], vel: [-rv[0], -rv[1], -rv[2]], mass: 5000, radius: shipR }; const c = sphereSphere(st, sh);
+            if (c) { const sp = resolveHit(st, sh, c, 0.3, 0.3); s.pos = [s.pos[0] + sh.pos[0], s.pos[1] + sh.pos[1], s.pos[2] + sh.pos[2]]; s.vel = [sa.vel[0] + sh.vel[0], sa.vel[1] + sh.vel[1], sa.vel[2] + sh.vel[2]]; if (sp > 3) { sys = sysHit(sys, 'front', impactDamage(sp, 1000, 5000) * 1000); say(`Collision with ${stnDef.name}: ${sp.toFixed(1)} m/s`); } } } } else { stnGroup.visible = false; stnD = NaN; stnV = NaN; } }
         enemyCd -= dtR; if (enemyCd <= 0) { const e = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (e) { const d = new THREE.Vector3(...C(unit(e.pos))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), 40 + 20 * e.ship.size); say(`Hit from ${e.ship.name}`); } enemyCd = 4; }
         fireCd = Math.max(0, fireCd - dtR); { const f = toEcl(nose()); contacts = contacts.map((c) => c.id === sel ? stepLock(c, [0, 0, 0], f, dtR) : c.lock ? { ...c, lock: 0, locked: false } : c); }
         for (const c of contacts) { let m = cmesh.get(c.id); if (!m) { m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: c.hostile ? 0xff5050 : 0x60e0ff, wireframe: true })); cgroup.add(m); cmesh.set(c.id, m); } m.visible = c.hull > 0; m.position.set(...C(c.pos)); m.scale.setScalar(8 + 14 * c.ship.size); }
