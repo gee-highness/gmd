@@ -8,6 +8,7 @@ export const newSystems = (s: RosterShip): Systems => { const m = (s.slots.shiel
 export type Pips = [number, number, number];
 /** Heat per second from throttle and engine pips, minus cooling from coolers and the systems pips. */
 export function stepSystems(sys: Systems, s: RosterShip, pips: Pips, throttle: number, dt: number): Systems {
+	throttle = Number.isFinite(throttle) ? Math.max(0, Math.min(1.5, throttle)) : 0; dt = Number.isFinite(dt) && dt > 0 ? dt : 0; if (!Number.isFinite(sys.heat)) sys = { ...sys, heat: 0 }; // one bad number must never poison the ship for good
 	if (dt > 0.5) { const n = Math.min(60, Math.ceil(dt / 0.5)); let o = sys; for (let i = 0; i < n; i++) o = stepSystems(o, s, pips, throttle, dt / n); return o; } // big steps (time warp, tests) are integrated in slices so they stay stable
 	const out: Systems = { ...sys, shield: { ...sys.shield } };
 	const gen = 0.05 * (0.05 + throttle) * (0.6 + 0.2 * pips[0]) + 0.01 * pips[1] + 0.01 * pips[2];

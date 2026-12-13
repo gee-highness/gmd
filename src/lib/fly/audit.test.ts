@@ -33,3 +33,20 @@ describe('audit: saves', () => {
 	it('garbage career or hud fields do not crash migration', () => { for (const bad of [null, 5, 'x', [], { stats: 3 }]) expect(() => migrate({ version: 2, credits: 1, day: 1, hangar: { owned: ['kestrel'], selected: 'kestrel' }, career: bad, hud: bad })).not.toThrow(); });
 	it('achievement ids unique across the game', () => { expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length); });
 });
+import { stepCabin } from './physics/pressure';
+describe('audit: cabin', () => {
+	const base = { pressure: 101325, volume: 20, temperature: 293, hole: 0 };
+	it('a sealed cabin holds pressure for hours, at any step size', () => { for (const dt of [0.016, 0.1, 5, 60]) { let c = base; for (let t = 0; t < 7200; t += dt) c = stepCabin(c, 0, dt); expect(c.pressure, `dt ${dt}`).toBeCloseTo(101325, -2); } });
+	it('a leaking cabin never goes negative or NaN, even with huge steps', () => { for (const dt of [0.05, 1, 30, 600]) { let c = { ...base, hole: 0.01 }; for (let i = 0; i < 200; i++) { c = stepCabin(c, 0, dt); expect(Number.isFinite(c.pressure)).toBe(true); expect(c.pressure).toBeGreaterThanOrEqual(0); } } });
+	it('a bigger hole empties the cabin sooner', () => { const t = (hole: number) => { let c = { ...base, hole }, s = 0; while (c.pressure > 20e3 && s < 3600) { c = stepCabin(c, 0, 0.1); s += 0.1; } return s; }; expect(t(0.02)).toBeLessThan(t(0.005)); });
+});
+import { hohmann, hyperbolicBurn, transfer, separation } from './sim/route';
+import { payWages, hire, afterTrip, perks } from './game/crew';
+import { stepSystems, newSystems } from './ship/systems';
+describe('audit: odd inputs never produce NaN or Infinity', () => {
+	const fin = (v: unknown) => typeof v === 'number' ? Number.isFinite(v) : Array.isArray(v) ? v.every(fin) : v && typeof v === 'object' ? Object.values(v as object).every(fin) : true;
+	it('routes: same body twice, empty tanks, huge or zero masses', () => { const ship = { ispS: 300, dryKg: 1000, fuelKg: 0 }; for (const stops of [['Earth', 'Earth'], ['Earth', 'Moon', 'Earth'], ['Moon', 'Moon']] as const) for (const sh of [ship, { ...ship, fuelKg: 1e9 }, { ispS: 1, dryKg: 1, fuelKg: 1 }, { ispS: 1e6, dryKg: 1e6, fuelKg: 1e6, accel: 5 }]) { const r = planRoute([...stops], 2461000, sh); expect(fin({ ...r, legs: r.legs.map((l) => ({ ...l, note: 0 })) }), JSON.stringify(stops)).toBe(true); } });
+	it('orbit maths with equal radii and tiny periapsis', () => { expect(fin(hohmann(3.986e14, 7e6, 7e6))).toBe(true); expect(fin(hyperbolicBurn(3.986e14, 6.4e6, 0))).toBe(true); expect(fin(transfer('Earth', 'Earth', 2461000))).toBe(true); expect(fin(separation('Earth', 'Earth', 2461000))).toBe(true); });
+	it('systems: zero or absurd throttle and step sizes stay finite', () => { const r = ROSTER[0]; for (const [thr, dt] of [[0, 0], [1, 0.0001], [5, 100], [-1, 1], [Number.NaN, 1]] as const) { const s = stepSystems(newSystems(r), r, [2, 2, 2], thr as number, dt); expect(fin({ ...s }), `thr ${thr} dt ${dt}`).toBe(true); expect(s.heat).toBeGreaterThanOrEqual(0); expect(s.hull).toBeLessThanOrEqual(1); } });
+	it('crew: no crew, no money, firing everyone', () => { expect(fin(payWages([], 0, 1))).toBe(true); expect(fin(afterTrip([]))).toBe(true); expect(fin(perks([]))).toBe(true); expect(hire([], 0, 'hannah', 'kestrel').error).toBeTruthy(); });
+});
