@@ -359,3 +359,13 @@ Each item lists the phase that should own it.
 - [x] Rapier (WASM) world with CCD and station colliders; thruster allocator drives attitude in the scene; realistic explosions (vacuum vs atmosphere) on destruction, crash and kills
 - [x] Cargo shifting, fuel slosh, cabin decompression + crew timer, Sun/Moon third-body + SRP in the integrator, explosions on Earth crashes, circularise-orbit assist (O), save export/import buttons in the Vault terminal
 - Not buildable here: 3D ship models, data packs, device builds, audio assets, Vault 3D/on-foot/stations (large separate phases).
+
+## Kerbal Space Program-inspired features (user request)
+- [x] Maneuver nodes: N place, I/K prograde, J/L radial, 7/8 normal, P/; time, M execute; predicted apo/peri, burn time, Δv check (`sim/maneuver.ts`)
+- [ ] Staging / Δv-per-stage readout in the ship yard
+- [ ] Science experiments by biome and body, transmit or recover for credits (contracts)
+- [ ] Contracts: orbit a body, land at site, rescue stranded crew, plant flag
+- [ ] Tech tree unlocking roster ships and parts with science points
+- [ ] Orbit map view with node handles, Ap/Pe markers, closest-approach markers
+- [ ] Rendezvous aids: target relative velocity, closest approach, "match velocity" SAS mode
+- [ ] Kerbal-style flight recorder / ghost replay of launches
