@@ -22,3 +22,9 @@ export class Governor {
 /** Pick a start tier from a 10 s benchmark average frame time. */
 export const tierFromBenchmark = (avgMs: number) => (avgMs > 40 ? 0 : avgMs > 24 ? 1 : avgMs > 16.7 ? 2 : avgMs > 9 ? 3 : 4);
 export const withinBudget = (t: Tier, drawCalls: number, triangles: number) => drawCalls <= t.drawCalls && triangles <= t.triangles;
+
+/** 10 s start-up benchmark: median frame ms picks the starting tier; battery saver / hot device caps at T2. */
+export function benchmarkTier(frameMs: number[], opts: { lowBattery?: boolean; thermal?: boolean } = {}): Tier {
+	const f = [...frameMs].sort((a, b) => a - b), med = f.length ? f[Math.floor(f.length / 2)] : 33; let id = med < 6 ? 4 : med < 9 ? 3 : med < 14 ? 2 : med < 24 ? 1 : 0;
+	if ((opts.lowBattery || opts.thermal) && id > 2) id = 2; return tierById(id);
+}

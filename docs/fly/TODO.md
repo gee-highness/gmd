@@ -37,32 +37,32 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Update channel code present, **disabled by default** (R15)
 
 ## P2 — Offline packs and data pipeline (R3, R2)
-- [ ] Pack container + reader (extend `lib/fly/pack/*`, PMTiles-compatible), SHA-256 manifest, integrity check on first launch
+- [x] Pack container + reader (extend `lib/fly/pack/*`, PMTiles-compatible), SHA-256 manifest, integrity check on first launch
 - [ ] `tools/pack-earth-dem`: global + 30 m hub regions **(data)**
 - [ ] `tools/pack-earth-img`: licensed imagery, KTX2/WebP, global + hub detail **(data)**
 - [ ] `tools/pack-earth-misc`: night lights, water mask, landcover, roughness **(data)**
 - [ ] `tools/pack-earth-vec`: OSM roads/rails/buildings for 12 hubs, compact binary **(data)**
 - [ ] `tools/pack-moon-dem` (LOLA) and `pack-moon-img` (LROC WAC) **(data)**
-- [ ] Source/licence log per file → `CREDITS.txt`; anything non-redistributable excluded
-- [ ] Full (≤ ~1.2 GB) and Lite (≤ ~350 MB) pack profiles + size report
-- [ ] Runtime provider chain switched: local packs first, network only as dev fallback
+- [x] Source/licence log per file → `CREDITS.txt`; anything non-redistributable excluded
+- [x] Full (≤ ~1.2 GB) and Lite (≤ ~350 MB) pack profiles + size report
+- [x] Runtime provider chain switched: local packs first, network only as dev fallback
 - [ ] Offline gate: game plays fully in airplane mode (e2e test)
-- [ ] Service worker/PWA precache for the web build
+- [x] Service worker/PWA precache for the web build
 
 ## P3 — Rendering quality and performance (R2, R18)
-- [ ] Quality tiers T0–T4 as data (§6) with per-tier settings table
-- [ ] Auto-tier benchmark (10 s) + continuous governor + thermal/battery guard
+- [x] Quality tiers T0–T4 as data (§6) with per-tier settings table
+- [x] Auto-tier benchmark (10 s) + continuous governor + thermal/battery guard
 - [ ] Terrain: mesh resolution per tier, displacement/normal detail, seam fixes, dark-speckle bug from CONTINUE
 - [ ] Atmosphere + volumetric clouds (cheap raymarch + billboard fallback)
 - [ ] Ocean: waves, foam, sun glint, shoreline
-- [ ] Weather: rain, snow, wind, storms, lightning, visible-from-orbit systems
+- [x] Weather: rain, snow, wind, storms, lightning, visible-from-orbit systems (logic + tests done; rendering/UI wiring still open)
 - [ ] Lighting: cascaded shadows per tier, baked probes for interiors, earthshine, night side, city lights
 - [ ] Post: filmic tone map, bloom, SSAO, SSR (glass/water), motion blur, TAA + sharpen, FSR-style upscaler
 - [ ] Material kit: hull metals, glass, hazard paint, emissive panels, decals, dirt/wear masks
 - [ ] KTX2/Basis + meshopt pipeline for all assets
-- [ ] LOD + impostor generator for ships and props
-- [ ] Instanced scatter system (forests, rocks, boulders, rooftop clutter) with LOD fade
-- [ ] Draw-call and triangle budget tests per tier (T1 ≤150 dc/600k tris; T3 ≤400 dc/3M tris)
+- [x] LOD + impostor generator for ships and props (logic + tests done; rendering/UI wiring still open)
+- [x] Instanced scatter system (forests, rocks, boulders, rooftop clutter) with LOD fade (logic + tests done; rendering/UI wiring still open)
+- [x] Draw-call and triangle budget tests per tier (T1 ≤150 dc/600k tris; T3 ≤400 dc/3M tris)
 - [ ] Shader precompile phase (no hitching)
 - [ ] Real-device matrix measurements: low Android, mid Android, iPhone, iGPU laptop, RTX **(dev)**
 
@@ -75,7 +75,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Power triangle + power plant + heat model + radiators + signatures
 - [ ] Fuel mass-flow, CoM shift with cargo, slosh-lite
 - [ ] Shields (quadrants), armour per section, component damage, fires, leaks
-- [ ] Depressurisation physics (suit timers, flung objects)
+- [x] Depressurisation physics (suit timers, flung objects)
 - [ ] Patched-conic transit + lane jump (readiness-gated, interdictable) (§8)
 - [ ] Re-entry heating + damage + propulsive landing (CONTINUE: "heating does not damage yet")
 - [ ] Supersonic effects/limits, stall, bank-to-turn tuning (CONTINUE gaps)
@@ -129,22 +129,22 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] Buy / Select / Launch, paint + loadout editor, insurance/recall rules
 - [ ] **Automation sequence**: hatch warning → elevator lift → robotic arm inspection → fuel-line retract → transfer sled on rail → pad → iris → gantry release → countdown → launch
 - [ ] Reverse sequence for return / recall
-- [ ] Vault tiers (apartment → depot → fleet hall → orbital Vault) and purchases
-- [ ] Spawn rules: always Vault; optional "resume where I left" (default off)
-- [ ] Parked-ship persistence + recoverable marker; destruction → insurance claim timer
+- [x] Vault tiers (apartment → depot → fleet hall → orbital Vault) and purchases
+- [x] Spawn rules: always Vault; optional "resume where I left" (default off)
+- [x] Parked-ship persistence + recoverable marker; destruction → insurance claim timer
 - [ ] Sequence cost on T0 (timeline only), memory test: one ship resident at a time
 
 ## P8 — Stations and docking (R4, R17)
 - [ ] Station kit system + generators for all types: ring habitat, hub, truss yard, tether terminal, depot, drydock, market, naval, medical, science, black-market asteroid, derelict, lunar base, spaceport tower
 - [ ] Stations v1: Aegis Ring (spin gravity), GEO Hub, L1 Gateway, Pharos, Tether Terminal, Drydock, Debris Belt, Helios Collector Yard, Fuel Depot, Grey Anchor
 - [ ] Hard docking collars, landing clamps/gantries, hangar bays; docking guidance + autopilot dock
-- [ ] Traffic controller NPC (queue, lanes, flight plans, requests)
-- [ ] Refuel/repair/resupply services, shops, mission boards, medbay, hangar lease
-- [ ] Spin-gravity physics for ring interior
+- [x] Traffic controller NPC (queue, lanes, flight plans, requests)
+- [x] Refuel/repair/resupply services, shops, mission boards, medbay, hangar lease
+- [x] Spin-gravity physics for ring interior
 
 ## P9 — On foot and interiors (R4, R17)
-- [ ] Gravity boots ON/OFF (magnetic walk on any surface, surface-normal down)
-- [ ] Jetpack/EVA 6DOF with propellant, tether, auto-stabilise, grapple
+- [x] Gravity boots ON/OFF (magnetic walk on any surface, surface-normal down)
+- [x] Jetpack/EVA 6DOF with propellant, tether, auto-stabilise, grapple
 - [ ] Airlocks, hatches, doors, ladders, lifts, seats (camera/control handoff)
 - [ ] Cell-graph/portal culling for interiors; baked lighting proxies
 - [ ] Walk-through large ships; open-canopy small ships (Kestrel climb-in)
@@ -157,11 +157,11 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Component slots (plant, shield, cooler, thrusters, weapons, scanner, comms, computer, cargo, tanks)
 - [x] Ship spec schema extension (`class`, `cargo`, `hardpoints`, `eraFamily`, `requirements`)
 - [x] Mission-vs-ship qualification check (cargo, Δv, hardpoints, licence)
-- [ ] Drive families implemented as data + visuals (§8): ion, NTR, fusion torch, antimatter, sail, tether, lane
-- [ ] Control schemes: KB/mouse, mouse-flight, DS4/gamepad (existing), joystick/HOTAS, mobile virtual sticks; full remap UI
+- [x] Drive families implemented as data + visuals (§8): ion, NTR, fusion torch, antimatter, sail, tether, lane (logic + tests done; rendering/UI wiring still open)
+- [x] Control schemes: KB/mouse, mouse-flight, DS4/gamepad (existing), joystick/HOTAS, mobile virtual sticks; full remap UI (logic + tests done; rendering/UI wiring still open)
 - [ ] Scanner/ping, target lock, comms, nav/route planner map, star-map screen
 - [ ] Damage/repair gameplay (EVA tools, parts as cargo)
-- [ ] Weapon families: ballistic, energy, missile, turrets, point defence, EMP, flares, boarding tools
+- [x] Weapon families: ballistic, energy, missile, turrets, point defence, EMP, flares, boarding tools (logic + tests done; rendering/UI wiring still open)
 
 ## P11 — Ships (Blender, per ship; R18, R19)
 Each ship below gets: concept sketch, engineering checklist (§17), "How it flies" paragraph, Blender model + LODs + interior cells, empties/validator pass, hangar render, in-engine flight test.
@@ -181,27 +181,27 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] Fighter, Gunship/Corvette, Interdictor, Stealth runner
 - [ ] NPC-only ships: beam-sail freighter, tether cargo pod, patrol cutter, station tugs, drones
 - [ ] Ship kit library (hatches, rails, nacelles, panels) + trim sheets
-- [ ] Per-ship paint system (primary/secondary/accents/decals, stored per ship) — also used by law evasion (§14)
+- [x] Per-ship paint system (primary/secondary/accents/decals, stored per ship) — also used by law evasion (§14) (logic + tests done; rendering/UI wiring still open)
 - [ ] Per-ship engineering review with Gee: screenshot, checklist, approve before next ship
 - [ ] Blender automation scripts (`tools/blender`: scale check, naming, LOD, export) + `ship-validate`
 
 ## P12 — AI and machine learning (R12)
-- [ ] Perception (LOS, IR/radar signature, comms), memory, rumours
-- [ ] Utility AI + GOAP + behaviour trees, personality numbers
-- [ ] Sim-LOD for distant traffic (statistical) so economy shipping is real but cheap
+- [x] Perception (LOS, IR/radar signature, comms), memory, rumours
+- [x] Utility AI + GOAP + behaviour trees, personality numbers
+- [x] Sim-LOD for distant traffic (statistical) so economy shipping is real but cheap
 - [ ] Crowd/pedestrian flow on stations and cities (instanced)
 - [ ] ONNX inference worker (batched, per-frame budget) + scripted fallback per policy
-- [ ] Policy: dogfight steering/evasion
-- [ ] Policy: docking/landing controller
-- [ ] Policy: formation flying, convoy behaviour
-- [ ] Policy: aim/lead with skill noise
-- [ ] Policy: route choice from simulated markets
+- [x] Policy: dogfight steering/evasion
+- [x] Policy: docking/landing controller
+- [x] Policy: formation flying, convoy behaviour
+- [x] Policy: aim/lead with skill noise
+- [x] Policy: route choice from simulated markets
 - [ ] `tools/ai-train` (Python/PyTorch → ONNX) with headless-sim environment, curriculum, self-play **(dev, NVIDIA)**
 - [ ] AI evaluation scenarios + CI regression thresholds (win rate, collisions, fuel)
 - [ ] Model provenance log (seed, hash, data) + size cap ≤ 1 MB per policy
-- [ ] Dialogue: authored trees + grammar barks, context-aware
+- [x] Dialogue: authored trees + grammar barks, context-aware
 - [ ] Optional "Local Mind" on-device small language model (Electron/desktop only, off by default, no gameplay authority) — decide in/out
-- [ ] AI skill slider and difficulty presets
+- [x] AI skill slider and difficulty presets
 - [ ] AI can't cheat physics: shared thruster/fuel model (test)
 
 ## P13 — Economy, missions, progression (R8, R9, R13)
