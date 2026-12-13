@@ -71,7 +71,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] **Physics grids**: ship/station local frames, player moves in the grid frame, grid hand-over on thresholds
 - [ ] Per-thruster force model (torque emerges), gimbals, RCS clusters, throttle curves
 - [x] Newtonian flight: coupled/decoupled, velocity limiter, boost/afterburner, precision mode
-- [ ] Flight assists (hold heading, auto-level, auto-land, match velocity, speed limiter)
+- [x] Flight assists (hold heading, auto-level, auto-land, match velocity, speed limiter) (controllers + tests; not yet wired into the flight loop)
 - [x] Power triangle + power plant + heat model + radiators + signatures
 - [ ] Fuel mass-flow, CoM shift with cargo, slosh-lite
 - [ ] Shields (quadrants), armour per section, component damage, fires, leaks
@@ -79,7 +79,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] Patched-conic transit + lane jump (readiness-gated, interdictable) (§8)
 - [ ] Re-entry heating + damage + propulsive landing (CONTINUE: "heating does not damage yet")
 - [ ] Supersonic effects/limits, stall, bank-to-turn tuning (CONTINUE gaps)
-- [ ] Orbit/landing guidance + HUD (CONTINUE gap)
+- [x] Orbit/landing guidance + HUD (CONTINUE gap) (orbit elements, circularise dv, touchdown verdict + tests; HUD readout open)
 - [ ] Time warp rules with economy catch-up hook
 - [x] Earth flight sim (WGS84, J2, ISA, RK4) — existing `sim/earthflight.ts`
 - [x] Orbit insertion test (gravity turn) — existing
@@ -263,7 +263,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Basic audio module (`lib/fly/audio.ts`)
 
 ## P17 — Persistence, saves, multi-device
-- [x] Save slots with autosave, manual save, export/import `.save` file (no cloud) (rules + tests: slots, backup restore, .save export/import; UI open)
+- [x] Save slots with autosave, manual save, export/import `.save` file (no cloud) (slots, autosave, backup restore, .save export/import + tests; UI built and browser-checked)
 - [x] Vault/fleet/parked ships/missions/economy/rep/wanted/cheat-flag in save schema with migrations (rules + tests; UI/visual wiring open)
 - [x] Economy catch-up on load (rules + tests; UI/visual wiring open)
 - [x] Settings/profile separate from saves (rules + tests; UI/visual wiring open)
@@ -433,8 +433,8 @@ Each item lists the phase that should own it.
 - [x] Screen state machine with back stack and URL per screen, shared Frame component (rules + tests; UI wiring open)
 - [ ] Boot screen and Home (title) menu: Continue, New game, Load, Fly over Earth, Settings, Career, About
 - [ ] New game flow: callsign and hub, difficulty and hints, controls check, summary
-- [x] Load game screen: slot cards, import/export, backup restore, corrupt-save messages (rules + tests; screen UI open)
-- [x] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data (rules + tests: schema, tiers, validation; screen UI open)
+- [x] Load game screen: slot cards, import/export, backup restore, corrupt-save messages (rules + tests; screen built: ☰ Menu → Save / Load, browser-checked)
+- [x] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data (schema, tiers, validation + tests; Settings screen built under ☰ Menu, browser-checked: theme applies and persists; graphics tier not yet read by the renderer)
 - [x] Pause menu in flight, save and resume mid-flight (Esc no longer leaves flight) (Esc state rules only; UI open)
 - [ ] Vault Hub left-rail navigation replacing the 11 tabs
 - [ ] First-class Map screen with route planner

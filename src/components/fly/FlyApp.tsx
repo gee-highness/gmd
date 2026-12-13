@@ -15,6 +15,7 @@ import Terminal from './Terminal';
 import ShipYard from './ShipYard';
 import BaseView from './BaseView';
 import Wrist from './Wrist';
+import MenuScreens from './MenuScreens';
 import HoloStyles from './HoloStyles';
 import { loadSettings } from '@/lib/fly/settings';
 import { setHandoff } from '@/lib/fly/sim/handoff';
@@ -79,6 +80,7 @@ export default function FlyApp() {
     <>
       <HoloStyles />
       <Credits awake={awake} />
+      <MenuScreens />
       <Wrist cmd={{ mode: mode === 'base' ? 'base' : mode === 'space' ? 'space' : 'yard', onLaunch: () => go('space'), onRaiseLift: () => go('yard'), onSelectShip: () => undefined, onSetCourse: (d) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'course', dest: d } })), onEngage: (on) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'engage', on } })) }} />
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
       {mode === 'land' ? <ShipYard landing onBack={() => go('hangar')} onLaunch={() => go('space')} onArrive={() => go('base')} /> : mode === 'base' ? <BaseView onBack={() => go('hangar')} onLaunch={() => go('yard')} /> : mode === 'yard' ? <ShipYard onBack={() => go('hangar')} onLaunch={() => go('space')} /> : mode === 'space' ? <SpaceFlight onBack={() => go('hangar')} onEarth={() => go('earth')} /> : mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} onSpace={() => go('space')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onYard={() => go('yard')} onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} onFlyTo={(site) => { setHandoff({ kind: 'start', body: 'Earth', altKm: 400, jd: Date.now() / 86400000 + 2440587.5, dest: site }); go('space'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
