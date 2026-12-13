@@ -367,7 +367,7 @@ Each item lists the phase that should own it.
 - [x] Contracts: orbit, land, altitude, science; offered in the Science tab, auto-completed in flight
 - [x] Tech tree (Science tab) unlocking roster ships and perks
 - [x] Orbit map (Tab): current and post-burn orbits, Ap/Pe, ship and node markers (`orbitPath`)
-- [ ] Rendezvous aids: target relative velocity, closest approach, "match velocity" SAS mode
+- [x] Rendezvous aids: range, closing, closest approach, match velocity and approach guidance (key 9) (`sim/rendezvous.ts`)
 - [ ] Kerbal-style flight recorder / ghost replay of launches
 
 ## Inspiration backlog (user: "other games", "Mass Effect")
@@ -385,3 +385,7 @@ Each item lists the phase that should own it.
 - [x] 51 original ships across 10 careers (added covert, civic, frontier) with primitive models and play-style tags (`STYLE_OF`, `byStyle`)
 - [x] 13-person international NPC cast (realistic mixed names) on Shesha's V-Me bodies (`npc/cast.ts`, `public/fly/people/*.glb`), a dealer per ship shown in 3D in the ship yard with a line
 - [ ] NPCs as mission givers, crew and pilots in contracts and the Vault; walk-cycle idle animation
+- [x] Fuel scooping at gas giants (key 3), heat and band, scoop area by ship (`sim/scoop.ts`)
+- [x] Orbital scan: coverage, probes (key 4), features revealed, payout once (`game/scan.ts`)
+- [x] Satellite and tech catalogue + plan (`worlds/satellites.ts`, `docs/fly/19-satellites-and-tech.md`)
+- [ ] Place catalogue satellites in 3D as nav targets (plan 19, steps 1-4)
