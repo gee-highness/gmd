@@ -17,6 +17,8 @@ import { FACTIONS, repTier, stars } from '@/lib/fly/game/factions';
 import { CLASS_NEEDS, qualifies, rosterById } from '@/lib/fly/ships/roster';
 import { exportSave, importSave } from '@/lib/fly/game/savefile';
 import WorldsPanel from './WorldsPanel';
+import { fire, hire, hireCost, loyaltyMission, LOYAL_AT, perks, pool, ROLE_OF, seats, SKILL_OF, wageOf } from '@/lib/fly/game/crew';
+import { npcById } from '@/lib/fly/npc/cast';
 import { loadSettings } from '@/lib/fly/settings';
 
 const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
@@ -47,7 +49,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
       <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
@@ -95,6 +97,22 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
                   <Text fontSize="sm" color={k === 'known' ? undefined : 'yellow.200'}>{k === 'known' ? e.text : `Rumor: ${e.clue}`}</Text>
                   {k === 'known' && e.links.length > 0 && <Text fontSize="xs" color="content.muted">Leads to: {e.links.map((l) => entryById(l)?.title ?? l).join(' · ')}</Text>}
                 </Box>); })}
+            </>); })()}
+          </TabPanel>
+          <TabPanel data-testid="crew-tab">
+            {(() => { const crew = s.crew ?? [], free = seats(s.hangar.selected), pf = perks(crew); return (<>
+              <Text fontWeight="bold">Crew · {crew.length}/{free} seats on your ship. Skills help in flight; loyalty unlocks a personal mission.</Text>
+              <Text fontSize="xs" color="content.muted">Perks: scan ×{pf.scanMul.toFixed(2)} · salvage ×{pf.salvageMul.toFixed(2)} · hull repair {(pf.repairPerS * 0.2).toFixed(2)}%/s · wages {cr(crew.reduce((a, m) => a + wageOf(m), 0))}/landing</Text>
+              {crew.map((m) => { const n = npcById(m.id), lm = loyaltyMission(m), has = (s.contracts ?? []).some((c) => c.id === `loyal:${m.id}`); return (
+                <Box key={m.id} p={2} mt={1} borderWidth="1px" borderColor={m.loyalty >= 100 ? 'green.300' : 'cyan.300'} borderRadius="md">
+                  <Flex gap={2} align="center" wrap="wrap"><Text fontWeight="bold" flex="1">{n?.name} · {m.role} · skill {m.skill}/5</Text><Text fontSize="sm">loyalty {m.loyalty}/100{m.unpaid ? ' · UNPAID' : ''}</Text>
+                    {lm && !has && <Button size="xs" className="holo-btn" onClick={() => act((g) => { g.contracts = [...(g.contracts ?? []), lm]; return `Accepted: ${lm.title}`; })}>Loyalty mission</Button>}
+                    <Button size="xs" variant="ghost" onClick={() => act((g) => { g.crew = fire(g.crew ?? [], m.id); })}>Dismiss</Button></Flex>
+                  <Box h="4px" bg="whiteAlpha.200" borderRadius="full" mt={1}><Box h="4px" w={`${m.loyalty}%`} bg="cyan.300" borderRadius="full" /></Box>
+                  <Text fontSize="xs" color="content.muted">{n?.line}{lm ? ` · ${lm.title}` : m.missionDone ? ' · devoted' : ` · mission at ${LOYAL_AT} loyalty`}</Text>
+                </Box>); })}
+              <Text fontWeight="bold" mt={3}>Available to hire</Text>
+              {pool(crew).map((n) => (<Flex key={n.id} p={2} mt={1} gap={2} align="center" borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="md"><Text flex="1" fontSize="sm">{n.name} · {ROLE_OF[n.id]} · skill {SKILL_OF[n.id]} · {cr(wageOf({ skill: SKILL_OF[n.id] }))}/landing</Text><Button size="xs" className="holo-btn" onClick={() => act((g) => { const r = hire(g.crew ?? [], g.credits, n.id, g.hangar.selected); if (r.error) return r.error; g.crew = r.crew; g.credits = r.credits; return `${n.name} joins your crew`; })} data-testid={`hire-${n.id}`}>Hire {cr(hireCost(SKILL_OF[n.id]))}</Button></Flex>))}
             </>); })()}
           </TabPanel>
           <TabPanel>

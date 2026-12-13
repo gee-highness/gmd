@@ -393,3 +393,9 @@ Each item lists the phase that should own it.
 - [x] Earth debris from the real distribution: 12,000 objects, LEO peaks, 98° Sun-synchronous cluster, GEO ring, five fragmentation clouds, strike damage (`worlds/debris.ts`)
 - [x] Debris salvage (key 0, tool arm), removal contracts and scrap value (`game/salvage.ts`); [x] radar range by scanner count, strike sparks, collision warnings
 - [x] Distinct models per satellite and debris kind (`ship/satmodels.ts`)
+
+## Route plotter and crew
+- [x] Route plotter: multi-leg Hohmann/brachistochrone planning, Δv/time/fuel per leg, refuel pauses, autopilot continues leg to leg
+- [x] Crew: hire the cast, wages per landing, loyalty from trips, personal loyalty missions, skills give scan/salvage/repair perks
+- [ ] Elite-style assisted cruise (supercruise) for in-system fast travel
+- [ ] Crew stations (FTL-style) and crew injuries
