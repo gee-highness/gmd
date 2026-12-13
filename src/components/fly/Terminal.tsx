@@ -81,7 +81,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
               <Heading size="xs" mt={3} mb={1}>Contracts</Heading>
               {offered.filter((c) => !mine.some((m) => m.id === c.id) && !(s.doneContracts ?? []).includes(c.id)).map((c) => (<Flex key={c.id} p={2} mb={1} gap={2} align="center" borderWidth="1px" borderColor="whiteAlpha.200" borderRadius="md">
                 <Box flex="1"><Text fontWeight="bold">{c.title}</Text><Text fontSize="xs" color="content.muted">{cr(c.credits)} · {c.science} science · rep +{c.rep}</Text></Box>
-                <Button className="holo-btn" size="xs" onClick={() => act((g) => { g.contracts = [...(g.contracts ?? []), c]; return `Accepted: ${c.title}`; })}>Accept</Button></Flex>))}
+                <Button className="holo-btn" size="xs" onClick={() => act((g) => { g.contracts = [...(g.contracts ?? []), c.kind === 'salvage' ? { ...c, base: g.salvage?.total ?? 0 } : c]; return `Accepted: ${c.title}`; })}>Accept</Button></Flex>))}
               {mine.length > 0 && <Heading size="xs" mt={2} mb={1}>Active</Heading>}
               {mine.map((c) => (<Flex key={c.id} p={2} mb={1} gap={2} align="center" borderWidth="1px" borderColor="blue.300" borderRadius="md"><Text flex="1" fontSize="sm">{c.title} · {cr(c.credits)}</Text><Button size="xs" variant="ghost" onClick={() => act((g) => { g.contracts = (g.contracts ?? []).filter((x) => x.id !== c.id); })}>Drop</Button></Flex>))}
             </>); })()}

@@ -21,6 +21,7 @@ export const ENTRIES: CodexEntry[] = [
 	E('europa', 'Europa', 'Ice shell, ocean below.', 'A global ocean beneath kilometres of ice; science here pays well (multiplier 6).', [], ['visit:Europa', 'science:Europa']),
 	E('saturn', 'Saturn and Titan', 'Rings, and a moon with weather.', 'Titan has a thick nitrogen atmosphere and methane lakes: you can fly there like an aircraft.', ['pluto'], ['visit:Saturn', 'visit:Titan']),
 	E('pluto', 'Pluto and Charon', 'The far end of the line.', 'Nitrogen ice plains, Tombaugh Station and a Charon that never moves in the sky. Far away: plan Δv with care.', [], ['visit:Pluto', 'visit:Charon']),
+	E('debris', 'Orbital debris', 'Thousands of dead objects, still moving at 7 km/s.', 'Roughly 35,000 tracked objects over 10 cm circle Earth, most in low orbit near 800-900 km, plus fragmentation clouds from collisions and tests. At orbital speeds even a 1 kg fragment strikes like a bomb. A tool arm can grapple pieces you have matched velocity with (key 9, then 0).', ['science'], ['salvage', 'strike:debris']),
 	E('science', 'Science', 'Run experiments in different situations.', 'Press 5 to recover or 6 to transmit. Each repeat pays half as much; distant worlds pay more. Spend points in the tech tree.', ['contracts'], ['science']),
 	E('contracts', 'Contracts', 'People pay for orbits and landings.', 'Accept contracts in the Science tab; they complete automatically when you meet the goal in flight.', [], ['contract']),
 ];

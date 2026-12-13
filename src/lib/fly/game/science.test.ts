@@ -16,7 +16,7 @@ describe('science', () => {
 		expect(shipsUnlocked(sc).has('miner')).toBe(true); expect(shipsUnlocked(sc).has('frigate')).toBe(false); expect(TECH.every((t) => t.requires.every((r) => TECH.some((x) => x.id === r)))).toBe(true);
 	});
 	it('contracts are deterministic, widen with tech and are checked', () => {
-		expect(offers(5, ['t0'])).toEqual(offers(5, ['t0'])); expect(offers(5, ['t0']).length).toBe(4);
+		expect(offers(5, ['t0'])).toEqual(offers(5, ['t0'])); expect(offers(5, ['t0']).length).toBe(5); const sv = offers(5, ['t0']).find((c) => c.kind === 'salvage')!; expect(met({ ...sv, base: 2 }, { body: 'Earth', landed: false, apoM: 0, periM: 0, altM: 0, scienceOnBody: 0, bound: true, returned: false, salvaged: 2 + sv.goal })).toBe(true); expect(met({ ...sv, base: 2 }, { body: 'Earth', landed: false, apoM: 0, periM: 0, altM: 0, scienceOnBody: 0, bound: true, returned: false, salvaged: 2 })).toBe(false);
 		const far = new Set(offers(7, ['t0', 't1', 't2', 't3', 't4']).map((c) => c.body)); expect(far.size).toBeGreaterThan(0);
 		const c = { id: 'x', kind: 'orbit' as const, body: 'Moon' as const, title: '', goal: 0, credits: 1, science: 1, rep: 1 };
 		expect(met(c, { body: 'Moon', landed: false, apoM: 2e5, periM: 1e5, altM: 1e5, scienceOnBody: 0, bound: true, returned: false })).toBe(true);

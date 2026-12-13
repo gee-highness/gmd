@@ -47,8 +47,8 @@ export const canUnlock = (sc: ScienceState, id: string) => { const n = TECH.find
 export function unlock(sc: ScienceState, id: string): boolean { if (!canUnlock(sc, id)) return false; sc.points -= TECH.find((t) => t.id === id)!.cost; sc.unlocked.push(id); return true; }
 export const shipsUnlocked = (sc: ScienceState) => new Set(TECH.filter((t) => sc.unlocked.includes(t.id)).flatMap((t) => t.ships));
 
-export type ContractKind = 'orbit' | 'land' | 'altitude' | 'science' | 'dock';
-export interface Contract { id: string; kind: ContractKind; body: BodyId; title: string; /** altitude (m) or science points, where relevant */ goal: number; credits: number; science: number; rep: number }
+export type ContractKind = 'orbit' | 'land' | 'altitude' | 'science' | 'dock' | 'salvage';
+export interface Contract { id: string; kind: ContractKind; body: BodyId; title: string; /** altitude (m) or science points, where relevant */ goal: number; /** salvage count when accepted */ base?: number; credits: number; science: number; rep: number }
 const PLACES: BodyId[] = ['Moon', 'Mars', 'Venus', 'Mercury', 'Europa', 'Titan', 'Pluto'];
 /** Deterministic offer list for a day, widening to farther worlds as the tech tree grows. */
 export function offers(seed: number, unlocked: string[]): Contract[] {
@@ -59,9 +59,10 @@ export function offers(seed: number, unlocked: string[]): Contract[] {
 		const title = k === 'orbit' ? `Establish a stable orbit around ${body}` : k === 'land' ? `Land on ${body} and return safe` : k === 'altitude' ? `Reach ${Math.round(80 + rnd(i + 3) * 400)} km above ${body}` : `Gather ${Math.round(20 * mult)} science at ${body}`;
 		out.push({ id: `c${seed}-${i}`, kind: k, body, title, goal: k === 'altitude' ? Math.round(80 + rnd(i + 3) * 400) * 1000 : k === 'science' ? Math.round(20 * mult) : 0, credits: Math.round(3000 * mult * (k === 'land' ? 1.5 : 1)), science: Math.round(6 * mult), rep: Math.round(1 + mult / 3) });
 	}
+	const n = 3 + Math.floor(rnd(31) * 5); out.push({ id: `c${seed}-5`, kind: 'salvage', body: 'Earth', title: `Clear ${n} pieces of orbital debris from Earth orbit`, goal: n, credits: 900 * n, science: n, rep: 2 });
 	return out;
 }
-export interface Progress { body: BodyId; landed: boolean; apoM: number; periM: number; altM: number; scienceOnBody: number; bound: boolean; returned: boolean }
+export interface Progress { body: BodyId; landed: boolean; apoM: number; periM: number; altM: number; scienceOnBody: number; bound: boolean; returned: boolean; salvaged?: number }
 /** Does the player's situation meet the contract? (landing contracts also need to be back safe, i.e. `returned`) */
 export function met(c: Contract, p: Progress, atmoTopM = 0): boolean {
 	if (p.body !== c.body) return false;
@@ -70,6 +71,7 @@ export function met(c: Contract, p: Progress, atmoTopM = 0): boolean {
 		case 'land': return p.landed && p.returned;
 		case 'altitude': return p.altM >= c.goal;
 		case 'science': return p.scienceOnBody >= c.goal;
+		case 'salvage': return (p.salvaged ?? 0) - (c.base ?? 0) >= c.goal;
 		default: return false;
 	}
 }

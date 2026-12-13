@@ -391,5 +391,5 @@ Each item lists the phase that should own it.
 - [ ] Place catalogue satellites in 3D as nav targets (plan 19, steps 1-4)
 - [x] Satellites placed in 3D around each body (catalogue objects as orbiting traffic, nearest listed, rendezvous target) (`worlds/placement.ts`)
 - [x] Earth debris from the real distribution: 12,000 objects, LEO peaks, 98° Sun-synchronous cluster, GEO ring, five fragmentation clouds, strike damage (`worlds/debris.ts`)
-- [ ] Debris: salvage and removal contracts, tracking radar range, shield/hull strike effects and sparks, per-object collision warnings
-- [ ] Better models per satellite kind (ISS truss and modules, Hubble tube, GPS bus, relay dishes)
+- [x] Debris salvage (key 0, tool arm), removal contracts and scrap value (`game/salvage.ts`); [ ] radar range, strike sparks, collision warnings
+- [x] Distinct models per satellite and debris kind (`ship/satmodels.ts`)
