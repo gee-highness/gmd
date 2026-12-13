@@ -1,0 +1,77 @@
+// src/components/fly/ShipYard.tsx
+'use client';
+// The Vault ship yard: a 3D bay with the chosen ship on a turntable (primitive models for now), ◄ ► to browse, a ship card with class, size, cargo, Δv,
+// slots and which mission classes it qualifies for, and Buy / Select / Launch. Only the ship on show is built; the previous one is disposed.
+import React, { useEffect, useRef, useState } from 'react';
+import { Box, Button, Flex, Text } from '@chakra-ui/react';
+import { ROSTER, CLASS_NEEDS, qualifies, rosterById } from '@/lib/fly/ships/roster';
+import { buildShip, disposeShip, shipLength } from '@/lib/fly/ship/primitives';
+import { FLEET, careerTier, shipById } from '@/lib/fly/game/fleet';
+import { ships } from '@/lib/fly/game/career';
+import { loadGame, saveGame } from '@/lib/fly/game/store';
+import { deepSpaceShip } from '@/lib/fly/sim/handoff';
+import { G0 } from '@/lib/fly/sim/spaceflight';
+
+const glass = { className: 'holo', borderRadius: 'lg', p: 3, style: { position: 'absolute' as const } };
+export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onLaunch: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const order = ROSTER.map((r) => r.id);
+  const [save, setSave] = useState(() => loadGame());
+  const [i, setI] = useState(() => Math.max(0, order.indexOf(loadGame().hangar.selected)));
+  const [msg, setMsg] = useState('');
+  const swap = useRef<((id: string) => void) | null>(null);
+  const id = order[(i + order.length) % order.length], r = rosterById(id)!, f = shipById(id)!;
+  const owned = save.hangar.owned.includes(id), selected = save.hangar.selected === id;
+  useEffect(() => { swap.current?.(id); }, [id]);
+  useEffect(() => {
+    const el = host.current; if (!el) return; let alive = true, dispose = () => {};
+    void (async () => {
+      const THREE = await import('three'); if (!alive) return;
+      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); el.appendChild(renderer.domElement);
+      const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b14); scene.fog = new THREE.Fog(0x070b14, 60, 220);
+      const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
+      scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x202838, 0.9)); const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(10, 20, 14); scene.add(key);
+      const floor = new THREE.Mesh(new THREE.CylinderGeometry(34, 36, 1, 48), new THREE.MeshStandardMaterial({ color: 0x1a2230, metalness: 0.7, roughness: 0.4 })); floor.position.y = -8; scene.add(floor);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(30, 0.25, 8, 64), new THREE.MeshBasicMaterial({ color: 0x6eebff })); ring.rotation.x = Math.PI / 2; ring.position.y = -7.4; scene.add(ring);
+      const turn = new THREE.Group(); scene.add(turn); let cur: import('three').Group | null = null, radius = 16;
+      swap.current = (sid) => { if (cur) { turn.remove(cur); disposeShip(cur); } cur = buildShip(THREE, sid); const s = rosterById(sid); const L = s ? shipLength(s) : 12; const k = 22 / L; cur.scale.setScalar(k); radius = 22; turn.add(cur); };
+      swap.current(id);
+      const resize = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+      const ro = new ResizeObserver(resize); ro.observe(el); resize();
+      let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; turn.rotation.y += dt * 0.35; cam.position.set(Math.sin(0.5) * radius * 1.6, radius * 0.55, radius * 1.6); cam.lookAt(0, -1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
+      const kd = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') setI((x) => x - 1); if (e.key === 'ArrowRight') setI((x) => x + 1); }; window.addEventListener('keydown', kd);
+      dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); if (cur) disposeShip(cur); renderer.dispose(); renderer.domElement.remove(); };
+    })();
+    return () => { alive = false; dispose(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const sp = deepSpaceShip(id), dv = sp.ispS * G0 * Math.log((sp.dryKg + sp.fuelKg) / sp.dryKg);
+  const act = (fn: (g: ReturnType<typeof loadGame>) => string | null) => { const g = structuredClone(save); const m = fn(g); saveGame(g); setSave(g); setMsg(m ?? ''); };
+  const quals = Object.entries(CLASS_NEEDS).filter(([, n]) => qualifies(r, n).length === 0).map(([k]) => k);
+  const tier = careerTier(save.earned);
+  return (
+    <Box position="fixed" inset={0} bg="#070b14" data-testid="ship-yard">
+      <Box ref={host} position="absolute" inset={0} />
+      <Box {...glass} top={2} left={2} w={{ base: '200px', md: '280px' }} fontSize="xs">
+        <Text className="holo-text" fontWeight={800} fontSize="md" data-testid="yard-name">{r.name}</Text>
+        <Text>{r.role} · {r.career} · S{r.size}</Text>
+        <Text mt={1}>Cargo {r.cargoT} t · crew {r.crew} · Δv {(dv / 1000).toFixed(0)} km/s</Text>
+        <Text>Slots: {Object.entries(r.slots).map(([k, v]) => `${k} ${v}`).join(' · ')}</Text>
+        <Text mt={1} opacity={0.8}>Qualifies: {quals.length ? quals.join(', ') : 'none yet'}</Text>
+        <Text mt={1} opacity={0.7}>{f.blurb} Model: primitives (placeholder).</Text>
+        <Text mt={2} fontWeight={700}>{owned ? (selected ? 'Selected · owned' : 'Owned') : `${f.price.toLocaleString()} cr · tier ${f.tier}${tier < f.tier ? ' (locked)' : ''}`}</Text>
+        <Flex gap={1} mt={1} wrap="wrap">
+          {!owned && <Button size="xs" className="holo-btn" onClick={() => act((g) => ships.buy(g, id))} data-testid="yard-buy">Buy</Button>}
+          {owned && !selected && <Button size="xs" className="holo-btn" onClick={() => act((g) => { g.hangar.selected = id; return null; })} data-testid="yard-select">Select</Button>}
+          {selected && <Button size="xs" className="holo-btn" onClick={onLaunch} data-testid="yard-launch">Launch</Button>}
+        </Flex>
+        {msg && <Text mt={1} color="orange.300">{msg}</Text>}
+      </Box>
+      <Box {...glass} top={2} right={2} fontSize="xs"><Text>{save.credits.toLocaleString()} cr · tier {tier}</Text><Button size="xs" className="holo-btn" mt={1} onClick={onBack}>Back</Button></Box>
+      <Flex position="absolute" bottom={3} left="50%" transform="translateX(-50%)" gap={2} align="center" {...{ className: 'holo', borderRadius: 'full', p: 1 }} style={{ position: 'absolute' }}>
+        <Button size="sm" className="holo-btn" onClick={() => setI((x) => x - 1)} aria-label="Previous ship" data-testid="yard-prev">◄</Button>
+        <Text fontSize="xs" minW="64px" textAlign="center">{((i % order.length) + order.length) % order.length + 1} / {order.length}</Text>
+        <Button size="sm" className="holo-btn" onClick={() => setI((x) => x + 1)} aria-label="Next ship" data-testid="yard-next">►</Button>
+      </Flex>
+    </Box>
+  );
+}

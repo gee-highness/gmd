@@ -12,12 +12,13 @@ import { useLandscape, useTouchDevice } from './useLandscape';
 import Welcome from './Welcome';
 import Credits from './Credits';
 import Terminal from './Terminal';
+import ShipYard from './ShipYard';
 import HoloStyles from './HoloStyles';
 import { loadSettings } from '@/lib/fly/settings';
 import { setHandoff } from '@/lib/fly/sim/handoff';
 import { profile } from '@/data/profile';
 
-type Mode = 'hangar' | 'arena' | 'earth' | 'vault' | 'space';
+type Mode = 'hangar' | 'arena' | 'earth' | 'vault' | 'space' | 'yard';
 
 /**
  * /fly shows the hangar (inspect the ship), the test arena, or the real Earth (`?mode=earth`, optionally `&place=` or `&lat=&lon=`).
@@ -41,7 +42,7 @@ export default function FlyApp() {
   const isTouch = useTouchDevice();
   const { portrait, goLandscape } = useLandscape(isTouch);
 
-  useEffect(() => { const m = new URLSearchParams(window.location.search).get('mode'); if (m === 'arena' || m === 'earth' || m === 'space') setMode(m); }, []);
+  useEffect(() => { const m = new URLSearchParams(window.location.search).get('mode'); if (m === 'arena' || m === 'earth' || m === 'space' || m === 'yard') setMode(m); }, []);
 
   const toggleFull = useCallback(async () => {
     try {
@@ -77,7 +78,7 @@ export default function FlyApp() {
       <HoloStyles />
       <Credits awake={awake} />
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
-      {mode === 'space' ? <SpaceFlight onBack={() => go('hangar')} onEarth={() => go('earth')} /> : mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} onSpace={() => go('space')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} onFlyTo={(site) => { setHandoff({ kind: 'start', body: 'Earth', altKm: 400, jd: Date.now() / 86400000 + 2440587.5, dest: site }); go('space'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
+      {mode === 'yard' ? <ShipYard onBack={() => go('hangar')} onLaunch={() => go('space')} /> : mode === 'space' ? <SpaceFlight onBack={() => go('hangar')} onEarth={() => go('earth')} /> : mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} onSpace={() => go('space')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onYard={() => go('yard')} onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} onFlyTo={(site) => { setHandoff({ kind: 'start', body: 'Earth', altKm: 400, jd: Date.now() / 86400000 + 2440587.5, dest: site }); go('space'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
       <IconButton
         position="fixed" zIndex={30} size="sm" variant="glass" onClick={toggleFull} aria-pressed={full} aria-label={full ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'} title={full ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} data-testid="fullscreen-button"
         icon={full ? <FiMinimize2 aria-hidden="true" /> : <FiMaximize2 aria-hidden="true" />}

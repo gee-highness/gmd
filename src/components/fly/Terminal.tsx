@@ -19,7 +19,7 @@ const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
 const dockOf = () => { const h = hubById(loadSettings().homeHub); const c = h ? [...CITIES].sort((a, b) => distanceKm(h.lat, h.lon, a.lat, a.lon) - distanceKm(h.lat, h.lon, b.lat, b.lon))[0] : CITIES.find((x) => x.name === 'Zürich')!; return `${c.id}-dock`; };
 
 /** The Vault terminal: fleet (select / buy / sell / refuel), job board, market, status and the cheats console. Only the selected ship is ever loaded. */
-export default function Terminal({ onBack, onFly, onFlyTo }: { onBack: () => void; onFly: (placeId: string) => void; onFlyTo?: (siteId: string) => void }) {
+export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: () => void; onBack: () => void; onFly: (placeId: string) => void; onFlyTo?: (siteId: string) => void }) {
   const [s, setS] = useState<Save>(() => loadGame());
   const [dock] = useState(dockOf);
   const [msg, setMsg] = useState('');
@@ -33,6 +33,7 @@ export default function Terminal({ onBack, onFly, onFlyTo }: { onBack: () => voi
     <Flex position="fixed" inset={0} zIndex={20} direction="column" bg="radial-gradient(ellipse at 50% 0%, rgba(6,40,60,0.92), rgba(2,6,14,0.97))" p={{ base: 2, md: 4 }} overflowY="auto" data-testid="terminal">
       <Flex align="center" gap={3} mb={2} wrap="wrap" pr="48px">
         <Button size="sm" variant="ghost" onClick={onBack}>← Back</Button>
+        {onYard && <Button size="sm" colorScheme="cyan" variant="outline" onClick={onYard} data-testid="open-yard">Ship yard (3D)</Button>}
         <Heading className="holo-text" size="sm">Vault terminal · {here?.name ?? dock}</Heading>
         <Text fontSize="sm" ml="auto" data-testid="credits-balance">{cr(s.credits)} · tier {tierOf(s)}{s.sandbox ? ' · SANDBOX' : ''}</Text>
         <Button className="holo-btn" size="sm" onClick={() => onFly(dock)} data-testid="terminal-fly">Launch from {here?.name} Dock</Button>

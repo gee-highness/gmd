@@ -5,6 +5,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { buildShip, shipLength } from '@/lib/fly/ship/primitives';
+import { rosterById } from '@/lib/fly/ships/roster';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
 import { BODIES, type BodyId, airDensity, bodyById } from '@/lib/fly/worlds/bodies';
@@ -92,14 +94,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       }
       let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number } | null = null;
       const patchMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
-      const shipGroup = new THREE.Group(); {
-        const hull = new THREE.MeshStandardMaterial({ color: 0xaab4c4, roughness: 0.45, metalness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x30384a, roughness: 0.6, metalness: 0.5 });
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 14, 20).rotateX(Math.PI / 2), hull), nose = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 20).rotateX(Math.PI / 2), dark); nose.position.z = 10;
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 5), dark); wing.position.z = -3; const fin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4, 4), dark); fin.position.set(0, 2.5, -4);
-        const holo = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 8), new THREE.MeshBasicMaterial({ color: 0x6ff0ff, transparent: true, opacity: 0.55 })); holo.position.set(0, 1.6, 3.5);
-        shipGroup.add(body, nose, wing, fin, holo);
-      }
-      const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -7; shipGroup.add(plume); scene.add(shipGroup);
+      const shipGroup = new THREE.Group(); const model = buildShip(THREE, shipId), vis = 16 / (rosterById(shipId) ? shipLength(rosterById(shipId)!) : 16); model.scale.setScalar(vis); shipGroup.add(model);
+      const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -8; shipGroup.add(plume); scene.add(shipGroup);
 
       // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
       const att = new THREE.Quaternion(), keys = new Set<string>(); let camYaw = 0.4, camPitch = 0.25, camDist = 46, dragging = false, lx = 0, ly = 0;
