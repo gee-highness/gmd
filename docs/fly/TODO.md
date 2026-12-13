@@ -109,7 +109,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] Roads/rails from OSM at hubs; ground traffic; day/night lights
 - [ ] Aurora, city lights from orbit, lightning from orbit
 - [ ] Poles >85° terrain, geoid correction, building collision (CONTINUE gaps)
-- [ ] Heritage/no-fly zones and airspace rules data
+- [x] Heritage/no-fly zones and airspace rules data
 - [ ] "Reality vs fiction" panel entries for every futurised element
 
 ## P6 — Moon world (R1)
@@ -239,7 +239,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] Black market: fences, hot-cargo pricing, provenance, smuggling lanes, inspections
 - [ ] Piracy loop: interdiction, hail/demand, NPC comply/flee/fight, boarding, hijack, sell at Grey Anchor
 - [ ] Faction consequences (law ↓, syndicate ↑), jurisdictions by zone
-- [ ] Heritage-site damage/no-fly penalties
+- [x] Heritage-site damage/no-fly penalties
 - [ ] Tests: witness/no-witness matrices, repaint evasion, jurisdiction rules
 
 ## P15 — UI, HUD, accessibility, localisation (R8)

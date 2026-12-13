@@ -5,6 +5,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { landingViolation } from '@/lib/fly/law/zones';
 import { ExplosionFx } from '@/lib/fly/fx/ExplosionFx';
 import { shipExplosionEnergy } from '@/lib/fly/fx/explosion';
 import { impactDamage } from '@/lib/fly/physics/collision';
@@ -28,7 +29,7 @@ import { SITES, siteById, sitesOn } from '@/lib/fly/worlds/sites';
 import { WARPS, bodyTexture, etaSeconds, latLonSphere, patchHalf, placeFar, terrainPatch, warpLimit } from '@/lib/fly/worlds/render';
 import { type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from '@/lib/fly/sim/spaceflight';
 import { type Target, circularise, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
-import { loadGame } from '@/lib/fly/game/store';
+import { loadGame, saveGame } from '@/lib/fly/game/store';
 import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { jdFromUnixMs } from '@/lib/astro/julian';
 
@@ -155,7 +156,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const onEvents = (evs: SpaceEvent[]) => {
         for (const e of evs) {
           if (e.type === 'soi') say(e.to === 'Sun' ? `Leaving ${bodyById(e.from as BodyId).name}: interplanetary space` : `Entering ${bodyById(e.to as BodyId).name}'s sphere of influence`);
-          else if (e.type === 'landed') { const sf = surfaceOf(s)!, site = SITES.find((x) => x.body === s.ref && Math.abs(x.lat - sf.lat) < 1.5 && Math.abs(((x.lon - sf.lon + 540) % 360) - 180) < 1.5); landedAt = `${site ? site.name : bodyById(s.ref as BodyId).name} · ${sf.lat.toFixed(2)}°, ${sf.lon.toFixed(2)}° · touchdown ${e.speed.toFixed(1)} m/s`; auto = false; warpI = 0; throttle = 0; }
+          else if (e.type === 'landed') { const sf = surfaceOf(s)!, site = SITES.find((x) => x.body === s.ref && Math.abs(x.lat - sf.lat) < 1.5 && Math.abs(((x.lon - sf.lon + 540) % 360) - 180) < 1.5); landedAt = `${site ? site.name : bodyById(s.ref as BodyId).name} · ${sf.lat.toFixed(2)}°, ${sf.lon.toFixed(2)}° · touchdown ${e.speed.toFixed(1)} m/s`; auto = false; { const z = landingViolation(String(s.ref), sf.lat, sf.lon, !!site && site.id !== 'moon-tranquility'); if (z) { try { const g = loadGame(); g.credits = Math.max(0, g.credits - z.fine); g.wanted.heat = Math.min(100, g.wanted.heat + z.heat); saveGame(g); } catch { /* no save */ } say(`Fined ${z.fine.toLocaleString()} cr: ${z.name}`); landedAt += ` · FINE ${z.fine.toLocaleString()} cr (${z.rule})`; } } warpI = 0; throttle = 0; }
           else if (e.type === 'crash') { crashed = e.cause === 'atmosphere' ? 'Crushed by the atmosphere' : e.cause === 'sun' ? 'Burned up near the Sun' : `Hit the ground at ${fmtSpeed(e.speed)}`; auto = false; warpI = 0; if (!exploded) { exploded = true; shipGroup.visible = false; boom([...s.pos] as V3, [...s.vel] as V3, shipExplosionEnergy(s.ship.dryKg, s.ship.fuelKg, Math.min(e.speed, 300)), s.ship.dryKg + s.ship.fuelKg); } }
           else if (e.type === 'liftoff') { landedAt = null; say('Lift-off'); }
           else if (e.type === 'out-of-fuel') { auto = false; throttle = 0; say('Out of fuel'); }
