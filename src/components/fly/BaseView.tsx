@@ -15,6 +15,8 @@ export default function BaseView({ onBack, onLaunch }: { onBack: () => void; onL
   const host = useRef<HTMLDivElement>(null), use = useRef<() => void>(() => {});
   const [prompt, setPrompt] = useState<Screen | null>(null), [room, setRoom] = useState('Bay gallery'), [panel, setPanel] = useState<string | null>(null), [ready, setReady] = useState(false);
   const panelRef = useRef<string | null>(null); panelRef.current = panel;
+  const [rev, setRev] = useState(0); // bumps when the chosen ship changes (Band: Launch with this / a called ship arrives), rebuilding the scene with the new ship on the elevator
+  useEffect(() => { const h = () => setRev((n) => n + 1); window.addEventListener('fly:shipChanged', h); return () => window.removeEventListener('fly:shipChanged', h); }, []);
   useEffect(() => {
     const el = host.current!; let alive = true, dispose = () => {};
     (async () => {
@@ -51,7 +53,7 @@ export default function BaseView({ onBack, onLaunch }: { onBack: () => void; onL
       dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); cv.removeEventListener('pointerdown', pd); cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerup', pu); envH?.dispose(); base.dispose(); renderer.dispose(); renderer.domElement.remove(); };
     })();
     return () => { alive = false; dispose(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rev]); // eslint-disable-line react-hooks/exhaustive-deps
   const glass = { className: 'holo', borderRadius: 'lg' } as const;
   return (
     <Box position="fixed" inset={0} bg="#0b0818" data-testid="base-view">
