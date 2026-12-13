@@ -41,6 +41,7 @@ uniform vec3 uAccent[${N}];
 float bh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
 			.replace('#include <color_fragment>', `#include <color_fragment>
 vec3 bGlow = vec3(0.0);
+float bWin = 0.0;
 {
 	float sIdx = floor(vBFx.x + 0.0005);
 	float seed = fract(vBFx.x);
@@ -72,8 +73,14 @@ vec3 bGlow = vec3(0.0);
 		float glass = 0.55 + 0.45 * fract(seed * 7.0);
 		float lit = step(0.42, bh(id + seed * 91.0));
 		vec3 dayGlass = mix(vec3(0.03, 0.06, 0.1), vec3(0.2, 0.32, 0.45), bh(id.yx + seed));
+		// wall material: concrete mottling and weathering streaks below the glass (two cheap value-noise octaves in building space)
+		vec2 mp = vBUv * vec2(0.55, 0.35); vec2 mi = floor(mp), mf = fract(mp); mf = mf * mf * (3.0 - 2.0 * mf);
+		float mot = mix(mix(bh(mi), bh(mi + vec2(1.0, 0.0)), mf.x), mix(bh(mi + vec2(0.0, 1.0)), bh(mi + 1.0), mf.x), mf.y);
+		float streak = smoothstep(0.55, 1.0, bh(vec2(floor(vBUv.x * 0.8), seed * 31.0))) * (1.0 - smoothstep(0.0, 14.0, vBUv.y)) * 0.12;
+		diffuseColor.rgb *= (0.86 + 0.28 * mot) * (1.0 - streak);
 		diffuseColor.rgb = mix(diffuseColor.rgb, dayGlass, win * glass);
-		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), bh(id + 3.7)) * 1.5;
+		bWin = win * glass;
+		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), bh(id + 3.7)) * 0.55;
 		float roofEdge = step(H - vBUv.y, 1.1) * step(0.5, neon);
 		float shop = step(vBUv.y, 3.6) * step(0.55, fract(seed * 13.0));
 		float stripe = step(mod(vBUv.x + seed * 30.0, 34.0), 0.45) * step(0.7, fract(seed * 5.0));
@@ -84,8 +91,10 @@ vec3 bGlow = vec3(0.0);
 		diffuseColor.rgb *= 0.9 + 0.1 * step(0.06, min(r.x, r.y));
 	}
 }`)
+			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, bWin);')
+			.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.55, bWin);')
 			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;');
 	};
-	mat.customProgramCacheKey = () => 'facade-v1';
+	mat.customProgramCacheKey = () => 'facade-v2';
 	mat.needsUpdate = true;
 }

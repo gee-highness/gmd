@@ -471,3 +471,6 @@ Each item lists the phase that should own it.
 - [x] Juno autopilot actions wired to SpaceFlight (setCourse / engage handlers are stubs) (window event bus fly:cmd; set course, engage, warp; not run in flight here)
 - [x] Moon screenshot sequence (Juno bus drove the autopilot: Earth orbit to the Moon at warp x10,000; shots/moon)
 - [ ] HUD reference look (arc gauges, cockpit screens, dust streaks)
+- [x] Sea ripple normal map (new `water` PBR surface), NPC cloth weave normal and hair/skin roughness, building wall mottling, weathering streaks and reflective glass (tests; browser: no shader errors)
+- [ ] BUG: Earth hub view (`?mode=earth`) renders the ground black and the buildings as blown-out white speckle (same before and after the texture work; windows are not the cause). Needs a lighting/exposure investigation
+- [ ] Traffic and hologram HUD textures (traffic is unlit vertex colour by design; HUD still flat CSS)

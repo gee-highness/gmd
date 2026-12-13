@@ -4,7 +4,7 @@
 // with a Sobel filter, so lighting sees real micro-relief (grooves, rivets, pits, scratches). `toTextures` wraps one for three.js.
 import type * as T from 'three';
 
-export type SurfaceKind = 'concrete' | 'brushedSteel' | 'diamondPlate' | 'hullPanel' | 'hazard' | 'asphalt' | 'rock' | 'regolith' | 'soil' | 'rubber' | 'darkMetal' | 'glassFrit' | 'plaster';
+export type SurfaceKind = 'concrete' | 'brushedSteel' | 'diamondPlate' | 'hullPanel' | 'hazard' | 'asphalt' | 'rock' | 'regolith' | 'soil' | 'rubber' | 'darkMetal' | 'glassFrit' | 'plaster' | 'water';
 export interface Surface { kind: SurfaceKind; size: number; albedo: Uint8Array; normal: Uint8Array; rough: Uint8Array; metal: number }
 export interface SurfaceOpts { size?: number; seed?: number; /** base colour 0xRRGGBB (hullPanel, hazard) */ tint?: number }
 
@@ -98,6 +98,11 @@ const SHADERS: Record<SurfaceKind, { f: Shader; metal: number; relief: number; t
 		const brush = vnoise(u, v, 4, 260, s) * 0.6 + vnoise(u, v, 2, 120, s + 3) * 0.4, oil = fbm(u, v, 6, 4, s + 5), edge = clamp((fbm(u, v, 20, 4, s + 8) - 0.66) * 6);
 		const g = 0.16 + (brush - 0.5) * 0.06 + edge * 0.08;
 		return { h: 0.5 + (brush - 0.5) * 0.2, c: [g, g * 1.03, g * 1.1], r: clamp(0.5 + (oil - 0.5) * 0.3 - edge * 0.2) };
+	} },
+	water: { metal: 0, relief: 1.6, f: (u, v, s) => {
+		// tileable ripples: crossing wave trains plus fbm chop; near-white albedo so the sea's vertex colours show through; very smooth
+		const w = Math.sin((u * 9 + fbm(u, v, 4, 3, s) * 1.6) * Math.PI * 2) * 0.5 + Math.sin((v * 7 - u * 5 + fbm(u, v, 6, 3, s + 2) * 1.2) * Math.PI * 2) * 0.35 + (fbm(u, v, 24, 4, s + 4) - 0.5) * 0.7;
+		const h = clamp(0.5 + w * 0.32), foam = clamp((h - 0.8) * 5); const sh = 0.72 + h * 0.28; return { h, c: [sh * (0.9 + foam * 0.1), sh * (0.94 + foam * 0.06), sh], r: 0.1 + foam * 0.5 };
 	} },
 	plaster: { metal: 0, relief: 0.9, f: (u, v, s) => {
 		const soft = fbm(u, v, 3, 4, s), grain = vnoise(u, v, 180, 180, s + 2), trowel = fbm(u, v, 9, 3, s + 5), scuff = clamp((fbm(u, v * 0.5, 14, 4, s + 8) - 0.66) * 4);
