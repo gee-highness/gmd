@@ -10,6 +10,7 @@ import { FLEET, careerTier, shipById } from '@/lib/fly/game/fleet';
 import { ships } from '@/lib/fly/game/career';
 import { loadGame, saveGame } from '@/lib/fly/game/store';
 import { deepSpaceShip } from '@/lib/fly/sim/handoff';
+import { LAUNCH, seqAt, totalSeconds } from '@/lib/fly/game/launchseq';
 import { G0 } from '@/lib/fly/sim/spaceflight';
 
 const glass = { className: 'holo', borderRadius: 'lg', p: 3, style: { position: 'absolute' as const } };
@@ -19,6 +20,8 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
   const [save, setSave] = useState(() => loadGame());
   const [i, setI] = useState(() => Math.max(0, order.indexOf(loadGame().hangar.selected)));
   const [msg, setMsg] = useState('');
+  const [seqLabel, setSeqLabel] = useState(''); const play = useRef<(() => void) | null>(null); const skip = useRef<(() => void) | null>(null);
+  const onLaunchRef = useRef(onLaunch); onLaunchRef.current = onLaunch;
   const swap = useRef<((id: string) => void) | null>(null);
   const id = order[(i + order.length) % order.length], r = rosterById(id)!, f = shipById(id)!;
   const owned = save.hangar.owned.includes(id), selected = save.hangar.selected === id;
@@ -33,12 +36,17 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
       scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x202838, 0.9)); const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(10, 20, 14); scene.add(key);
       const floor = new THREE.Mesh(new THREE.CylinderGeometry(34, 36, 1, 48), new THREE.MeshStandardMaterial({ color: 0x1a2230, metalness: 0.7, roughness: 0.4 })); floor.position.y = -8; scene.add(floor);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(30, 0.25, 8, 64), new THREE.MeshBasicMaterial({ color: 0x6eebff })); ring.rotation.x = Math.PI / 2; ring.position.y = -7.4; scene.add(ring);
-      const turn = new THREE.Group(); scene.add(turn); let cur: import('three').Group | null = null, radius = 16;
+      const lift = new THREE.Group(); scene.add(lift); const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 14), new THREE.MeshStandardMaterial({ color: 0xff8a3a })); arm.position.set(10, 6, 0); scene.add(arm);
+      const irisM = new THREE.MeshStandardMaterial({ color: 0x10151f }); const irisL = new THREE.Mesh(new THREE.BoxGeometry(34, 1, 68), irisM), irisR = irisL.clone(); irisL.position.set(-17, 46, 0); irisR.position.set(17, 46, 0); scene.add(irisL, irisR);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xffb040 })); pad.position.set(70, -7.5, 0); scene.add(pad);
+      const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 12, 8), new THREE.MeshStandardMaterial({ color: 0x66d0ff })); hose.position.set(-10, -4, 0); hose.rotation.z = Math.PI / 2; scene.add(hose);
+      let seqT = -1; play.current = () => { seqT = 0; }; skip.current = () => { seqT = totalSeconds(LAUNCH) + 1; };
+      const turn = new THREE.Group(); lift.add(turn); let cur: import('three').Group | null = null, radius = 16;
       swap.current = (sid) => { if (cur) { turn.remove(cur); disposeShip(cur); } cur = buildShip(THREE, sid); const s = rosterById(sid); const L = s ? shipLength(s) : 12; const k = 22 / L; cur.scale.setScalar(k); radius = 22; turn.add(cur); };
       swap.current(id);
       const resize = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
       const ro = new ResizeObserver(resize); ro.observe(el); resize();
-      let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; turn.rotation.y += dt * 0.35; cam.position.set(Math.sin(0.5) * radius * 1.6, radius * 0.55, radius * 1.6); cam.lookAt(0, -1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
+      let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; if (seqT >= 0) { seqT += dt; const q = seqAt(LAUNCH, seqT); setSeqLabel((p) => (p === q.label ? p : q.label)); lift.position.set(70 * q.rail, 26 * q.lift, 0); arm.position.x = 22 - 12 * q.arm; hose.position.x = -10 - 8 * (1 - q.fuel); irisL.position.x = -17 - 18 * q.iris; irisR.position.x = 17 + 18 * q.iris; turn.rotation.y *= 1 - Math.min(1, dt * 2); if (q.done) { seqT = -1; setSeqLabel(''); onLaunchRef.current(); } } else turn.rotation.y += dt * 0.35; const lx = lift.position.x, ly = lift.position.y; cam.position.set(lx + radius * 1.4, ly + radius * 0.55, radius * 1.6); cam.lookAt(lx, ly - 1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
       const kd = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') setI((x) => x - 1); if (e.key === 'ArrowRight') setI((x) => x + 1); }; window.addEventListener('keydown', kd);
       dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); if (cur) disposeShip(cur); renderer.dispose(); renderer.domElement.remove(); };
     })();
@@ -62,10 +70,11 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
         <Flex gap={1} mt={1} wrap="wrap">
           {!owned && <Button size="xs" className="holo-btn" onClick={() => act((g) => ships.buy(g, id))} data-testid="yard-buy">Buy</Button>}
           {owned && !selected && <Button size="xs" className="holo-btn" onClick={() => act((g) => { g.hangar.selected = id; return null; })} data-testid="yard-select">Select</Button>}
-          {selected && <Button size="xs" className="holo-btn" onClick={onLaunch} data-testid="yard-launch">Launch</Button>}
+          {selected && <Button size="xs" className="holo-btn" onClick={() => play.current?.()} data-testid="yard-launch">Launch</Button>}
         </Flex>
         {msg && <Text mt={1} color="orange.300">{msg}</Text>}
       </Box>
+      {seqLabel && <Box {...glass} bottom="64px" left="50%" style={{ position: 'absolute', transform: 'translateX(-50%)' }} fontSize="sm" textAlign="center" data-testid="seq-label"><Text className="holo-text" fontWeight={800}>{seqLabel}</Text><Button size="xs" className="holo-btn" mt={1} onClick={() => skip.current?.()}>Skip</Button></Box>}
       <Box {...glass} top={2} right={2} fontSize="xs"><Text>{save.credits.toLocaleString()} cr · tier {tier}</Text><Button size="xs" className="holo-btn" mt={1} onClick={onBack}>Back</Button></Box>
       <Flex position="absolute" bottom={3} left="50%" transform="translateX(-50%)" gap={2} align="center" {...{ className: 'holo', borderRadius: 'full', p: 1 }} style={{ position: 'absolute' }}>
         <Button size="sm" className="holo-btn" onClick={() => setI((x) => x - 1)} aria-label="Previous ship" data-testid="yard-prev">◄</Button>
