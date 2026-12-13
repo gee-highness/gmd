@@ -11,7 +11,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] ADR-003 game year 2185 and tech eras (§1, §8)
 - [x] ADR-004 licensing and credits policy (§7.1) + `CREDITS.txt` template
 - [x] ADR-005 determinism and fixed-step rules
-- [ ] Choose final game title and engine name; native-speaker check of any siSwati/Nguni words (§1)
+- [x] Game title is **2185** (the year, decided by Gee). Engine name UMOYA kept; native-speaker check of any siSwati/Nguni words still pending (§1)
 - [ ] Decide separate game repo vs subfolder (release URLs `releases/latest/download/...` need a repo)
 - [ ] Answer the open questions in `CONTINUE.md` (primary device, ship models procedural vs supplied)
 - [ ] Gee approves this plan (review pass) before P1 starts
@@ -399,3 +399,11 @@ Each item lists the phase that should own it.
 - [x] Crew: hire the cast, wages per landing, loyalty from trips, personal loyalty missions, skills give scan/salvage/repair perks
 - [x] Elite-style assisted cruise (supercruise) for in-system fast travel (rules + tests; UI/visual wiring open)
 - [x] Crew stations (FTL-style) and crew injuries (rules + tests; UI/visual wiring open)
+
+## Dialogue, voices and memory
+- [x] Script system: 340+ voice-ready lines for 13 named NPCs and 13 AI roles (tower, patrol, pirates, traders, dock, PA, customs, medics, mayday, rivals, tourists, drones, mission voice), every line in every relationship state covered (test)
+- [x] Persistent memory of choices (`npc/memory.ts`, in the save): events, per-person trust/fear/fondness, said-lines, facts; choices and effects change what people say, jobs and prices
+- [x] Voice kit: `node scripts/fly-voices.mjs` writes `docs/fly/voices/{manifest.json,csv,generate.py,SCRIPT.md}` for your laptop (edge-tts, 20+ international voices)
+- [x] People tab in the terminal: talk, choose, consequences land in memory
+- [ ] Play recorded voices in game (public/fly/voice/<npc>/<line>.mp3 + subtitles), lip-sync-lite
+- [ ] Hook more events into memory (missions delivered, crimes, rescues, purchases, crashes)

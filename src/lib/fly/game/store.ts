@@ -3,6 +3,8 @@ import { type StorageLike } from '../settings';
 import { CITIES } from '../earth/future/cities';
 import { distanceKm } from '../earth/hubs';
 import { type Save, migrate, newSave, onLoad } from './career';
+import { CAST } from '../npc/cast';
+import { newMemory, remember } from '../npc/memory';
 import { type Mission, generateJobs } from './missions';
 
 const KEY = 'fly.save.v2';
@@ -19,4 +21,9 @@ export function boardFor(cityDockId: string, day: number): Mission[] {
 	const here = CITIES.find((c) => `${c.id}-dock` === cityDockId) ?? CITIES[0];
 	const places = CITIES.filter((c) => c.id !== here.id).map((c) => ({ id: `${c.id}-dock`, distanceKm: distanceKm(here.lat, here.lon, c.lat, c.lon) })).sort((a, b) => a.distanceKm - b.distanceKm).slice(0, 16);
 	return generateJobs(cityDockId, places, Math.floor(day), 8);
+}
+
+/** Record something the player did so every NPC remembers it (persistent memory in the save). */
+export function logEvent(kind: string, detail?: string, amount?: number, witnesses?: string[]): void {
+	try { const g = loadGame(), m = g.memory ?? newMemory(); g.memory = remember(m, { day: Math.floor(g.day), kind, detail, amount }, witnesses, CAST.map((n) => n.id)); saveGame(g); } catch { /* no storage */ }
 }
