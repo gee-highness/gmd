@@ -1,6 +1,7 @@
 // src/components/fly/Terminal.tsx
 'use client';
 
+import { TECH, canUnlock, newScience, offers, unlock } from '@/lib/fly/game/science';
 import React, { useMemo, useState } from 'react';
 import { Box, Button, Flex, Heading, Input, Tab, TabList, TabPanel, TabPanels, Tabs, Text } from '@chakra-ui/react';
 import { CITIES } from '@/lib/fly/earth/future/cities';
@@ -45,7 +46,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
       <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
@@ -68,6 +69,22 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
             {COMMODITIES.filter((c) => c.id in market.stock).map((c) => <Flex key={c.id} gap={2} align="center" mb={1}><Text fontSize="sm" flex="1">{c.name}{c.legality !== 'legal' ? ` (${c.legality})` : ''} · stock {Math.round(market.stock[c.id])} · buy {Math.round(buyPrice(market, c.id))} / sell {Math.round(sellPrice(market, c.id))}</Text><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.buy(g, dock, c.id, 10); })}>Buy 10</Button><Button className="holo-btn" size="xs" onClick={() => act((g) => { trade.sell(g, dock, c.id, 10); })}>Sell 10</Button></Flex>)}
           </TabPanel>
           <TabPanel><WorldsPanel day={s.day} onFlyTo={onFlyTo} /></TabPanel>
+          <TabPanel data-testid="science-tab">
+            {(() => { const sc = s.science ?? newScience(), offered = offers(s.day, sc.unlocked), mine = s.contracts ?? []; return (<>
+              <Text fontWeight="bold">Science points: {sc.points.toFixed(1)} · press 5 (recover) or 6 (transmit) in flight to run experiments</Text>
+              <Heading size="xs" mt={2} mb={1}>Tech tree</Heading>
+              {TECH.map((t) => (<Flex key={t.id} p={2} mb={1} gap={2} align="center" borderWidth="1px" borderColor={sc.unlocked.includes(t.id) ? 'green.300' : 'whiteAlpha.200'} borderRadius="md">
+                <Box flex="1"><Text fontWeight="bold">{t.name} <Text as="span" fontSize="xs" color="content.muted">· {t.cost} sci{t.requires.length ? ` · needs ${t.requires.join(', ')}` : ''}</Text></Text><Text fontSize="xs" color="content.muted">{[...t.ships.map((x) => `ship ${x}`), ...t.perks].join(' · ')}</Text></Box>
+                {sc.unlocked.includes(t.id) ? <Text fontSize="xs" color="green.300">Unlocked</Text> : <Button className="holo-btn" size="xs" isDisabled={!canUnlock(sc, t.id)} onClick={() => act((g) => { g.science ??= newScience(); return unlock(g.science, t.id) ? `Unlocked ${t.name}` : 'Not enough science or prerequisite missing'; })}>Unlock</Button>}
+              </Flex>))}
+              <Heading size="xs" mt={3} mb={1}>Contracts</Heading>
+              {offered.filter((c) => !mine.some((m) => m.id === c.id) && !(s.doneContracts ?? []).includes(c.id)).map((c) => (<Flex key={c.id} p={2} mb={1} gap={2} align="center" borderWidth="1px" borderColor="whiteAlpha.200" borderRadius="md">
+                <Box flex="1"><Text fontWeight="bold">{c.title}</Text><Text fontSize="xs" color="content.muted">{cr(c.credits)} · {c.science} science · rep +{c.rep}</Text></Box>
+                <Button className="holo-btn" size="xs" onClick={() => act((g) => { g.contracts = [...(g.contracts ?? []), c]; return `Accepted: ${c.title}`; })}>Accept</Button></Flex>))}
+              {mine.length > 0 && <Heading size="xs" mt={2} mb={1}>Active</Heading>}
+              {mine.map((c) => (<Flex key={c.id} p={2} mb={1} gap={2} align="center" borderWidth="1px" borderColor="blue.300" borderRadius="md"><Text flex="1" fontSize="sm">{c.title} · {cr(c.credits)}</Text><Button size="xs" variant="ghost" onClick={() => act((g) => { g.contracts = (g.contracts ?? []).filter((x) => x.id !== c.id); })}>Drop</Button></Flex>))}
+            </>); })()}
+          </TabPanel>
           <TabPanel>
             <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
             {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}

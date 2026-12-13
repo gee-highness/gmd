@@ -363,9 +363,20 @@ Each item lists the phase that should own it.
 ## Kerbal Space Program-inspired features (user request)
 - [x] Maneuver nodes: N place, I/K prograde, J/L radial, 7/8 normal, P/; time, M execute; predicted apo/peri, burn time, Δv check (`sim/maneuver.ts`)
 - [ ] Staging / Δv-per-stage readout in the ship yard
-- [ ] Science experiments by biome and body, transmit or recover for credits (contracts)
-- [ ] Contracts: orbit a body, land at site, rescue stranded crew, plant flag
-- [ ] Tech tree unlocking roster ships and parts with science points
+- [x] Science experiments by body and situation (keys 5 recover, 6 transmit), diminishing returns (`game/science.ts`)
+- [x] Contracts: orbit, land, altitude, science; offered in the Science tab, auto-completed in flight
+- [x] Tech tree (Science tab) unlocking roster ships and perks
 - [ ] Orbit map view with node handles, Ap/Pe markers, closest-approach markers
 - [ ] Rendezvous aids: target relative velocity, closest approach, "match velocity" SAS mode
 - [ ] Kerbal-style flight recorder / ghost replay of launches
+
+## Inspiration backlog (user: "other games", "Mass Effect")
+- [ ] Elite Dangerous: supercruise-style FSD option, fuel scooping at gas giants and stars, galaxy-map route plotter
+- [ ] Outer Wilds / Mass Effect: Codex + ship log that fills as you scan, visit and discover (shared system)
+- [ ] Mass Effect: orbital planet scan + probes revealing sites, resources and anomalies (feeds science and contracts)
+- [ ] Mass Effect: mass-relay gates as an optional fast-travel network beside continuous flight
+- [ ] Mass Effect: named crew with skills, loyalty missions and ship-deck conversations (crew count already in roster)
+- [ ] Mass Effect: Paragon / Renegade axis alongside faction reputation and law
+- [ ] X4: station building, trade-route automation, fleet orders
+- [ ] Space Engineers: block-based ship builder replacing primitives, grid damage
+- [ ] FTL / Starsector: crew stations and module damage in combat
