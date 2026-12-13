@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
 import { ROSTER, CLASS_NEEDS, qualifies, rosterById } from '@/lib/fly/ships/roster';
-import { buildShip, disposeShip, shipLength } from '@/lib/fly/ship/primitives';
+import { loadShipModel, type ShipModel } from '@/lib/fly/ship/models';
 import { FLEET, careerTier, shipById } from '@/lib/fly/game/fleet';
 import { ships } from '@/lib/fly/game/career';
 import { loadGame, saveGame } from '@/lib/fly/game/store';
@@ -22,6 +22,7 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
   const [msg, setMsg] = useState('');
   const [seqLabel, setSeqLabel] = useState(''); const play = useRef<(() => void) | null>(null); const skip = useRef<(() => void) | null>(null);
   const onLaunchRef = useRef(onLaunch); onLaunchRef.current = onLaunch;
+  const [real, setReal] = useState(false);
   const swap = useRef<((id: string) => void) | null>(null);
   const id = order[(i + order.length) % order.length], r = rosterById(id)!, f = shipById(id)!;
   const owned = save.hangar.owned.includes(id), selected = save.hangar.selected === id;
@@ -41,14 +42,14 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xffb040 })); pad.position.set(70, -7.5, 0); scene.add(pad);
       const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 12, 8), new THREE.MeshStandardMaterial({ color: 0x66d0ff })); hose.position.set(-10, -4, 0); hose.rotation.z = Math.PI / 2; scene.add(hose);
       let seqT = -1; play.current = () => { seqT = 0; }; skip.current = () => { seqT = totalSeconds(LAUNCH) + 1; };
-      const turn = new THREE.Group(); lift.add(turn); let cur: import('three').Group | null = null, radius = 16;
-      swap.current = (sid) => { if (cur) { turn.remove(cur); disposeShip(cur); } cur = buildShip(THREE, sid); const s = rosterById(sid); const L = s ? shipLength(s) : 12; const k = 22 / L; cur.scale.setScalar(k); radius = 22; turn.add(cur); };
+      const turn = new THREE.Group(); lift.add(turn); let cur: ShipModel | null = null, radius = 22, token = 0;
+      swap.current = (sid) => { const my = ++token; void loadShipModel(THREE, sid, 22).then((m) => { if (my !== token || !alive) { m.dispose(); return; } if (cur) { turn.remove(cur.root); cur.dispose(); } cur = m; turn.add(m.root); setReal(m.real); }); };
       swap.current(id);
       const resize = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
       const ro = new ResizeObserver(resize); ro.observe(el); resize();
       let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; if (seqT >= 0) { seqT += dt; const q = seqAt(LAUNCH, seqT); setSeqLabel((p) => (p === q.label ? p : q.label)); lift.position.set(70 * q.rail, 26 * q.lift, 0); arm.position.x = 22 - 12 * q.arm; hose.position.x = -10 - 8 * (1 - q.fuel); irisL.position.x = -17 - 18 * q.iris; irisR.position.x = 17 + 18 * q.iris; turn.rotation.y *= 1 - Math.min(1, dt * 2); if (q.done) { seqT = -1; setSeqLabel(''); onLaunchRef.current(); } } else turn.rotation.y += dt * 0.35; const lx = lift.position.x, ly = lift.position.y; cam.position.set(lx + radius * 1.4, ly + radius * 0.55, radius * 1.6); cam.lookAt(lx, ly - 1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
       const kd = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') setI((x) => x - 1); if (e.key === 'ArrowRight') setI((x) => x + 1); }; window.addEventListener('keydown', kd);
-      dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); if (cur) disposeShip(cur); renderer.dispose(); renderer.domElement.remove(); };
+      dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); token++; if (cur) cur.dispose(); renderer.dispose(); renderer.domElement.remove(); };
     })();
     return () => { alive = false; dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -65,7 +66,7 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
         <Text mt={1}>Cargo {r.cargoT} t · crew {r.crew} · Δv {(dv / 1000).toFixed(0)} km/s</Text>
         <Text>Slots: {Object.entries(r.slots).map(([k, v]) => `${k} ${v}`).join(' · ')}</Text>
         <Text mt={1} opacity={0.8}>Qualifies: {quals.length ? quals.join(', ') : 'none yet'}</Text>
-        <Text mt={1} opacity={0.7}>{f.blurb} Model: primitives (placeholder).</Text>
+        <Text mt={1} opacity={0.7}>{f.blurb} Model: {real ? 'built' : 'primitives (placeholder)'}.</Text>
         <Text mt={2} fontWeight={700}>{owned ? (selected ? 'Selected · owned' : 'Owned') : `${f.price.toLocaleString()} cr · tier ${f.tier}${tier < f.tier ? ' (locked)' : ''}`}</Text>
         <Flex gap={1} mt={1} wrap="wrap">
           {!owned && <Button size="xs" className="holo-btn" onClick={() => act((g) => ships.buy(g, id))} data-testid="yard-buy">Buy</Button>}

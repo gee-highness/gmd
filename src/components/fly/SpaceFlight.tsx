@@ -5,8 +5,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { buildShip, shipLength } from '@/lib/fly/ship/primitives';
-import { rosterById } from '@/lib/fly/ships/roster';
+import { loadShipModel } from '@/lib/fly/ship/models';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
 import { BODIES, type BodyId, airDensity, bodyById } from '@/lib/fly/worlds/bodies';
@@ -98,7 +97,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       }
       let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number } | null = null;
       const patchMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
-      const shipGroup = new THREE.Group(); const model = buildShip(THREE, shipId), vis = 16 / (rosterById(shipId) ? shipLength(rosterById(shipId)!) : 16); model.scale.setScalar(vis); shipGroup.add(model);
+      const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; shipGroup.add(m.root); });
       const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -8; shipGroup.add(plume); scene.add(shipGroup);
 
       // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -238,7 +237,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       };
       raf = requestAnimationFrame(loop);
       (window as unknown as { __space?: unknown }).__space = { s, get auto() { return auto; } };
-      dispose = () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); renderer.dispose(); canvas.remove(); act.current = null; };
+      dispose = () => { alive = false; shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); renderer.dispose(); canvas.remove(); act.current = null; };
     })();
     return () => { dead = true; dispose(); };
   }, [onBack, onEarth]);

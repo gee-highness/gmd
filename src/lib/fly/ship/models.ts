@@ -1,0 +1,19 @@
+// src/lib/fly/ship/models.ts
+// One entry for "the 3D model of ship X": the real built model where one exists (only the Kestrel today), primitives otherwise.
+// The returned group has the nose on +Z and is scaled so its length is `length` metres.
+import type * as T from 'three';
+import { buildShip, disposeShip, shipLength } from './primitives';
+import { rosterById } from '../ships/roster';
+type Three = typeof import('three');
+export interface ShipModel { root: T.Group; real: boolean; length: number; dispose(): void }
+export async function loadShipModel(THREE: Three, id: string, length?: number): Promise<ShipModel> {
+	const L0 = rosterById(id) ? shipLength(rosterById(id)!) : 12;
+	if (id === 'kestrel') {
+		const { buildKestrel } = await import('./kestrel'); const k = buildKestrel({ glass: 'simple', detail: 48, textures: true });
+		const wrap = new THREE.Group(); k.root.rotation.y = -Math.PI / 2; wrap.add(k.root); // the Kestrel is modelled nose along +X
+		const size = new THREE.Box3().setFromObject(wrap).getSize(new THREE.Vector3()); const k2 = (length ?? L0) / Math.max(0.001, size.z); wrap.scale.setScalar(k2);
+		return { root: wrap, real: true, length: length ?? L0, dispose: () => k.dispose() };
+	}
+	const g = buildShip(THREE, id); const k2 = (length ?? L0) / L0; g.scale.setScalar(k2);
+	return { root: g, real: false, length: length ?? L0, dispose: () => disposeShip(g) };
+}
