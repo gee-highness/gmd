@@ -149,7 +149,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       }
       let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number } | null = null;
       const patchMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
-      const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; m.setGear(0); shipGroup.add(m.root); });
+      let foot = 0; const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; foot = m.foot; m.setGear(0); shipGroup.add(m.root); });
       const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -8; shipGroup.add(plume); scene.add(shipGroup);
 
       // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           }
           if (patch) {
             const tp = (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, M = bodyFrame(s.ref as BodyId, s.jd), mv = (v: V3): V3 => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
-            const R = radiusOf(s.ref), c = mv([tp.up[0] * (R + tp.centreHeight), tp.up[1] * (R + tp.centreHeight), tp.up[2] * (R + tp.centreHeight)]);
+            const R = radiusOf(s.ref) - foot, c = mv([tp.up[0] * (R + tp.centreHeight), tp.up[1] * (R + tp.centreHeight), tp.up[2] * (R + tp.centreHeight)]);
             patch.mesh.position.set(...C([c[0] - s.pos[0], c[1] - s.pos[1], c[2] - s.pos[2]]));
             patch.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...C(mv(tp.east))), new THREE.Vector3(...C(mv(tp.north))), new THREE.Vector3(...C(mv(tp.up))))); patch.mesh.visible = true;
           }
@@ -307,7 +307,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         const dayF = sf ? Math.min(1, Math.max(0, (dot(unit(s.pos), unit(sunRel)) + 0.1) * 3)) : 0, skyC = refB ? refB.sky : [0, 0, 0];
         renderer.setClearColor(new THREE.Color(skyC[0] * skyF * dayF, skyC[1] * skyF * dayF, skyC[2] * skyF * dayF), 1); starMat.opacity = 1 - Math.min(1, skyF * dayF * 1.4);
         // ship + camera
-        shipGroup.quaternion.copy(att); const thr = throttle * (s.ship.fuelKg > 0 ? 1 : 0); plume.scale.set(1, 1, 0.1 + thr * 9); plume.visible = thr > 0.01;
+        shipModel?.setGear(sf && sf.alt < 80 ? 1 : 0); shipGroup.quaternion.copy(att); const thr = throttle * (s.ship.fuelKg > 0 ? 1 : 0); plume.scale.set(1, 1, 0.1 + thr * 9); plume.visible = thr > 0.01;
         const back = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(camDist).applyQuaternion(att);
         camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(att); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
         stars.position.set(0, 0, 0); (stars.geometry as import('three').BufferGeometry).boundingSphere = null; stars.position.copy(camera.position);
