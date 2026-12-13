@@ -383,5 +383,5 @@ Each item lists the phase that should own it.
 
 ## Choice and cast (user: "20-50 ships, many ways to play, use Shesha's NPCs")
 - [x] 51 original ships across 10 careers (added covert, civic, frontier) with primitive models and play-style tags (`STYLE_OF`, `byStyle`)
-- [x] 12-person NPC cast on Shesha's V-Me bodies (`npc/cast.ts`, `public/fly/people/*.glb`), a dealer per ship shown in 3D in the ship yard with a line
+- [x] 13-person international NPC cast (realistic mixed names) on Shesha's V-Me bodies (`npc/cast.ts`, `public/fly/people/*.glb`), a dealer per ship shown in 3D in the ship yard with a line
 - [ ] NPCs as mission givers, crew and pilots in contracts and the Vault; walk-cycle idle animation
