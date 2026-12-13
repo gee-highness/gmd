@@ -20,6 +20,7 @@
     "@chakra-ui/styled-system": "^2.12.0",
     "@chakra-ui/system": "^2.6.2",
     "@chakra-ui/theme-tools": "^2.2.6",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@emotion/react": "^11.11.1",
     "@emotion/styled": "^11.11.1",
     "@sanity/image-url": "^1.1.0",

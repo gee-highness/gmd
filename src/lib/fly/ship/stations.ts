@@ -30,3 +30,18 @@ export function buildStation(THREE: Three, kind: StationKind): T.Group {
 	const pad = add(new THREE.TorusGeometry(Math.max(10, collarZ(kind) / 3), 1.2, 6, 24), glow, 0, 0, collarZ(kind)); pad.name = 'collar';
 	return g;
 }
+
+/** Collision proxies per kind (station frame, +Z toward the docking collar). The collar mouth is left open so ships can dock. */
+import type { StaticPart } from '../physics/world';
+export function stationColliders(kind: StationKind): StaticPart[] {
+	const P: StaticPart[] = [];
+	const hub = (r: number, len: number, z = 0) => P.push({ shape: { kind: 'cylinderZ', r, halfLen: len / 2 }, pos: [0, 0, z] });
+	if (kind === 'ring') { hub(22, 90); const n = 24, R = 120; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; P.push({ shape: { kind: 'ball', r: 8 }, pos: [Math.cos(a) * R, Math.sin(a) * R, 0] }); } for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4, c = Math.cos(a), sn = Math.sin(a); for (const t of [-90, -60, -30, 30, 60, 90]) P.push({ shape: { kind: 'ball', r: 4 }, pos: [c * t, sn * t, 0] }); } }
+	if (kind === 'hub') { P.push({ shape: { kind: 'ball', r: 28 }, pos: [0, 0, 0] }, { shape: { kind: 'box', h: [45, 1, 20] }, pos: [70, 0, -10] }, { shape: { kind: 'box', h: [45, 1, 20] }, pos: [-70, 0, -10] }); hub(14, 80); }
+	if (kind === 'truss') { P.push({ shape: { kind: 'box', h: [7, 7, 80] }, pos: [0, 0, 0] }, { shape: { kind: 'box', h: [40, 1, 15] }, pos: [60, 0, -50] }, { shape: { kind: 'box', h: [40, 1, 15] }, pos: [-60, 0, -50] }); hub(18, 40, 40); }
+	if (kind === 'depot') { for (let i = 0; i < 4; i++) P.push({ shape: { kind: 'ball', r: 18 }, pos: [((i % 2) - 0.5) * 44, (Math.floor(i / 2) - 0.5) * 44, -10] }); hub(10, 100); }
+	if (kind === 'drydock') { P.push({ shape: { kind: 'box', h: [3, 35, 75] }, pos: [45, 0, 0] }, { shape: { kind: 'box', h: [3, 35, 75] }, pos: [-45, 0, 0] }, { shape: { kind: 'box', h: [50, 2, 75] }, pos: [0, 33, 0] }); hub(16, 20, 55); }
+	if (kind === 'tether') { hub(30, 70); P.push({ shape: { kind: 'box', h: [1, 200, 1] }, pos: [0, -200, 0] }); }
+	if (kind === 'market') { P.push({ shape: { kind: 'ball', r: 40 }, pos: [0, 0, 0] }); hub(10, 60, 30); }
+	return P;
+}
