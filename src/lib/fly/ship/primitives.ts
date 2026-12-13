@@ -2,6 +2,7 @@
 // Placeholder 3D models for every roster ship, built only from three.js primitives (docs/fly/16). Nose points +Z, up is +Y, engines at -Z.
 // Replace per ship with a real model later: `buildShip` is the only entry point the game uses. Dimensions are metres.
 import type * as T from 'three';
+import { pbrMaterial, scaleUV } from '../gfx/pbr';
 import { rosterById, type RosterShip } from '../ships/roster';
 
 type Three = typeof import('three');
@@ -43,9 +44,9 @@ export const lookOf = (s: RosterShip): Look => LOOKS[s.id] ?? { hull: s.size >= 
 export function buildShip(THREE: Three, id: string): T.Group {
 	const s = rosterById(id); const g = new THREE.Group(); g.name = `ship:${id}`; if (!s) return g;
 	const L = shipLength(s), look = lookOf(s); const W = L * (look.hull === 'wing' ? 1.1 : look.hull === 'saucer' ? 0.9 : look.hull === 'box' ? 0.45 : 0.28);
-	const hullM = new THREE.MeshStandardMaterial({ color: look.colour, metalness: 0.6, roughness: 0.45 }), darkM = new THREE.MeshStandardMaterial({ color: 0x2a3038, metalness: 0.5, roughness: 0.6 });
+	const hullM = pbrMaterial(THREE, 'hullPanel', { size: 512, tint: look.colour }).material, darkM = pbrMaterial(THREE, 'darkMetal', { size: 512 }).material; const tile = Math.max(1, L * 0.3);
 	const glassM = new THREE.MeshStandardMaterial({ color: 0x88ddff, metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.7 }), glowM = new THREE.MeshBasicMaterial({ color: 0x9fe8ff }), accentM = new THREE.MeshStandardMaterial({ color: 0xff8a3a, metalness: 0.3, roughness: 0.5 });
-	const add = (geo: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); g.add(mesh); return mesh; };
+	const add = (geo: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const mesh = new THREE.Mesh(scaleUV(geo, tile), m); mesh.position.set(x, y, z); g.add(mesh); return mesh; };
 	const rz = (geo: T.BufferGeometry) => geo.rotateX(Math.PI / 2); // cylinders/cones along +Z
 	// hull
 	switch (look.hull) {

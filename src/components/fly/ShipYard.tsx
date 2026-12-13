@@ -13,6 +13,7 @@ import { ships } from '@/lib/fly/game/career';
 import { loadGame, saveGame } from '@/lib/fly/game/store';
 import { deepSpaceShip } from '@/lib/fly/sim/handoff';
 import { LAUNCH, seqAt, totalSeconds } from '@/lib/fly/game/launchseq';
+import { setupLook, type EnvHandle } from '@/lib/fly/gfx/env';
 import { buildElevator, siren, LIFT_SCALE as K } from './elevator';
 import { G0 } from '@/lib/fly/sim/spaceflight';
 
@@ -39,7 +40,7 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
       const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0818); scene.fog = new THREE.Fog(0x0b0818, 70 * K, 260 * K);
       const cam = new THREE.PerspectiveCamera(40, 1, 0.5, 600 * K);
       scene.add(new THREE.HemisphereLight(0xffe0b8, 0x2a1c3a, 0.8)); const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(10, 20, 14); scene.add(key);
-      const elev = buildElevator(THREE, scene); let stopSiren: (() => void) | null = null;
+      let envH: EnvHandle | null = null; void setupLook(THREE, renderer, scene, { intensity: 0.45, exposure: 1.0 }).then((h) => { if (alive) envH = h; else h.dispose(); }); const elev = buildElevator(THREE, scene); let stopSiren: (() => void) | null = null;
       const lift = new THREE.Group(); scene.add(lift); const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 14), new THREE.MeshStandardMaterial({ color: 0xff8a3a })); arm.position.set(10 * K, 6 * K, 0); arm.scale.setScalar(K); scene.add(arm);
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xffb040 })); pad.position.set(70 * K, -0.15, 0); pad.scale.set(K, 1, K); scene.add(pad);
       const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 12, 8), new THREE.MeshStandardMaterial({ color: 0x66d0ff })); hose.position.set(-10 * K, elev.platformY(0) + 3 * K, 0); hose.scale.setScalar(K); hose.rotation.z = Math.PI / 2; scene.add(hose);
@@ -54,7 +55,7 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
       const ro = new ResizeObserver(resize); ro.observe(el); resize();
       let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; let warn = false, lv = 0, hv = 0, rl = 0; if (seqT >= 0) { seqT += dt; const q = seqAt(LAUNCH, seqT); setSeqLabel((p) => (p === q.label ? p : q.label)); lv = q.lift; hv = q.iris; rl = q.rail; warn = q.id === 'warn' || q.id === 'hatch' || q.id === 'lift' || q.id === 'settle'; arm.position.x = (22 - 12 * q.arm) * K; hose.position.x = (-10 - 8 * (1 - q.fuel)) * K; turn.rotation.y *= 1 - Math.min(1, dt * 2); if (q.done) { seqT = -1; setSeqLabel(''); stopSiren?.(); stopSiren = null; onLaunchRef.current(); } } else turn.rotation.y += dt * 0.35; elev.update(lv, hv, t, warn); const py = elev.platformY(lv); lift.position.set(70 * K * rl, py + foot, 0); arm.position.y = py + 6 * K; hose.position.y = py + 3 * K; const lx = lift.position.x, ly = lift.position.y, shake = warn && lv > 0 && lv < 1 ? 0.06 * radius / 22 : 0; cam.position.set(lx + radius * 1.4 + (Math.random() - 0.5) * shake, ly + radius * 0.55 + (Math.random() - 0.5) * shake, radius * 1.6); cam.lookAt(lx, ly - 1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
       const kd = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') setI((x) => x - 1); if (e.key === 'ArrowRight') setI((x) => x + 1); }; window.addEventListener('keydown', kd);
-      dispose = () => { stopSiren?.(); elev.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); token++; if (cur) cur.dispose(); renderer.dispose(); renderer.domElement.remove(); };
+      dispose = () => { envH?.dispose(); stopSiren?.(); elev.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); token++; if (cur) cur.dispose(); renderer.dispose(); renderer.domElement.remove(); };
     })();
     return () => { alive = false; dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

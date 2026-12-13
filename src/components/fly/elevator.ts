@@ -2,35 +2,37 @@
 // square shaft on hydraulic pistons while amber beacons sweep and chase lights run, two hatch leaves slide apart overhead first,
 // and the ship rolls off onto the surface rail. Pure three.js, driven by one call per frame: update(lift, hatch, time, warn).
 import type * as THREE_NS from 'three';
+import { pbrMaterial, scaleUV, type SurfaceKind } from '@/lib/fly/gfx/pbr';
 type T = typeof THREE_NS;
 export const SHAFT = { half: 20, depth: 30, deckTop: -0.05, bay: -30, platform: 36 } as const;
 export interface Elevator { platform: THREE_NS.Group; update(lift: number, hatch: number, t: number, warn: boolean): void; platformY(lift: number): number; dispose(): void }
-const stripes = (THREE: T, a = '#ffc21a', b = '#15110a') => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = b; g.fillRect(0, 0, 128, 128); g.fillStyle = a; for (let i = -128; i < 256; i += 32) { g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 16, 128); g.lineTo(i + 144, 0); g.lineTo(i + 128, 0); g.closePath(); g.fill(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 /** Scale of the lift: 5x the base shaft = a 180 m platform, enough for a 160 m S4 capital ship with room to spare. */
 export const LIFT_SCALE = 5;
 export function buildElevator(THREE: T, scene: THREE_NS.Scene): Elevator {
 	const k = LIFT_SCALE, root = new THREE.Group(); root.scale.setScalar(k); scene.add(root);
 	const { half, depth, deckTop, bay, platform: P } = SHAFT, own: { dispose(): void }[] = [], add = <O extends THREE_NS.Object3D>(o: O) => { root.add(o); return o; };
-	const hz = stripes(THREE), metal = new THREE.MeshStandardMaterial({ color: 0x2b2f3d, metalness: 0.8, roughness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x12141d, metalness: 0.6, roughness: 0.6, side: THREE.DoubleSide }), glow = new THREE.MeshBasicMaterial({ color: 0xffb454 });
-	own.push(hz, metal, dark, glow);
-	const hzMat = (rx: number, ry: number) => { const t = hz.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.2 }); };
+	const pb = (k: SurfaceKind, o: Parameters<typeof pbrMaterial>[2] = {}) => { const r = pbrMaterial(THREE, k, { size: 512, ...o }); own.push(r); return r.material; };
+	const conc = pb('concrete', { color: 0xd8d2ca }), plate = pb('diamondPlate', { color: 0xc9d0dc }), dark = pb('darkMetal'), steel = pb('brushedSteel', { color: 0xb4bcc8 }), haz = pb('hazard', { tint: 0xf2b418 }); dark.side = THREE.DoubleSide;
+	const glow = new THREE.MeshBasicMaterial({ color: 0xffb454 }), metal = steel; own.push(glow);
+
+	const hzMat = (_rx: number, _ry: number) => haz;
 	// Surface slab with a square opening (four strips) and a hazard frame around it.
-	const slab = (x: number, z: number, w: number, d: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1, d), metal); m.position.set(x, deckTop - 0.5, z); add(m); };
+	const slab = (x: number, z: number, w: number, d: number) => { const m = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(w, 1, d), 1.4), conc); m.position.set(x, deckTop - 0.5, z); add(m); };
 	const S = 160; slab(0, -(half + S / 2), S * 2, S); slab(0, half + S / 2, S * 2, S); slab(-(half + S / 2), 0, S, half * 2); slab(half + S / 2, 0, S, half * 2);
-	for (const [x, z, w, d] of [[0, -half - 1.5, half * 2 + 6, 3], [0, half + 1.5, half * 2 + 6, 3], [-half - 1.5, 0, 3, half * 2], [half + 1.5, 0, 3, half * 2]] as const) { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), hzMat(w / 6, d / 6)); f.rotation.x = -Math.PI / 2; f.position.set(x, deckTop + 0.02, z); add(f); }
+	for (const [x, z, w, d] of [[0, -half - 1.5, half * 2 + 6, 3], [0, half + 1.5, half * 2 + 6, 3], [-half - 1.5, 0, 3, half * 2], [half + 1.5, 0, 3, half * 2]] as const) { const f = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(w, d), 1.5), hzMat(w / 6, d / 6)); f.rotation.x = -Math.PI / 2; f.position.set(x, deckTop + 0.02, z); add(f); }
 	// Hatch leaves: two heavy plates that slide apart.
-	const leafG = new THREE.BoxGeometry(half + 0.4, 0.8, half * 2 + 0.4), leafL = new THREE.Mesh(leafG, metal), leafR = new THREE.Mesh(leafG, metal); leafL.position.y = leafR.position.y = deckTop + 0.45; add(leafL); add(leafR);
-	for (const leaf of [leafL, leafR]) { const e = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, half * 2 + 0.4), hzMat(0.3, 6)); e.position.x = leaf === leafL ? half / 2 : -half / 2; leaf.add(e); }
+	const leafG = scaleUV(new THREE.BoxGeometry(half + 0.4, 0.8, half * 2 + 0.4), 0.9), leafL = new THREE.Mesh(leafG, plate), leafR = new THREE.Mesh(leafG, plate); leafL.position.y = leafR.position.y = deckTop + 0.45; add(leafL); add(leafR);
+	for (const leaf of [leafL, leafR]) { const e = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(1.6, 0.9, half * 2 + 0.4), 1.5), hzMat(0.3, 6)); e.position.x = leaf === leafL ? half / 2 : -half / 2; leaf.add(e); }
 	// Shaft walls (the two walls facing the camera are left out as a cutaway), guide rails and light strips.
-	const wallH = Math.abs(bay) + 1; for (const [x, z, ry] of [[-half, 0, Math.PI / 2], [0, -half, 0]] as const) { const w = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, wallH), dark); w.position.set(x, bay / 2 - 0.5, z); w.rotation.y = ry; add(w); for (let k = -3; k <= 3; k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.4 : 0.4, wallH, 0.4), metal); r.position.set(x + (ry ? 0.3 : k * 5.5), bay / 2 - 0.5, z + (ry ? k * 5.5 : 0.3)); add(r); } for (let y = deckTop - 2; y > bay; y -= 4) { const l = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.2 : 1.6, 0.25, ry ? 1.6 : 0.2), glow); l.position.set(x + (ry ? 0.35 : 0), y, z + (ry ? 0 : 0.35)); add(l); } }
-	const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 1, half * 2), metal); bayFloor.position.y = bay - 0.5; add(bayFloor);
+	const wallH = Math.abs(bay) + 1; for (const [x, z, ry] of [[-half, 0, Math.PI / 2], [0, -half, 0]] as const) { const w = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(half * 2, wallH), 1.2), dark); w.position.set(x, bay / 2 - 0.5, z); w.rotation.y = ry; add(w); for (let k = -3; k <= 3; k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.4 : 0.4, wallH, 0.4), metal); r.position.set(x + (ry ? 0.3 : k * 5.5), bay / 2 - 0.5, z + (ry ? k * 5.5 : 0.3)); add(r); } for (let y = deckTop - 2; y > bay; y -= 4) { const l = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.2 : 1.6, 0.25, ry ? 1.6 : 0.2), glow); l.position.set(x + (ry ? 0.35 : 0), y, z + (ry ? 0 : 0.35)); add(l); } }
+	const bayFloor = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(half * 2, 1, half * 2), 0.9), plate); bayFloor.position.y = bay - 0.5; add(bayFloor);
 	const bayRing = new THREE.Mesh(new THREE.TorusGeometry(half * 0.7, 0.18, 8, 48), glow); bayRing.rotation.x = Math.PI / 2; bayRing.position.y = bay + 0.1; add(bayRing);
 	// Platform: deck, hazard border, skirt, four hydraulic pistons, corner beacons and chase lights.
 	const plat = new THREE.Group(); root.add(plat);
-	const deck = new THREE.Mesh(new THREE.BoxGeometry(P, 1.2, P), metal); deck.position.y = deckTop - 0.6; plat.add(deck);
-	for (const [x, z, w, d] of [[0, -P / 2 + 1.2, P - 1, 2.4], [0, P / 2 - 1.2, P - 1, 2.4], [-P / 2 + 1.2, 0, 2.4, P - 5], [P / 2 - 1.2, 0, 2.4, P - 5]] as const) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d), hzMat(w / 5, d / 5)); b.rotation.x = -Math.PI / 2; b.position.set(x, deckTop + 0.02, z); plat.add(b); }
-	const skirt = new THREE.Mesh(new THREE.BoxGeometry(P + 0.4, 2.4, P + 0.4), dark); skirt.position.y = deckTop - 2.2; plat.add(skirt);
-	const pistons: THREE_NS.Mesh[] = [], pg = new THREE.CylinderGeometry(0.9, 0.9, 1, 12), pm = new THREE.MeshStandardMaterial({ color: 0xb8bfcc, metalness: 0.9, roughness: 0.25 }); own.push(pg, pm);
+	const deck = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(P, 1.2, P), 0.9), plate); deck.position.y = deckTop - 0.6; plat.add(deck);
+	for (const [x, z, w, d] of [[0, -P / 2 + 1.2, P - 1, 2.4], [0, P / 2 - 1.2, P - 1, 2.4], [-P / 2 + 1.2, 0, 2.4, P - 5], [P / 2 - 1.2, 0, 2.4, P - 5]] as const) { const b = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(w, d), 1.5), hzMat(w / 5, d / 5)); b.rotation.x = -Math.PI / 2; b.position.set(x, deckTop + 0.02, z); plat.add(b); }
+	const skirt = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(P + 0.4, 2.4, P + 0.4), 0.8), dark); skirt.position.y = deckTop - 2.2; plat.add(skirt);
+	const pistons: THREE_NS.Mesh[] = [], pg = new THREE.CylinderGeometry(0.9, 0.9, 1, 12), pm = new THREE.MeshStandardMaterial({ color: 0xd4dae4, metalness: 1, roughness: 0.18, roughnessMap: (steel as THREE_NS.MeshStandardMaterial).roughnessMap, normalMap: (steel as THREE_NS.MeshStandardMaterial).normalMap }); own.push(pg, pm);
 	for (const [x, z] of [[-13, -13], [13, -13], [-13, 13], [13, 13]] as const) { const p = new THREE.Mesh(pg, pm); p.position.x = x; p.position.z = z; add(p); pistons.push(p); }
 	const beacons: { head: THREE_NS.Mesh; cone: THREE_NS.Mesh }[] = [], coneG = new THREE.ConeGeometry(4, 14, 16, 1, true), coneM = new THREE.MeshBasicMaterial({ color: 0xffb454, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }); own.push(coneG, coneM);
 	for (const [x, z] of [[-P / 2 + 1, -P / 2 + 1], [P / 2 - 1, -P / 2 + 1], [-P / 2 + 1, P / 2 - 1], [P / 2 - 1, P / 2 - 1]] as const) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.6, 8), metal); post.position.set(x, deckTop + 1.3, z); plat.add(post); const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff9a2e })); head.position.set(x, deckTop + 2.8, z); plat.add(head); const cone = new THREE.Mesh(coneG, coneM); cone.rotation.z = Math.PI / 2; cone.position.set(x, deckTop + 2.8, z); const pivot = new THREE.Group(); pivot.position.set(x, deckTop + 2.8, z); cone.position.set(7, 0, 0); pivot.add(cone); plat.add(pivot); beacons.push({ head, cone: pivot as unknown as THREE_NS.Mesh }); }

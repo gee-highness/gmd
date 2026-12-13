@@ -3,6 +3,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { BufferAttribute } from 'three';
+import { sharedTextures } from '@/lib/fly/gfx/pbr';
 import { Box, Button, Checkbox, Flex, HStack, Text, VisuallyHidden } from '@chakra-ui/react';
 import { FiArrowLeft } from 'react-icons/fi';
 import { usePadFrames } from '@/components/input/usePad';
@@ -116,11 +117,9 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
         }
         tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
         tg.computeVertexNormals();
-        // A faint 10 m grid texture gives a sense of speed near the ground.
-        const gc = document.createElement('canvas'); gc.width = gc.height = 256;
-        const g2 = gc.getContext('2d')!; g2.fillStyle = '#fff'; g2.fillRect(0, 0, 256, 256); g2.strokeStyle = 'rgba(0,0,0,0.16)'; g2.lineWidth = 3; g2.strokeRect(0, 0, 256, 256);
-        const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(SIZE / 10, SIZE / 10); gt.anisotropy = 4; gt.colorSpace = THREE.SRGBColorSpace;
-        const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt, roughness: 0.95, metalness: 0 }));
+        // Real ground: soil albedo + normal + roughness detail (tiled every 6 m) over the terrain's vertex colours.
+        const gtx = sharedTextures(THREE, 'soil', { size: 512, repeat: SIZE / 6 });
+        const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, map: gtx.map, normalMap: gtx.normalMap, roughnessMap: gtx.roughnessMap, roughness: 1, metalness: 0 }));
         tm.receiveShadow = true; scene.add(tm);
         // Landing pad marks.
         const padMat = new THREE.MeshBasicMaterial({ color: 0xffa23a, toneMapped: false });
@@ -215,7 +214,7 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
         setReady(true);
         cleanup = () => {
           cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
-          actions.current = null; model.dispose(); trackObject(tracker, scene, 'arena'); tracker.track(gt, 'arena', 'texture'); tracker.disposeAll(); pmrem.dispose(); renderer.dispose(); canvas.remove();
+          actions.current = null; model.dispose(); trackObject(tracker, scene, 'arena'); tracker.disposeAll(); pmrem.dispose(); renderer.dispose(); canvas.remove();
         };
       } catch (e) {
         setError(e instanceof Error ? e.message : 'The flight arena could not start on this device.');

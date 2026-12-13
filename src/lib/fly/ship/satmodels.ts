@@ -2,13 +2,14 @@
 // Primitive models for the satellite catalogue and debris, built at unit scale (about 1 long on z) so the scene scales them to their size. Each recognisable
 // object has its own silhouette (ISS truss and arrays, Hubble tube, GPS bus, geostationary dishes, rocket bodies, shredded panels) instead of one generic box.
 import type * as T from 'three';
+import { pbrMaterial, scaleUV } from '../gfx/pbr';
 type Three = typeof import('three');
 export const modelKey = (satId: string | null, kind: string): string => satId ?? kind;
 export function buildSatModel(THREE: Three, key: string): T.Group {
-	const g = new THREE.Group(), mat = (c: number, m = 0.6, r = 0.4, e = 0) => new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r, emissive: e });
+	const g = new THREE.Group(), mat = (c: number, m = 0.6, r = 0.4, e = 0) => { const metallic = m >= 0.7; const o = pbrMaterial(THREE, metallic ? 'brushedSteel' : 'hullPanel', { size: 512, tint: c, color: metallic ? c : 0xffffff, params: { emissive: e } }).material; if (e) o.emissiveIntensity = 0.6; void r; return o; };
 	const metal = mat(0xcfd6de), gold = mat(0xd8b060, 0.8, 0.3), dark = mat(0x2a2f38), panel = mat(0x23407a, 0.8, 0.25, 0x0a1a30), white = mat(0xf2f2f2, 0.2, 0.6), rust = mat(0x6a5a50, 0.3, 0.8), burnt = mat(0x3a3430, 0.2, 0.9);
-	const box = (w: number, h: number, d: number, m: T.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
-	const cyl = (r: number, len: number, m: T.Material, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'z') => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), m); if (axis === 'z') o.rotation.x = Math.PI / 2; if (axis === 'x') o.rotation.z = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
+	const box = (w: number, h: number, d: number, m: T.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(w, h, d), 2), m); o.position.set(x, y, z); g.add(o); return o; };
+	const cyl = (r: number, len: number, m: T.Material, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'z') => { const o = new THREE.Mesh(scaleUV(new THREE.CylinderGeometry(r, r, len, 16), 2), m); if (axis === 'z') o.rotation.x = Math.PI / 2; if (axis === 'x') o.rotation.z = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
 	const dish = (r: number, m: T.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), m); o.rotation.x = -Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
 	const sphere = (r: number, m: T.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); o.position.set(x, y, z); g.add(o); return o; };
 	switch (key) {

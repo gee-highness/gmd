@@ -5,6 +5,7 @@
 // (flagged, so the HUD can say terrain data is offline instead of silently lying).
 
 import * as THREE from 'three';
+import { sharedTextures } from '../gfx/pbr';
 import { type TileId, deg, geodeticToEcef, lonLatToTile, rad, tileKey, type Vec3, parentOf } from './geo';
 import { type SelectedTile, selectTiles } from './quadtree';
 import { type HeightTile, TerrainField } from './terrarium';
@@ -81,7 +82,10 @@ export class EarthManager {
 		const cheap = !!opts.cheapMaterials;
 		const make = (roughness: number, back: boolean): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial => {
 			const common = { vertexColors: true, side: THREE.FrontSide, polygonOffset: back, polygonOffsetFactor: back ? 3 : 0, polygonOffsetUnits: back ? 3 : 0 };
-			return cheap ? new THREE.MeshLambertMaterial(common) : new THREE.MeshStandardMaterial({ ...common, roughness, metalness: 0 });
+			if (cheap) return new THREE.MeshLambertMaterial(common);
+			const m = new THREE.MeshStandardMaterial({ ...common, roughness, metalness: 0 });
+			if (roughness > 0.5) { const dt = sharedTextures(THREE, 'soil', { size: 256, repeat: 48 }); m.normalMap = dt.normalMap; m.normalScale.set(0.6, 0.6); } // fine ground relief under the imagery
+			return m;
 		};
 		// "back" variants are used for coarse ancestors shown in place of a tile that is still loading: pushed behind the finer neighbours.
 		return { land: make(0.96, false), sea: make(0.12, false), landBack: make(0.96, true), seaBack: make(0.12, true) };

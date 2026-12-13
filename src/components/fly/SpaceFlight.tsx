@@ -31,6 +31,8 @@ import { Governor, tierById } from '@/lib/fly/quality';
 import { hit as sysHit, quadOf, newSystems, stepSystems, engineFactor, repair, type Systems } from '@/lib/fly/ship/systems';
 import { rosterById as rosterOf } from '@/lib/fly/ships/roster';
 import { buildStation, stationColliders, stationFor } from '@/lib/fly/ship/stations';
+import { sharedTextures } from '@/lib/fly/gfx/pbr';
+import { setupLook } from '@/lib/fly/gfx/env';
 import { loadShipModel } from '@/lib/fly/ship/models';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
 import { installErrorLog } from '@/lib/fly/errorlog';
@@ -84,6 +86,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 1e9);
+      let envH: { dispose(): void } | null = null; void setupLook(THREE, renderer, scene, { intensity: 0.25, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
       const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
       fit(); const ro = new ResizeObserver(fit); ro.observe(el);
 
@@ -134,7 +137,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128; { const g = glowCv.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.15, 'rgba(255,220,150,.55)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); scene.add(glow);
       const textures = new Map<string, import('three').Texture>();
-      const texFor = (id: BodyId) => { let t = textures.get(id); if (!t) { const w = 192, h = 96, px = bodyTexture(id, w, h); t = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; textures.set(id, t); } return t; };
+      const texFor = (id: BodyId) => { let t = textures.get(id); if (!t) { const w = 768, h = 384, px = bodyTexture(id, w, h); t = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; textures.set(id, t); } return t; };
       const atmMat = (col: number[]) => new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { col: { value: new THREE.Color(col[0], col[1], col[2]) }, sunV: { value: new THREE.Vector3(1, 0, 0) } },
         vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; varying vec3 vV;\nvoid main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = mv.xyz; gl_Position = projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
@@ -292,7 +295,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
             patchAt = tms; const tp = terrainPatch(s.ref as BodyId, sf.lat, sf.lon, half, 65, 0.0004);
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tp.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(tp.uv, 2)); g.setIndex(new THREE.BufferAttribute(tp.idx, 1)); g.computeVertexNormals();
             if (patch) { scene.remove(patch.mesh); patch.mesh.geometry.dispose(); }
-            patchMat.map = texFor(s.ref as BodyId); patchMat.needsUpdate = true; const mesh = new THREE.Mesh(g, patchMat); mesh.frustumCulled = false; scene.add(mesh); patch = { mesh, id: s.ref as BodyId, lat: sf.lat, lon: sf.lon, half };
+            patchMat.map = texFor(s.ref as BodyId); { const rb = radiusOf(s.ref), dk = s.ref === 'Mars' || s.ref === 'Mercury' ? 'rock' :  'regolith', dt = sharedTextures(THREE, dk, { size: 512, repeat: Math.round((2 * Math.PI * rb) / 400) }); patchMat.normalMap = dt.normalMap; patchMat.roughnessMap = dt.roughnessMap; patchMat.normalScale.set(0.8, 0.8); } patchMat.needsUpdate = true; const mesh = new THREE.Mesh(g, patchMat); mesh.frustumCulled = false; scene.add(mesh); patch = { mesh, id: s.ref as BodyId, lat: sf.lat, lon: sf.lon, half };
             (patch as unknown as { tp: typeof tp }).tp = tp;
           }
           if (patch) {
@@ -328,7 +331,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       };
       raf = requestAnimationFrame(loop);
       (window as unknown as { __space?: unknown }).__space = { debrisAt: (i: number) => { const d = debrisField()[i], st = debrisState(d, s.jd, muOf('Earth')); return { pos: st.pos, vel: st.vel }; }, get camDir() { const v = new THREE.Vector3(); camera.getWorldDirection(v); const r = new THREE.Vector3().crossVectors(v, camera.up).normalize(); return { f: [v.x, v.y, v.z], r: [r.x, r.y, r.z] }; }, get satView() { return satPool.filter((e) => e.g.visible).map((e) => [e.g.position.x, e.g.position.y, e.g.position.z, e.g.scale.x]); }, satAt: (id: string, dx = 0) => { const pl = placed.find((q) => q.sat.id === id); if (!pl) return null; const st = stateOf(pl, s.jd, muOf(s.ref)); return { pos: [st.pos[0] + dx, st.pos[1], st.pos[2]], vel: st.vel }; }, s, get auto() { return auto; }, stnAt, stn, get sys() { return sys; } };
-      dispose = () => { alive = false; fx.dispose(); phys.world?.dispose(); shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); renderer.dispose(); canvas.remove(); act.current = null; };
+      dispose = () => { alive = false; fx.dispose(); phys.world?.dispose(); shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); envH?.dispose(); renderer.dispose(); canvas.remove(); act.current = null; };
     })();
     return () => { dead = true; dispose(); };
   }, [onBack, onEarth]);

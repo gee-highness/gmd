@@ -13,6 +13,7 @@
 // `stats()` so tests can hold it to its size and triangle budget (docs/fly/11-ship-roster.md §4).
 
 import * as THREE from 'three';
+import { sharedTextures } from '../gfx/pbr';
 import { loft, wingSlab, triangles, type Section } from './loft';
 import { slew, type PodTarget } from './pods';
 
@@ -48,39 +49,20 @@ export interface KestrelModel {
 // --- palette ------------------------------------------------------------------------------------
 const WHITE = 0xe9ecee, GRAPHITE = 0x2a2d33, STEEL = 0x8e949c, AMBER = 0xffa23a;
 
-/** Panel-line texture for the white pods: a faint grid of seams and a few rivet dots. Browser only. */
-function panelTexture(): THREE.Texture | null {
-	if (typeof document === 'undefined') return null;
-	const c = document.createElement('canvas');
-	c.width = 1024; c.height = 512;
-	const g = c.getContext('2d');
-	if (!g) return null;
-	g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
-	g.strokeStyle = 'rgba(40,46,56,0.55)'; g.lineWidth = 2;
-	for (let i = 0; i <= 12; i++) { g.beginPath(); g.moveTo((i / 12) * c.width, 0); g.lineTo((i / 12) * c.width, c.height); g.stroke(); }
-	for (const y of [0.18, 0.5, 0.82]) { g.beginPath(); g.moveTo(0, y * c.height); g.lineTo(c.width, y * c.height); g.stroke(); }
-	g.fillStyle = 'rgba(40,46,56,0.45)';
-	for (let i = 0; i < 12; i++) for (const y of [0.18, 0.5, 0.82]) { g.beginPath(); g.arc(((i + 0.5) / 12) * c.width, y * c.height + 8, 2.2, 0, 7); g.fill(); }
-	const t = new THREE.CanvasTexture(c);
-	t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
-	return t;
-}
-
 export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 	const seg = Math.max(16, opts.detail ?? 48);
 	const owned: { dispose(): void }[] = [];
 	const own = <T extends { dispose(): void }>(x: T): T => { owned.push(x); return x; };
 	const root = new THREE.Group();
 	root.name = 'Kestrel';
-	const tex = opts.textures === false ? null : panelTexture();
-	if (tex) own(tex);
 
 	// Physical materials add a clear-coat pass; the cheap path uses plain PBR with the same colours.
 	const phys = (base: THREE.MeshStandardMaterialParameters, extra: Record<string, unknown> = {}) => (opts.cheap ? new THREE.MeshStandardMaterial(base) : new THREE.MeshPhysicalMaterial({ ...base, ...extra } as THREE.MeshPhysicalMaterialParameters));
 	// ---- materials ----------------------------------------------------------------------------
-	const ceramic = own(phys({ color: WHITE, roughness: 0.32, metalness: 0.15, map: tex ?? undefined }, { clearcoat: 0.7, clearcoatRoughness: 0.2 }));
-	const graphite = own(new THREE.MeshStandardMaterial({ color: GRAPHITE, roughness: 0.55, metalness: 0.65 }));
-	const steel = own(new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.3, metalness: 0.95 }));
+	const hp = opts.textures === false ? null : sharedTextures(THREE, 'hullPanel', { size: 512, tint: WHITE }), gp = opts.textures === false ? null : sharedTextures(THREE, 'darkMetal', { size: 512 }), sp = opts.textures === false ? null : sharedTextures(THREE, 'brushedSteel', { size: 512 });
+	const ceramic = own(phys({ color: 0xffffff, roughness: 1, metalness: 0.15, map: hp?.map, normalMap: hp?.normalMap, roughnessMap: hp?.roughnessMap }, { clearcoat: 0.55, clearcoatRoughness: 0.25 }));
+	const graphite = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0.75, map: gp?.map, normalMap: gp?.normalMap, roughnessMap: gp?.roughnessMap }));
+	const steel = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, map: sp?.map, normalMap: sp?.normalMap, roughnessMap: sp?.roughnessMap }));
 	const wingMat = own(phys({ color: 0xdfe5ea, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.92 }, { clearcoat: 0.6 }));
 	const glass = opts.glass === 'simple'
 		? own(phys({ color: 0xbfe6ff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }, { clearcoat: 1 }))

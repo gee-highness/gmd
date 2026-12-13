@@ -7,6 +7,7 @@ import { Box, Button, Checkbox, Collapse, Flex, HStack, Slider, SliderFilledTrac
 import { FiArrowLeft, FiCamera } from 'react-icons/fi';
 import { KESTREL, deltaV, thrustToWeight, G0 } from '@/lib/fly/ships/specs';
 import type { KestrelModel } from '@/lib/fly/ship/kestrel';
+import { pbrMaterial } from '@/lib/fly/gfx/pbr';
 import { ResourceTracker, trackObject } from '@/lib/fly/stream';
 
 type View = 'three-quarter' | 'side' | 'top' | 'front' | 'cockpit';
@@ -72,7 +73,7 @@ export default function Hangar({ onFly, onEarth, onVault }: { onFly?: () => void
         const place = (v: View) => { const x = VIEWS[v]; camera.position.set(...x.pos); controls.target.set(...x.target); controls.update(); };
 
         // Hangar floor: a dark pad with a glowing ring and landing marks.
-        const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 96), new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.5, metalness: 0.6 }));
+        const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 96), pbrMaterial(THREE, 'diamondPlate', { size: 512, color: 0x7d8696, repeat: 10 }).material);
         floor.rotation.x = -Math.PI / 2; floor.position.y = -2.06; floor.receiveShadow = true; scene.add(floor);
         const ring = new THREE.Mesh(new THREE.RingGeometry(6.4, 6.55, 96), new THREE.MeshBasicMaterial({ color: 0xffa23a, toneMapped: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = -2.05; scene.add(ring);

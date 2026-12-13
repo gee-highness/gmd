@@ -1,6 +1,7 @@
 // src/lib/fly/ship/stations.ts
 // Station catalogue and primitive builders (docs/fly/TODO P7). Each has a docking collar on +Z at `collarZ`. Metres.
 import type * as T from 'three';
+import { pbrMaterial, scaleUV } from '../gfx/pbr';
 type Three = typeof import('three');
 export type StationKind = 'ring' | 'hub' | 'truss' | 'depot' | 'drydock' | 'tether' | 'market';
 export interface StationDef { id: string; name: string; kind: StationKind; body: string; services: ('refuel' | 'repair' | 'market' | 'missions' | 'medbay' | 'hangar')[]; spin: boolean }
@@ -17,8 +18,8 @@ export const STATIONS: StationDef[] = [
 export const stationFor = (body: string) => STATIONS.find((s) => s.body === body) ?? STATIONS[0];
 export const collarZ = (k: StationKind) => ({ ring: 48, hub: 40, truss: 60, depot: 50, drydock: 70, tether: 45, market: 40 }[k]);
 export function buildStation(THREE: Three, kind: StationKind): T.Group {
-	const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xcfd6e0, metalness: 0.6, roughness: 0.4 }), d = new THREE.MeshStandardMaterial({ color: 0x3a424e, metalness: 0.5, roughness: 0.6 }), glow = new THREE.MeshBasicMaterial({ color: 0x6eebff });
-	const add = (geo: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); g.add(o); return o; };
+	const g = new THREE.Group(), m = pbrMaterial(THREE, 'hullPanel', { size: 512, tint: 0xcfd6e0 }).material, d = pbrMaterial(THREE, 'darkMetal', { size: 512 }).material, glow = new THREE.MeshBasicMaterial({ color: 0x6eebff });
+	const add = (geo: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(scaleUV(geo, 30), mat); o.position.set(x, y, z); g.add(o); return o; };
 	const cyl = (r: number, h: number) => new THREE.CylinderGeometry(r, r, h, 16).rotateX(Math.PI / 2);
 	if (kind === 'ring') { add(new THREE.TorusGeometry(120, 6, 8, 48), m); add(cyl(22, 90), m); for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(240, 3, 3), m).rotation.z = (i * Math.PI) / 4; }
 	if (kind === 'hub') { add(new THREE.SphereGeometry(28, 16, 12), m); add(cyl(14, 80), d); for (const sx of [-1, 1]) add(new THREE.BoxGeometry(90, 1, 40), d, sx * 70, 0, -10); }
