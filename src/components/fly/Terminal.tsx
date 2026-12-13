@@ -20,6 +20,7 @@ import WorldsPanel from './WorldsPanel';
 import { fire, hire, hireCost, loyaltyMission, LOYAL_AT, perks, pool, ROLE_OF, seats, SKILL_OF, wageOf } from '@/lib/fly/game/crew';
 import { npcById } from '@/lib/fly/npc/cast';
 import People from './People';
+import HudEditor from './HudEditor';
 import { newMemory, remember } from '@/lib/fly/npc/memory';
 import { loadSettings } from '@/lib/fly/settings';
 
@@ -51,7 +52,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
       <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>People</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>People</Tab><Tab>HUD</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
@@ -118,6 +119,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
             </>); })()}
           </TabPanel>
           <TabPanel data-testid="people-tab"><People save={s} act={act} /></TabPanel>
+          <TabPanel data-testid="hud-tab"><HudEditor save={s} act={act} /></TabPanel>
           <TabPanel>
             <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
             {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}

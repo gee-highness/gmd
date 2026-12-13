@@ -407,3 +407,22 @@ Each item lists the phase that should own it.
 - [x] People tab in the terminal: talk, choose, consequences land in memory
 - [ ] Play recorded voices in game (public/fly/voice/<npc>/<line>.mp3 + subtitles), lip-sync-lite
 - [ ] Hook more events into memory (missions delivered, crimes, rescues, purchases, crashes)
+
+## HUD and UI (see docs/fly/20-hud-and-ui-plan.md)
+- [x] HUD plan: reference analysis, principles, architecture, roadmap, extra game ideas
+- [x] Widget catalogue (~40 widgets), 6 hologram themes, 8 presets (rules + tests)
+- [x] Layout engine: anchors, scale, snap, collisions, safe area, validate/repair (rules + tests)
+- [x] Default layout for all ships plus optional custom per-ship layout (`Save.hud`)
+- [x] Immersion rules: damage glitch, brownout, EMP, heat, reduce-motion (rules + tests; renderer open)
+- [x] Layout share codes (HUD1) with repair on import
+- [x] HUD editor in Terminal: drag, inspector, presets, themes, contexts, share codes
+- [ ] HudRoot renderer and migrate SpaceFlight HUD to widgets
+- [ ] Context switching live (flight, landing, docking, combat, EVA)
+- [ ] Live immersion effects on the rendered HUD
+- [ ] Wireframe ship status widget, orbit globe widget, compass tape, minimap
+- [ ] Diegetic render-to-texture cockpit screens
+- [ ] Controller/touch HUD schemes and radial menu
+- [ ] Photo mode and replay
+- [ ] Tutorial overlays
+- [ ] HUD golden-image test harness
+- [ ] Layout sharing gallery

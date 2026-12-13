@@ -10,6 +10,7 @@ import { type SalvageLog } from './salvage';
 import { type ScanState } from './scan';
 import { type CodexState } from './codex';
 import { type CrewMember } from './crew';
+import { type HudProfile } from '../hud/layout';
 import { type Memory } from '../npc/memory';
 import { type Contract, type ScienceState } from './science';
 export const SAVE_VERSION = 2;
@@ -17,7 +18,7 @@ export interface Save {
 	version: number; credits: number; earned: number; day: number; /** wall-clock ms of the last save, for offline catch-up */ savedAt: number; sandbox: boolean;
 	hangar: Hangar; rep: Reputation; wanted: Wanted; markets: Record<string, Market>; active: Mission[]; done: number; cargo: Record<string, number>; callsign: string; homeHub: string;
 	flags: GameState['flags']; paint: string[];
-	/** KSP-style science, tech tree and contracts (absent in old saves) */ science?: ScienceState; contracts?: Contract[]; contractDay?: number; doneContracts?: string[]; codex?: CodexState; scans?: Record<string, ScanState>; salvage?: SalvageLog; /** hired crew with loyalty */ crew?: CrewMember[]; /** what every NPC remembers about your choices */ memory?: Memory;
+	/** KSP-style science, tech tree and contracts (absent in old saves) */ science?: ScienceState; contracts?: Contract[]; contractDay?: number; doneContracts?: string[]; codex?: CodexState; scans?: Record<string, ScanState>; salvage?: SalvageLog; /** hired crew with loyalty */ crew?: CrewMember[]; /** what every NPC remembers about your choices */ memory?: Memory; /** HUD layouts: default plus per-ship */ hud?: HudProfile;
 }
 export const START = 5000;
 export const newSave = (now = 0): Save => ({ version: SAVE_VERSION, credits: START, earned: 0, day: 0, savedAt: now, sandbox: false, hangar: newHangar(), rep: newReputation(), wanted: { heat: 0 }, markets: {}, active: [], done: 0, cargo: {}, callsign: '', homeHub: '', flags: { godMode: false, unlimitedFuel: false, unlimitedAmmo: false, noHeat: false }, paint: [] });
