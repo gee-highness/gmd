@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import { Box, Button, Checkbox, Flex, HStack, Input, Select, Slider, SliderFilledTrack, SliderThumb, SliderTrack, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
 import { FiArrowLeft, FiPause } from 'react-icons/fi';
 import { usePadFrames } from '@/components/input/usePad';
+import { ExplosionFx } from '@/lib/fly/fx/ExplosionFx';
+import { shipExplosionEnergy } from '@/lib/fly/fx/explosion';
 import { buttonName } from '@/lib/input/gamepad';
 import { padHub } from '@/lib/input/hub';
 import { CameraRig, type ViewMode } from '@/lib/fly/camera';
@@ -309,6 +311,8 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           return { collective: (k.has(' ') ? 1 : 0) - (k.has('Shift') ? 1 : 0), forward: ax('s', 'w'), strafe: ax('a', 'd'), yaw: ax('q', 'e'), pitch: ax('ArrowUp', 'ArrowDown'), roll: ax('ArrowLeft', 'ArrowRight') };
         };
 
+        const fx = new ExplosionFx(THREE, scene); let boomAge = 99;
+        const boomHere = (speed: number, propellant: number, mass: number, rho: number) => { fx.spawn([shipLocal.x, shipLocal.y, shipLocal.z], [velLocal.x, velLocal.y, velLocal.z], shipExplosionEnergy(mass * 0.7, propellant, Math.min(speed, 300)), mass, rho, Math.floor(Math.random() * 1e6)); boomAge = 0; };
         const v3 = new THREE.Vector3(), sunLocal = new THREE.Vector3(), upLocal = new THREE.Vector3(), shipLocal = new THREE.Vector3(), velLocal = new THREE.Vector3(), qLocal = new THREE.Quaternion();
         const mEcef3 = new THREE.Matrix3(), mInertial = new THREE.Matrix3(), rz = new THREE.Matrix3();
         let lit = light.lightingFor(10, 30), litAt = -1e9, sunE: [number, number, number] = [1, 0, 0], gast = 0, sunAt = -1e9;
@@ -377,7 +381,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           frame.toLocal(state.pos, shipLocal); frame.quatToLocal(state.q, qLocal); frame.dirToLocal(state.vel, velLocal);
           const tel = sim.earthTelemetry(state, manager.terrain, ship, buildings.solids); lastTel = tel;
           // Re-entry heating wears the hull above 60 W/cm2 (the HUD warns from 25); at zero the ship is lost like a crash. Landed or paused: it cools.
-          if (!f.crashed && !f.paused) { const wcm2 = tel.heatFlux / 1e4; hullHeat = wcm2 > 60 ? Math.min(1, hullHeat + (wcm2 - 60) * 0.0004 * dt) : Math.max(0, hullHeat - 0.002 * dt); if (hullHeat >= 1) { hullHeat = 0; setCrashInfo({ speed: tel.speed, maxVz: ship.landing.maxVz }); try { const g = loadGame(); gameCareer.onCrash(g); saveGame(g); } catch { /* ignore */ } } }
+          if (!f.crashed && !f.paused) { const wcm2 = tel.heatFlux / 1e4; hullHeat = wcm2 > 60 ? Math.min(1, hullHeat + (wcm2 - 60) * 0.0004 * dt) : Math.max(0, hullHeat - 0.002 * dt); if (hullHeat >= 1) { hullHeat = 0; boomHere(tel.speed, state.propellant, tel.mass, tel.air.density ?? 1.2); setCrashInfo({ speed: tel.speed, maxVz: ship.landing.maxVz }); try { const g = loadGame(); gameCareer.onCrash(g); saveGame(g); } catch { /* ignore */ } } }
           if (onSpaceRef.current && !spaceSent && !state.landed && tel.altitudeMsl > EARTH_HANDOVER_UP && !f.crashed) { // out of the atmosphere: the continuous deep-space flight takes over, no loading
             spaceSent = true; setHandoff({ kind: 'space', pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], jd: (Date.now() + timeOffsetMs) / 86400000 + 2440587.5 }); onSpaceRef.current(); return;
           }
@@ -397,7 +401,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
             if (pendingEvent.kind === 'crash') {
               // A recall card (below) explains what happened and waits for the pilot to dismiss it, instead of the
               // old silent instant respawn - the physics step is gated on f.crashed above, so the ship holds still.
-              setCrashInfo({ speed: pendingEvent.speed, maxVz: ship.landing.maxVz });
+              boomHere(pendingEvent.speed, state.propellant, tel.mass, tel.air.density ?? 1.2); setCrashInfo({ speed: pendingEvent.speed, maxVz: ship.landing.maxVz });
             } else { eventText = pendingEvent.cause === 'car' ? 'Hit a sky-lane car: keep clear of the traffic lanes.' : pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventText += eventNote; eventNote = ''; eventUntil = t + (eventText.length > 60 ? 7000 : 4500); }
             audio.touchdown(pendingEvent.speed, ship.landing.maxVz);
             const severity = Math.min(1, pendingEvent.speed / ship.landing.maxVz);
@@ -405,6 +409,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
             navigator.vibrate?.(Math.round(100 + 150 * severity)); // the same real impact severity, for touch devices without a gamepad
             state.event = null;
           }
+          model.root.visible = !f.crashed; boomAge += dt; fx.update(dt * (boomAge < 8 ? 0.06 + 0.94 * Math.pow(boomAge / 8, 2) : 1), [0, 0, 0], (v) => v);
           model.root.position.copy(shipLocal); model.root.quaternion.copy(qLocal);
           // Automatic landing gear: down below 15 m above the ground, up (and hidden) above 30 m.
           if (gearDown && tel.altitudeAgl > 30) gearDown = false; else if (!gearDown && tel.altitudeAgl < 15) gearDown = true;
@@ -507,7 +512,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         setReady(true);
         (window as unknown as { __earth?: unknown }).__earth = { state, manager, buildings, traffic, model, teleport, get lit() { return lit; } };
         cleanup = () => {
-          cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
+          cancelAnimationFrame(raf); fx.dispose(); ro.disconnect(); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
           window.removeEventListener('pointerdown', resumeAudio); window.removeEventListener('keydown', resumeAudio);
           actions.current = null; delete (window as unknown as { __earth?: unknown }).__earth;
           model.dispose(); dust.dispose(); traffic.dispose(); buildings.dispose(); manager.dispose(); sky.dispose(); renderer.dispose(); canvas.remove(); audio.dispose();
