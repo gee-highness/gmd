@@ -1,6 +1,7 @@
 // src/components/fly/EarthFlight.tsx
 'use client';
 
+import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Box, Button, Checkbox, Flex, HStack, Input, Select, Slider, SliderFilledTrack, SliderThumb, SliderTrack, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
@@ -189,9 +190,9 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const lowQ = soft || lowGuess;
         // Resolution governor: starts modest on weak devices and follows the measured frame time (never below 0.45× or above the device's own ratio).
         const prMax = lowQ ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-        let pr = soft ? 0.5 : lowQ ? 0.7 : prMax;
+        let pr = (soft ? 0.5 : lowQ ? 0.7 : prMax) * gfx().scale;
         renderer.setPixelRatio(pr);
-        renderer.shadowMap.enabled = !lowQ; renderer.shadowMap.type = THREE.PCFShadowMap;
+        renderer.shadowMap.enabled = !lowQ && gfx().shadows; renderer.shadowMap.type = THREE.PCFShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 
         const scene = new THREE.Scene();

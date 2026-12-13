@@ -27,3 +27,6 @@ describe('screen navigation', () => {
 	it('Escape: flight pauses, pause resumes, elsewhere backs out', () => { let n = reset('flight'); n = escape(n); expect(current(n)).toBe('pause'); n = escape(n); expect(current(n)).toBe('flight'); expect(current(escape(go(go(start(), 'home'), 'about')))).toBe('home'); });
 	it('every screen has a URL and reachable edges; URLs parse back', () => { for (const k of Object.keys(URLS)) expect(URLS[k as keyof typeof URLS]).toMatch(/^\/fly/); expect(fromUrl('?screen=load')).toBe('load'); expect(fromUrl('?screen=bogus')).toBe('boot'); expect(fromUrl('?mode=space')).toBe('flight'); expect(fromUrl('')).toBe('boot'); });
 });
+
+import { gfx } from './settings';
+describe('gfx helper', () => { it('uses defaults without storage and clamps pixel ratio', () => { const g = gfx(3, 2); expect(g.pr).toBe(2); expect(g.shadows).toBe(true); expect(gfx(0.1).pr).toBe(0.4); }); });

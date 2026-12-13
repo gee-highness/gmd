@@ -4,6 +4,7 @@
 // the continuous solar-system simulation (sim/spaceflight.ts) and hands the ship to/from the detailed Earth scene without any loading screen.
 'use client';
 
+import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type MapPath, orbitPath, type Node as ManNode, burnTime, dvOf, flyNode, nodeVector, planNode, presetRaise, orbitInfo } from '@/lib/fly/sim/maneuver';
 import { BODY_MULT, EXPERIMENTS, met, newScience, runExperiment, situationOf, valueOf } from '@/lib/fly/game/science';
@@ -71,6 +72,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const host = useRef<HTMLDivElement>(null), brk = useRef<HTMLDivElement>(null), pro = useRef<HTMLDivElement>(null);
   const [hud, setHud] = useState<Hud | null>(null);
   const [dest, setDest] = useState('');
+  const pausedRef = useRef(false); const [paused, setPausedS] = useState(false); const setPaused = (v: boolean) => { pausedRef.current = v; setPausedS(v); };
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setPaused(!pausedRef.current); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const [perf, setPerf] = useState<{ fps: number; ms: number; calls: number; tris: number; tier: string } | null>(null); const perfOn = useRef(false); const [help, setHelp] = useState(false); const [perfShown, setPerfShown] = useState(false);
   const act = useRef<{ mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
@@ -86,7 +89,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const params = new URLSearchParams(window.location.search);
       const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:none'; el.appendChild(canvas);
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setPixelRatio(gfx(window.devicePixelRatio || 1).pr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 1e9);
       let envH: { dispose(): void } | null = null; void setupLook(THREE, renderer, scene, { intensity: 0.25, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
       const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
@@ -201,9 +204,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           else if (e.type === 'out-of-fuel') { auto = false; throttle = 0; say('Out of fuel'); }
         }
       };
-      const gov = new Governor(2); let tierNow = 2, msAcc = 0, nAcc = 0; const baseDpr = Math.min(2, window.devicePixelRatio || 1);
+      const gov = new Governor(2); let tierNow = 2, msAcc = 0, nAcc = 0; const baseDpr = gfx(window.devicePixelRatio || 1).pr;
       const loop = (tms: number) => {
-        raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000); last = tms; if (!alive) return;
+        raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000); last = tms; if (!alive || pausedRef.current) return;
         if (keys.has('b') && !bDone) { bHeld += dtR; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
         spool = mode === 'NAV' ? Math.min(1, spool + dtR / 2.5) : Math.max(0, spool - dtR / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
         sys = stepSystems(sys, rship, power, throttle, dtR); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys);
@@ -441,6 +444,18 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         </Box>}
         <Text position="absolute" bottom={1} left={2} fontSize="10px" color="whiteAlpha.600">W/S/A/D/Q/E attitude · Shift/Ctrl throttle · Z/X full/cut · T/R/Y/U hold · G autopilot · , . warp · drag to look · wheel to zoom</Text>
       </>}
-    </Box>
+    
+      {paused && <Box position="fixed" inset={0} zIndex={55} bg="rgba(0,0,0,.6)" display="flex" alignItems="center" justifyContent="center" role="dialog" aria-label="Paused" data-testid="pause">
+        <Box className="holo-panel" p={5} minW="260px" textAlign="center" style={{ background: 'linear-gradient(160deg, rgba(8,28,44,.95), rgba(4,14,26,.97))', border: '1px solid rgba(110,220,255,.45)', borderRadius: 14, color: '#d6f4ff' }}>
+          <Text fontWeight={800} letterSpacing=".15em" mb={3}>PAUSED</Text>
+          <Flex direction="column" gap={2}>
+            <Button className="holo-btn" onClick={() => setPaused(false)} data-testid="pause-resume">Resume</Button>
+            <Button className="holo-btn" onClick={() => { setPaused(false); document.querySelector<HTMLButtonElement>('[data-testid=menu-toggle]')?.click(); }}>Settings and saves</Button>
+            <Button className="holo-btn" onClick={() => { setPaused(false); onBack(); }}>Quit to hangar</Button>
+          </Flex>
+          <Text fontSize="xs" opacity={0.7} mt={3}>Esc to resume</Text>
+        </Box>
+      </Box>}
+</Box>
   );
 }

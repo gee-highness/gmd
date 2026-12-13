@@ -1,6 +1,7 @@
 // src/components/fly/FlightArena.tsx
 'use client';
 
+import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useRef, useState } from 'react';
 import type { BufferAttribute } from 'three';
 import { sharedTextures } from '@/lib/fly/gfx/pbr';
@@ -81,8 +82,8 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
         const gl = renderer.getContext();
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const soft = /swiftshader|llvmpipe|software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '');
-        renderer.setPixelRatio(soft ? 0.6 : Math.min(window.devicePixelRatio || 1, 1.75));
-        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.setPixelRatio(soft ? 0.6 : gfx(window.devicePixelRatio || 1, 1.75).pr);
+        renderer.shadowMap.enabled = gfx().shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
         const scene = new THREE.Scene();
         const tracker = new ResourceTracker();

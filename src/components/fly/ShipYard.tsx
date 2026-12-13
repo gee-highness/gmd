@@ -2,6 +2,7 @@
 'use client';
 // The Vault ship yard: a 3D bay with the chosen ship on a turntable (primitive models for now), ◄ ► to browse, a ship card with class, size, cargo, Δv,
 // slots and which mission classes it qualifies for, and Buy / Select / Launch. Only the ship on show is built; the previous one is disposed.
+import { gfx } from '@/lib/fly/menu/settings';
 import { dealerFor, npcById } from '@/lib/fly/npc/cast';
 import { loadNpc } from '@/lib/fly/npc/avatar';
 import React, { useEffect, useRef, useState } from 'react';
@@ -37,7 +38,7 @@ export default function ShipYard({ onBack, onLaunch, landing, onArrive }: { onBa
     const el = host.current; if (!el) return; let alive = true, dispose = () => {};
     void (async () => {
       const THREE = await import('three'); if (!alive) return;
-      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); el.appendChild(renderer.domElement);
+      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(gfx(window.devicePixelRatio).pr); el.appendChild(renderer.domElement);
       const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0818); scene.fog = new THREE.Fog(0x0b0818, 70 * K, 260 * K);
       const cam = new THREE.PerspectiveCamera(40, 1, 0.5, 600 * K);
       scene.add(new THREE.HemisphereLight(0xffe0b8, 0x2a1c3a, 0.8)); const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(10, 20, 14); scene.add(key);

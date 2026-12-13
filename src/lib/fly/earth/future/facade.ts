@@ -43,8 +43,10 @@ float bh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`
 vec3 bGlow = vec3(0.0);
 float bWin = 0.0;
 {
-	float sIdx = floor(vBFx.x + 0.0005);
-	float seed = fract(vBFx.x);
+	// vBFx is interpolated across the face: equal vertex values still jitter in the last bits, and the hashes below amplify that into per-pixel noise. Quantise it first.
+	float bq = floor(vBFx.x * 1024.0 + 0.5) / 1024.0;
+	float sIdx = floor(bq + 0.0005);
+	float seed = fract(bq);
 	vec3 accent = uAccent[int(clamp(sIdx, 0.0, ${N}.0 - 1.0))];
 	float surface = vBFx.y, neon = vBFx.z, H = vBFx.w;
 	if (surface > 2.5) {
@@ -64,15 +66,19 @@ float bWin = 0.0;
 		float kind = floor(seed * 4.0);
 		vec2 cell = kind < 1.0 ? vec2(2.4, 3.3) : kind < 2.0 ? vec2(3.0, 3.3) : kind < 3.0 ? vec2(1.6, 3.6) : vec2(1.2, 1.8);
 		vec2 g = vBUv / cell; vec2 f = fract(g); vec2 id = floor(g);
-		float win = kind < 1.0 ? step(0.22, f.y) * step(f.y, 0.78)
-			: kind < 3.0 ? step(0.14, f.x) * step(f.x, 0.86) * step(0.2, f.y) * step(f.y, 0.8)
-			: step(0.06, f.x) * step(f.x, 0.94) * step(0.08, f.y) * step(f.y, 0.92);
-		// Far away the grid would shimmer: blend it to its average (about half glass) as the cells shrink below a few pixels.
-		float fw = max(fwidth(g.x), fwidth(g.y));
-		win = mix(win, 0.6, smoothstep(0.3, 0.8, fw));
+		// Anti-aliased window cells: every edge is a smoothstep as wide as one screen pixel (fwidth), so nothing flickers or goes grainy up close or at grazing angles.
+		vec2 aa = max(fwidth(g), vec2(1e-4));
+		vec2 e = aa * 0.75;
+		float win = kind < 1.0 ? smoothstep(0.22 - e.y, 0.22 + e.y, f.y) * (1.0 - smoothstep(0.78 - e.y, 0.78 + e.y, f.y))
+			: kind < 3.0 ? smoothstep(0.14 - e.x, 0.14 + e.x, f.x) * (1.0 - smoothstep(0.86 - e.x, 0.86 + e.x, f.x)) * smoothstep(0.2 - e.y, 0.2 + e.y, f.y) * (1.0 - smoothstep(0.8 - e.y, 0.8 + e.y, f.y))
+			: smoothstep(0.06 - e.x, 0.06 + e.x, f.x) * (1.0 - smoothstep(0.94 - e.x, 0.94 + e.x, f.x)) * smoothstep(0.08 - e.y, 0.08 + e.y, f.y) * (1.0 - smoothstep(0.92 - e.y, 0.92 + e.y, f.y));
+		// Once cells shrink toward a pixel, fade the pattern to its average (about 60 percent glass, half lit) instead of letting it alias.
+		float fw = max(aa.x, aa.y);
+		float far = smoothstep(0.22, 0.6, fw);
+		win = mix(win, 0.6, far);
 		float glass = 0.55 + 0.45 * fract(seed * 7.0);
-		float lit = step(0.42, bh(id + seed * 91.0));
-		vec3 dayGlass = mix(vec3(0.03, 0.06, 0.1), vec3(0.2, 0.32, 0.45), bh(id.yx + seed));
+		float lit = mix(step(0.42, bh(id + seed * 91.0)), 0.58, far);
+		vec3 dayGlass = mix(vec3(0.03, 0.06, 0.1), vec3(0.2, 0.32, 0.45), mix(bh(id.yx + seed), 0.5, far));
 		// wall material: concrete mottling and weathering streaks below the glass (two cheap value-noise octaves in building space)
 		vec2 mp = vBUv * vec2(0.55, 0.35); vec2 mi = floor(mp), mf = fract(mp); mf = mf * mf * (3.0 - 2.0 * mf);
 		float mot = mix(mix(bh(mi), bh(mi + vec2(1.0, 0.0)), mf.x), mix(bh(mi + vec2(0.0, 1.0)), bh(mi + 1.0), mf.x), mf.y);
@@ -80,7 +86,7 @@ float bWin = 0.0;
 		diffuseColor.rgb *= (0.86 + 0.28 * mot) * (1.0 - streak);
 		diffuseColor.rgb = mix(diffuseColor.rgb, dayGlass, win * glass);
 		bWin = win * glass;
-		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), bh(id + 3.7)) * 1.2;
+		bGlow += win * glass * lit * uNight * mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.8, 1.0), mix(bh(id + 3.7), 0.5, far)) * 1.2;
 		float roofEdge = step(H - vBUv.y, 1.1) * step(0.5, neon);
 		float shop = step(vBUv.y, 3.6) * step(0.55, fract(seed * 13.0));
 		float stripe = step(mod(vBUv.x + seed * 30.0, 34.0), 0.45) * step(0.7, fract(seed * 5.0));
@@ -95,6 +101,6 @@ float bWin = 0.0;
 			.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.55, bWin);')
 			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// night auto-exposure runs up to x14: scale the glow against it so lit windows stay lights, not blown-out white\ntotalEmissiveRadiance += bGlow * min(1.0, 0.7 / max(toneMappingExposure, 0.001));');
 	};
-	mat.customProgramCacheKey = () => 'facade-v4';
+	mat.customProgramCacheKey = () => 'facade-v6';
 	mat.needsUpdate = true;
 }

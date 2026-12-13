@@ -475,3 +475,5 @@ Each item lists the phase that should own it.
 - [x] FIXED: Earth hub night view blew buildings out to white (hologram ads and lit windows were multiplied by the x14 night auto-exposure). Glow is now scaled against exposure (verified in a browser). Ground was black at night: added a starlight/city-glow floor in `earth/lighting.ts` (tests pass; not re-shot)
 - [x] Band camera: grabs the 3D view as a thumbnail into the Gallery (24 newest kept)
 - [ ] Traffic and hologram HUD textures (traffic is unlit vertex colour by design; HUD still flat CSS)
+- [x] Buildings no longer grainy up close: window cells anti-aliased with fwidth, and the interpolated per-face seed is quantised (its last-bit jitter was being amplified by the hash into per-pixel noise). Browser-verified (shots/earth-fix4.png)
+- [x] Pause overlay in flight (Esc): Resume, Settings and saves, Quit to hangar (not browser-tested); graphics settings (render scale, shadows) now read by every 3D view

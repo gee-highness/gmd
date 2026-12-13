@@ -26,3 +26,6 @@ export const themeOf = (s: Settings) => THEMES[s.accessibility.highContrast ? 'h
 export function contrast(a: string, b: string): number { const L = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; }; const [x, y] = [L(a), L(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); }
 export const loadSettings = (storage: Pick<Storage, 'getItem'>): Settings => { try { return sanitize(JSON.parse(storage.getItem('fly.settings.v1') ?? 'null')); } catch { return DEFAULTS; } };
 export const saveSettings = (storage: Pick<Storage, 'setItem'>, s: Settings) => { try { storage.setItem('fly.settings.v1', JSON.stringify(s)); return true; } catch { return false; } };
+
+/** Graphics settings for a renderer at creation time (client only; falls back to defaults). Pixel ratio = device ratio x render scale, clamped. */
+export function gfx(dpr = 1, cap = 2): { pr: number; shadows: boolean; bloom: boolean; scale: number } { let g = DEFAULTS.graphics; try { if (typeof localStorage !== 'undefined') g = loadSettings(localStorage).graphics; } catch { /* defaults */ } return { pr: Math.max(0.4, Math.min(cap, dpr) * g.renderScale), shadows: g.shadows, bloom: g.bloom, scale: g.renderScale }; }

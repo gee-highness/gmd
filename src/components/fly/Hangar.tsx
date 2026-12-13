@@ -1,6 +1,7 @@
 // src/components/fly/Hangar.tsx
 'use client';
 
+import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useRef, useState } from 'react';
 import NextLink from 'next/link';
 import { Box, Button, Checkbox, Collapse, Flex, HStack, Slider, SliderFilledTrack, SliderThumb, SliderTrack, Text, VisuallyHidden } from '@chakra-ui/react';
@@ -56,8 +57,8 @@ export default function Hangar({ onFly, onEarth, onVault }: { onFly?: () => void
         const gl = renderer.getContext();
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const soft = /swiftshader|llvmpipe|software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '');
-        renderer.setPixelRatio(soft ? 0.75 : Math.min(window.devicePixelRatio || 1, 2));
-        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.setPixelRatio(soft ? 0.75 : gfx(window.devicePixelRatio || 1).pr);
+        renderer.shadowMap.enabled = gfx().shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         const scene = new THREE.Scene();

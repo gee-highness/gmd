@@ -2,6 +2,7 @@
 // src/components/fly/BaseView.tsx
 // First-person walk through the Vault base (docs/fly/23): WASD/arrows + drag to look (touch: left half moves, right half looks),
 // collision from base/layout.ts, E / tap prompt to use a screen (opens the Terminal at that tab), launch console starts the yard sequence.
+import { gfx } from '@/lib/fly/menu/settings';
 import { Box, Button, Text } from '@chakra-ui/react';
 import { useEffect, useRef, useState } from 'react';
 import { EYE, GANTRY, SPAWN, moveWithCollision, roomAt, roomById, screenAt, type Screen } from '@/lib/fly/base/layout';
@@ -18,7 +19,7 @@ export default function BaseView({ onBack, onLaunch }: { onBack: () => void; onL
     const el = host.current!; let alive = true, dispose = () => {};
     (async () => {
       const THREE = await import('three'); if (!alive) return;
-      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); el.appendChild(renderer.domElement);
+      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(gfx(window.devicePixelRatio).pr); el.appendChild(renderer.domElement);
       const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0818); scene.fog = new THREE.Fog(0x0b0818, 40, 400);
       const cam = new THREE.PerspectiveCamera(72, 1, 0.05, 1500); let envH: EnvHandle | null = null;
       void setupLook(THREE, renderer, scene, { intensity: 0.35, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
