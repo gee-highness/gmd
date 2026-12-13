@@ -366,7 +366,7 @@ Each item lists the phase that should own it.
 - [x] Science experiments by body and situation (keys 5 recover, 6 transmit), diminishing returns (`game/science.ts`)
 - [x] Contracts: orbit, land, altitude, science; offered in the Science tab, auto-completed in flight
 - [x] Tech tree (Science tab) unlocking roster ships and perks
-- [ ] Orbit map view with node handles, Ap/Pe markers, closest-approach markers
+- [x] Orbit map (Tab): current and post-burn orbits, Ap/Pe, ship and node markers (`orbitPath`)
 - [ ] Rendezvous aids: target relative velocity, closest approach, "match velocity" SAS mode
 - [ ] Kerbal-style flight recorder / ghost replay of launches
 

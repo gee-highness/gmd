@@ -20,3 +20,9 @@ describe('flying a node', () => {
 		expect(done).toBeGreaterThan(149); const o = orbitInfo(mu, s.pos, s.vel); expect(Math.abs(o.apo - plan.after.apo) / plan.after.apo).toBeLessThan(0.05);
 	});
 });
+import { orbitPath } from './maneuver';
+describe('orbitPath', () => {
+	it('circle: all points at the radius; ship on it', () => { const m = orbitPath(mu, [r0, 0, 0], [0, v0, 0]); for (const [x, y] of m.pts) expect(Math.hypot(x, y)).toBeCloseTo(r0, -1); expect(Math.hypot(...m.ship)).toBeCloseTo(r0, -1); });
+	it('ellipse: periapsis and apoapsis on the x axis', () => { const m = orbitPath(mu, [r0, 0, 0], [0, v0 * 1.1, 0]); expect(m.peri[0]).toBeCloseTo(r0, -2); expect(m.apo![0]).toBeLessThan(-r0 * 1.2); expect(m.bound).toBe(true); });
+	it('hyperbola is unbound and finite', () => { const m = orbitPath(mu, [r0, 0, 0], [0, v0 * 1.6, 0]); expect(m.bound).toBe(false); expect(m.apo).toBeNull(); expect(m.pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true); });
+});

@@ -51,3 +51,14 @@ export function flyNode(s: SpaceState, n: Node, dvDone: number): { dir: V3; thro
 	if (n.inS > tb / 2) return { dir: unit(vec), throttle: 0, done: false };
 	return { dir: unit(vec), throttle: left < 3 ? Math.max(0.05, left / 3) : 1, done: false };
 }
+
+export interface MapFrame { xh: V3; yh: V3 }
+export interface MapPath { frame: MapFrame; pts: [number, number][]; ship: [number, number]; peri: [number, number]; apo: [number, number] | null; bound: boolean }
+/** Orbit drawn in its own plane: x toward periapsis, y 90° ahead. `n` points; hyperbolas are cut at ±(true anomaly limit). Metres. */
+export function orbitPath(mu: number, pos: V3, vel: V3, n = 120, at?: V3, frame?: MapFrame): MapPath {
+	const h = cross(pos, vel), hm = norm(h), hn = unit(h), r = norm(pos), ev = add(scale(pos, dot(vel, vel) / mu - 1 / r), scale(vel, -dot(pos, vel) / mu)), e = norm(ev);
+	const xh = e > 1e-6 ? unit(ev) : unit(pos), yh = cross(hn, xh), p = (hm * hm) / mu, lim = e >= 1 ? Math.acos(-1 / e) * 0.98 : Math.PI;
+	const F = frame ?? { xh, yh }, proj = (v: V3): [number, number] => [dot(v, F.xh), dot(v, F.yh)];
+	const pts: [number, number][] = []; for (let i = 0; i <= n; i++) { const nu = -lim + (2 * lim * i) / n, rr = p / (1 + e * Math.cos(nu)); const a = rr * Math.cos(nu), b = rr * Math.sin(nu); pts.push(proj(add(scale(xh, a), scale(yh, b)))); }
+	return { frame: F, pts, ship: proj(at ?? pos), peri: proj(scale(xh, p / (1 + e))), apo: e < 1 ? proj(scale(xh, -p / (1 - e))) : null, bound: e < 1 };
+}
