@@ -8,15 +8,16 @@ export const newSystems = (s: RosterShip): Systems => { const m = (s.slots.shiel
 export type Pips = [number, number, number];
 /** Heat per second from throttle and engine pips, minus cooling from coolers and the systems pips. */
 export function stepSystems(sys: Systems, s: RosterShip, pips: Pips, throttle: number, dt: number): Systems {
+	if (dt > 0.5) { const n = Math.min(60, Math.ceil(dt / 0.5)); let o = sys; for (let i = 0; i < n; i++) o = stepSystems(o, s, pips, throttle, dt / n); return o; } // big steps (time warp, tests) are integrated in slices so they stay stable
 	const out: Systems = { ...sys, shield: { ...sys.shield } };
 	const gen = 0.05 * (0.05 + throttle) * (0.6 + 0.2 * pips[0]) + 0.01 * pips[1] + 0.01 * pips[2];
-	const cool = 0.03 * (s.slots.cooler ?? 0) * (0.6 + 0.2 * pips[1]) + 0.02;
+	const cool = (0.03 * (s.slots.cooler ?? 0) + 0.075) * (0.6 + 0.2 * pips[1]); // radiators: a sustained full burn settles below 1 at default power, so only extra load overheats you
 	out.heat = Math.max(0, Math.min(1.2, sys.heat + (gen - cool * (0.4 + sys.heat)) * dt));
 	if (out.heat >= 1 && !out.overheated) out.overheated = true; if (out.overheated && out.heat < 0.6) out.overheated = false;
 	const regen = out.shieldMax * 0.02 * (0.4 + 0.3 * pips[2]) * (out.overheated ? 0.3 : 1) * (sys.shieldDown > 0 ? 0 : 1);
 	for (const q of ['front', 'back', 'left', 'right'] as Quad[]) out.shield[q] = Math.min(out.shieldMax, out.shield[q] + regen * dt);
 	out.shieldDown = Math.max(0, sys.shieldDown - dt);
-	if (out.heat > 1) out.hull = Math.max(0, out.hull - 0.01 * (out.heat - 1) * dt * 10);
+	if (out.heat > 1) out.hull = Math.max(0, out.hull - 0.01 * (out.heat - 1) * Math.min(dt, 1)); // slow, survivable damage; you get minutes to react, never seconds
 	return out;
 }
 /** Damage from a hit on a quadrant: shield absorbs first (and goes down for 3 s if broken), the rest hits hull; heavy hull damage wears components. */
