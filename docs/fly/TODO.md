@@ -427,3 +427,18 @@ Each item lists the phase that should own it.
 - [x] Tutorial overlays (step engine + hints + tests; overlay highlight UI open)
 - [x] HUD golden-image test harness (`scripts/fly-hud-golden.cjs`: 8 presets x 3 viewports, widget geometry, 24/24 match)
 - [x] Layout sharing gallery (local gallery + pack import/export + tests; gallery UI open)
+
+## Menus and flow (see docs/fly/21-menus-and-flow-plan.md)
+- [x] Menu, screen and flow plan: audit, design system, navigation map, every screen specified, build plan, test plan
+- [ ] Screen state machine with back stack and URL per screen, shared Frame component
+- [ ] Boot screen and Home (title) menu: Continue, New game, Load, Fly over Earth, Settings, Career, About
+- [ ] New game flow: callsign and hub, difficulty and hints, controls check, summary
+- [ ] Load game screen: slot cards, import/export, backup restore, corrupt-save messages
+- [ ] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data
+- [ ] Pause menu in flight, save and resume mid-flight (Esc no longer leaves flight)
+- [ ] Vault Hub left-rail navigation replacing the 11 tabs
+- [ ] First-class Map screen with route planner
+- [ ] Arrival, result and crash screens with rescue and insurance flow
+- [ ] Contextual Help and tutorial overlay screen
+- [ ] Gamepad and touch navigation layer for all menus
+- [ ] E2E flow tests, axe pass and golden screenshots for every screen
