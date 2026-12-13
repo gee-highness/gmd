@@ -12,6 +12,7 @@ import { boardFor, loadGame, saveGame } from '@/lib/fly/game/store';
 import { buyPrice, sellPrice } from '@/lib/fly/game/economy';
 import { prettyPlace, ratePerMinute } from '@/lib/fly/game/missions';
 import { FACTIONS, repTier, stars } from '@/lib/fly/game/factions';
+import { CLASS_NEEDS, qualifies, rosterById } from '@/lib/fly/ships/roster';
 import WorldsPanel from './WorldsPanel';
 import { loadSettings } from '@/lib/fly/settings';
 
@@ -57,7 +58,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
           <TabPanel>
             {s.active.length > 0 && <Box mb={3}><Text fontWeight="bold" mb={1}>Active ({s.active.length}/3)</Text>{s.active.map((m) => <Flex key={m.id} gap={2} mb={1} align="center"><Text fontSize="sm" flex="1">{m.title} → {prettyPlace(m.to)} · {cr(m.payout)}</Text><Button className="holo-btn" size="xs" onClick={() => act((g) => abandonMission(g, m.id))}>Abandon</Button></Flex>)}</Box>}
             <Text fontWeight="bold" mb={1}>Board · day {Math.floor(s.day)}</Text>
-            {jobs.map((m) => <Flex key={m.id} gap={2} mb={1} align="center" wrap="wrap"><Text fontSize="sm" flex="1" minW="240px">{m.title} · {m.class}{m.legal ? '' : ' · ILLEGAL'} · {Math.round(m.distanceKm).toLocaleString()} km · {m.minutes} min · fuel {m.fuelUnits} · {cr(m.payout)} ({Math.round(ratePerMinute(m))}/min)</Text><Button className="holo-btn" size="xs" isDisabled={s.active.some((a) => a.id === m.id)} onClick={() => act((g) => acceptMission(g, m))}>Accept</Button></Flex>)}
+            {jobs.map((m) => <Flex key={m.id} gap={2} mb={1} align="center" wrap="wrap"><Text fontSize="sm" flex="1" minW="240px">{m.title} · {m.class}{m.legal ? '' : ' · ILLEGAL'}{(() => { const r = rosterById(s.hangar.selected), n = CLASS_NEEDS[m.class]; const miss = r && n ? qualifies(r, n) : []; return miss.length ? <Text as="span" color="orange.300" data-testid={`unfit-${m.id}`}> · ship unfit ({miss[0]})</Text> : null; })()} · {Math.round(m.distanceKm).toLocaleString()} km · {m.minutes} min · fuel {m.fuelUnits} · {cr(m.payout)} ({Math.round(ratePerMinute(m))}/min)</Text><Button className="holo-btn" size="xs" isDisabled={s.active.some((a) => a.id === m.id)} onClick={() => act((g) => acceptMission(g, m))}>Accept</Button></Flex>)}
           </TabPanel>
           <TabPanel>
             <Text fontSize="xs" color="content.muted" mb={2}>Cargo you carry: {Object.entries(s.cargo).filter(([, q]) => q > 0).map(([k, q]) => `${k} ${q}`).join(', ') || 'none'}</Text>

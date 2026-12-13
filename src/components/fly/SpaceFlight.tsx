@@ -5,6 +5,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Governor, tierById } from '@/lib/fly/quality';
+import { hit as sysHit, quadOf, newSystems, stepSystems, engineFactor, repair, type Systems } from '@/lib/fly/ship/systems';
+import { rosterById as rosterOf } from '@/lib/fly/ships/roster';
+import { buildStation, stationFor } from '@/lib/fly/ship/stations';
 import { loadShipModel } from '@/lib/fly/ship/models';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
@@ -21,7 +25,7 @@ import { jdFromUnixMs } from '@/lib/astro/julian';
 type Sas = 'free' | 'prograde' | 'retro' | 'radial' | 'target';
 interface Hud {
   ref: string; alt: number; speed: number; vspeed: number; fuel: number; dv: number; throttle: number; warp: number; warpMax: number; auto: boolean; sas: Sas;
-  mode: 'SCM' | 'NAV'; spool: number; pending: boolean; power: [number, number, number]; gforce: number; contacts: { id: string; name: string; dist: number; lock: number; locked: boolean; hostile: boolean; hull: number; sel: boolean }[]; fireReady: boolean; stn: { d: number; v: number } | null; dist: number; eta: number; phase: string; landed: string | null; crashed: string | null; toast: string; date: string; lowFuel: boolean;
+  mode: 'SCM' | 'NAV'; spool: number; pending: boolean; power: [number, number, number]; gforce: number; heat: number; shield: number; hull: number; overheated: boolean; contacts: { id: string; name: string; dist: number; lock: number; locked: boolean; hostile: boolean; hull: number; sel: boolean }[]; fireReady: boolean; stationName: string; stn: { d: number; v: number } | null; dist: number; eta: number; phase: string; landed: string | null; crashed: string | null; toast: string; date: string; lowFuel: boolean;
 }
 const num = (v: string | null, d: number) => { const n = v === null ? NaN : Number(v); return Number.isFinite(n) ? n : d; };
 export const fmtDist = (m: number) => !Number.isFinite(m) ? '—' : Math.abs(m) < 1e4 ? `${m.toFixed(0)} m` : Math.abs(m) < 1e7 ? `${(m / 1000).toFixed(1)} km` : Math.abs(m) < 1.5e10 ? `${(m / 1e6).toFixed(1)} Mm` : `${(m / 1.495978707e11).toFixed(2)} AU`;
@@ -33,6 +37,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const host = useRef<HTMLDivElement>(null), brk = useRef<HTMLDivElement>(null), pro = useRef<HTMLDivElement>(null);
   const [hud, setHud] = useState<Hud | null>(null);
   const [dest, setDest] = useState('');
+  const [perf, setPerf] = useState<{ fps: number; ms: number; calls: number; tris: number; tier: string } | null>(null); const perfOn = useRef(false); const [perfShown, setPerfShown] = useState(false);
   const act = useRef<{ mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
   useEffect(() => { act.current?.setDest(dest); }, [dest]);
@@ -62,12 +67,12 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let target: Target | null = targetOf(startH?.dest ? 'site:' + startH.dest : params.get('dest') ? 'site:' + params.get('dest') : ''); let auto = params.get('auto') === '1' && !!target;
       if (target) setDest(target.kind === 'site' ? 'site:' + target.siteId : 'body:' + target.id);
       let mode: 'SCM' | 'NAV' = params.get('auto') === '1' ? 'NAV' : 'SCM', spool = mode === 'NAV' ? 1 : 0, pendingAuto = false, bHeld = 0, bDone = false; const power: [number, number, number] = [2, 2, 2];
-      let stnD = NaN, stnV = NaN; let contacts: Contact[] = spawnContacts(Math.floor(s.jd) % 9973, [0, 0, 0], 5), sel = '', fireCd = 0;
+      const rship = rosterOf(shipId) ?? rosterOf('kestrel')!; let sys: Systems = newSystems(rship); let enemyCd = 3; let stnD = NaN, stnV = NaN; let contacts: Contact[] = spawnContacts(Math.floor(s.jd) % 9973, [0, 0, 0], 5), sel = '', fireCd = 0;
       const cgroup = new THREE.Group(); scene.add(cgroup); const cmesh = new Map<string, import('three').Mesh>();
       // Co-orbiting station (primitives): a ring, hub and spokes 6 km ahead on the starting orbit; dock within 80 m and 3 m/s to refuel and repair.
       const stn = { on: s.ref !== 'Sun' && !!s.pos, ref: s.ref, jd0: s.jd, r0: norm(s.pos), h: unit([s.pos[1] * s.vel[2] - s.pos[2] * s.vel[1], s.pos[2] * s.vel[0] - s.pos[0] * s.vel[2], s.pos[0] * s.vel[1] - s.pos[1] * s.vel[0]] as V3), p0: [...s.pos] as V3, n: Math.sqrt(muOf(s.ref as BodyId) / Math.pow(norm(s.pos), 3)), docked: false };
       const stnAt = (jd: number): { pos: V3; vel: V3 } => { const ph = 6000 / stn.r0 + stn.n * (jd - stn.jd0) * 86400, c = Math.cos(ph), sn = Math.sin(ph), k = stn.h, v = stn.p0; const kv = dot(k, v); const cr: V3 = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; const pos: V3 = [v[0] * c + cr[0] * sn + k[0] * kv * (1 - c), v[1] * c + cr[1] * sn + k[1] * kv * (1 - c), v[2] * c + cr[2] * sn + k[2] * kv * (1 - c)]; const vel: V3 = [(k[1] * pos[2] - k[2] * pos[1]) * stn.n, (k[2] * pos[0] - k[0] * pos[2]) * stn.n, (k[0] * pos[1] - k[1] * pos[0]) * stn.n]; return { pos, vel }; };
-      const stnGroup = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0xcfd6e0, metalness: 0.6, roughness: 0.4 }), g = new THREE.MeshBasicMaterial({ color: 0x6eebff }); const ring = new THREE.Mesh(new THREE.TorusGeometry(120, 6, 8, 48), m), hub = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 90, 16).rotateX(Math.PI / 2), m), pad = new THREE.Mesh(new THREE.TorusGeometry(26, 1.2, 6, 24), g); pad.position.z = 48; for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(240, 3, 3), m); sp.rotation.z = (i * Math.PI) / 4; stnGroup.add(sp); } stnGroup.add(ring, hub, pad); scene.add(stnGroup); }
+      const stnDef = stationFor(String(s.ref)); const stnGroup = buildStation(THREE, stnDef.kind); scene.add(stnGroup);
       let throttle = 0, sas: Sas = fromEarth ? 'prograde' : 'free', warpI = Math.max(0, WARPS.indexOf(num(params.get('warp'), 1))), toast = '', toastUntil = 0, crashed: string | null = null, landedAt: string | null = null, alive = true;
 
       // ── scene objects ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -97,7 +102,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       }
       let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number } | null = null;
       const patchMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
-      const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; shipGroup.add(m.root); });
+      const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; m.setGear(0); shipGroup.add(m.root); });
       const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -8; shipGroup.add(plume); scene.add(shipGroup);
 
       // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -109,7 +114,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         const t = e.target as HTMLElement | null; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.type === 'keyup') { keys.delete(k); if (k === 'b') { bHeld = 0; bDone = false; } return; } keys.add(k);
         if (k === 'z') throttle = 1; if (k === 'x') throttle = 0; if (k === 'g') api.engage(!auto); if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
-        if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
+        if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') onBack();
       };
       window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
       const down = (e: PointerEvent) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture?.(e.pointerId); }, move = (e: PointerEvent) => { if (!dragging) return; camYaw -= (e.clientX - lx) * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; }, up = () => { dragging = false; };
@@ -140,12 +145,14 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           else if (e.type === 'out-of-fuel') { auto = false; throttle = 0; say('Out of fuel'); }
         }
       };
+      const gov = new Governor(2); let tierNow = 2, msAcc = 0, nAcc = 0; const baseDpr = Math.min(2, window.devicePixelRatio || 1);
       const loop = (tms: number) => {
         raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000); last = tms; if (!alive) return;
         if (keys.has('b') && !bDone) { bHeld += dtR; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
         spool = mode === 'NAV' ? Math.min(1, spool + dtR / 2.5) : Math.max(0, spool - dtR / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
-        s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]);
-        { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked) { stn.docked = true; s.ship.fuelKg = TORCH_SHIP.fuelKg; say('Docked: refuelled and repaired'); } if (stnD > 400) stn.docked = false; } else { stnGroup.visible = false; stnD = NaN; stnV = NaN; } }
+        sys = stepSystems(sys, rship, power, throttle, dtR); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys);
+        { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked) { stn.docked = true; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); say('Docked: refuelled and repaired'); } if (stnD > 400) stn.docked = false; } else { stnGroup.visible = false; stnD = NaN; stnV = NaN; } }
+        enemyCd -= dtR; if (enemyCd <= 0) { const e = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (e) { const d = new THREE.Vector3(...C(unit(e.pos))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), 40 + 20 * e.ship.size); say(`Hit from ${e.ship.name}`); } enemyCd = 4; }
         fireCd = Math.max(0, fireCd - dtR); { const f = toEcl(nose()); contacts = contacts.map((c) => c.id === sel ? stepLock(c, [0, 0, 0], f, dtR) : c.lock ? { ...c, lock: 0, locked: false } : c); }
         for (const c of contacts) { let m = cmesh.get(c.id); if (!m) { m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: c.hostile ? 0xff5050 : 0x60e0ff, wireframe: true })); cgroup.add(m); cmesh.set(c.id, m); } m.visible = c.hull > 0; m.position.set(...C(c.pos)); m.scale.setScalar(8 + 14 * c.ship.size); }
         // attitude
@@ -222,6 +229,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(att); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
         stars.position.set(0, 0, 0); (stars.geometry as import('three').BufferGeometry).boundingSphere = null; stars.position.copy(camera.position);
         renderer.render(scene, camera);
+        { msAcc += dtR * 1000; nAcc++; const t2 = gov.sample(dtR * 1000); if (t2 !== tierNow) { tierNow = t2; renderer.setPixelRatio(Math.max(0.5, Math.min(baseDpr, tierById(t2).pixelRatio))); } if (nAcc >= 30) { if (perfOn.current) setPerf({ fps: 1000 / (msAcc / nAcc), ms: msAcc / nAcc, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier: tierById(tierNow).name }); msAcc = 0; nAcc = 0; } }
         { const place = (el: HTMLDivElement | null, w: V3 | null) => { if (!el) return; if (!w) { el.style.display = 'none'; return; } const v = new THREE.Vector3(...C(w)).normalize().multiplyScalar(1000).project(camera); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; el.style.display = on ? 'block' : 'none'; el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`; };
           const tsb = target ? targetState(s, target) : null; place(brk.current, tsb ? [tsb.pos[0] - s.pos[0], tsb.pos[1] - s.pos[1], tsb.pos[2] - s.pos[2]] : null); const vr: V3 = sf0 ? [s.vel[0] - 0, s.vel[1], s.vel[2]] : s.vel; place(pro.current, norm(vr) > 0.5 ? vr : null); }
         // HUD
@@ -229,7 +237,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           hudAt = tms; const tgt = target, a = maxAccelOf(s), dg = tgt ? distanceToGo(s, tgt) : NaN, ts = tgt ? targetState(s, tgt) : null;
           const vc = ts ? dot([s.vel[0] - ts.vel[0], s.vel[1] - ts.vel[1], s.vel[2] - ts.vel[2]], unit([ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]])) : 0;
           const m = shipMass(s.ship), sf2 = sf;
-          setHud({ ref: s.ref === 'Sun' ? 'Interplanetary' : bodyById(s.ref as BodyId).name, alt: sf2 ? sf2.agl : norm(s.pos), speed: sf2 ? sf2.speed : norm(s.vel), vspeed: sf2 ? sf2.vertical : 0, fuel: s.ship.fuelKg / TORCH_SHIP.fuelKg, dv: s.ship.ispS * G0 * Math.log(m / s.ship.dryKg), throttle, warp, warpMax: lim, auto, sas, mode, spool, pending: pendingAuto, power: [...power] as [number, number, number], gforce: throttle * a / 9.80665, fireReady: fireCd <= 0, stn: Number.isFinite(stnD) ? { d: stnD, v: stnV } : null, contacts: contacts.filter((c) => c.hull > 0 && detected(c, [0, 0, 0], 1)).map((c) => ({ id: c.id, name: c.ship.name, dist: Math.hypot(...c.pos), lock: c.lock, locked: c.locked, hostile: c.hostile, hull: c.hull, sel: c.id === sel })).sort((x, y) => x.dist - y.dist).slice(0, 4), dist: dg, eta: tgt ? etaSeconds(dg, vc, a * 0.7) : NaN,
+          setHud({ ref: s.ref === 'Sun' ? 'Interplanetary' : bodyById(s.ref as BodyId).name, alt: sf2 ? sf2.agl : norm(s.pos), speed: sf2 ? sf2.speed : norm(s.vel), vspeed: sf2 ? sf2.vertical : 0, fuel: s.ship.fuelKg / TORCH_SHIP.fuelKg, dv: s.ship.ispS * G0 * Math.log(m / s.ship.dryKg), throttle, warp, warpMax: lim, auto, sas, mode, spool, pending: pendingAuto, power: [...power] as [number, number, number], gforce: throttle * a / 9.80665, heat: sys.heat, hull: sys.hull, overheated: sys.overheated, shield: sys.shieldMax > 0 ? (sys.shield.front + sys.shield.back + sys.shield.left + sys.shield.right) / (4 * sys.shieldMax) : 0, fireReady: fireCd <= 0, stationName: stnDef.name, stn: Number.isFinite(stnD) ? { d: stnD, v: stnV } : null, contacts: contacts.filter((c) => c.hull > 0 && detected(c, [0, 0, 0], 1)).map((c) => ({ id: c.id, name: c.ship.name, dist: Math.hypot(...c.pos), lock: c.lock, locked: c.locked, hostile: c.hostile, hull: c.hull, sel: c.id === sel })).sort((x, y) => x.dist - y.dist).slice(0, 4), dist: dg, eta: tgt ? etaSeconds(dg, vc, a * 0.7) : NaN,
             phase: !auto ? 'Manual' : s.ref === 'Sun' ? 'Cruise' : tgt && ((tgt.kind === 'site' && siteById(tgt.siteId)!.body === s.ref) || (tgt.kind === 'body' && tgt.id === s.ref)) ? (sf2 && sf2.agl < 40_000 ? 'Descent funnel' : 'Approach') : 'Departure',
             landed: landedAt, crashed, toast: tms < toastUntil ? toast : '', date: new Date((s.jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' '), lowFuel: s.ship.fuelKg < 0.1 * TORCH_SHIP.fuelKg });
         }
@@ -249,6 +257,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       <Box ref={host} position="absolute" inset={0} />
       <Box ref={brk} display="none" position="absolute" w="26px" h="26px" ml="-13px" mt="-13px" border="2px solid rgba(110,235,255,.9)" borderRadius="4px" pointerEvents="none" data-testid="target-bracket" />
       <Box ref={pro} display="none" position="absolute" w="14px" h="14px" ml="-7px" mt="-7px" border="2px solid rgba(160,255,140,.9)" borderRadius="50%" pointerEvents="none" data-testid="prograde-marker" />
+      {perfShown && perf && <Box position="absolute" bottom="2" left="2" fontSize="10px" fontFamily="mono" bg="rgba(0,0,0,.6)" px={2} py={1} borderRadius="md" data-testid="profiler" style={{ position: 'absolute', bottom: 40 }}>{perf.fps.toFixed(0)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} calls · {(perf.tris / 1000).toFixed(0)}k tris · {perf.tier}</Box>}
       {H && <>
         <Box {...glass} position="absolute" top={2} left={2} minW="190px" fontSize="xs" data-testid="space-hud">
           <Text className="holo-text" fontWeight={800}>{H.ref.toUpperCase()}</Text>
@@ -256,6 +265,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           <Text>Speed {fmtSpeed(H.speed)}{H.ref !== 'Interplanetary' ? ` · vertical ${H.vspeed.toFixed(1)} m/s` : ''}</Text>
           <Text color={H.lowFuel ? 'orange.300' : undefined}>Fuel {(H.fuel * 100).toFixed(0)}% · Δv {fmtSpeed(H.dv)}</Text>
           <Text>Throttle {(H.throttle * 100).toFixed(0)}% · {(H.gforce).toFixed(1)} g · {H.date} UT</Text>
+          <Text color={H.overheated ? 'red.300' : undefined} data-testid="systems">Heat {(H.heat * 100).toFixed(0)}%{H.overheated ? ' OVERHEAT' : ''} · Shield {(H.shield * 100).toFixed(0)}% · Hull {(H.hull * 100).toFixed(0)}%</Text>
           <Flex gap={1} mt={1} align="center" data-testid="mode-panel">
             <Button size="xs" className="holo-btn" aria-pressed={H.mode === 'SCM'} onClick={() => act.current?.mode('SCM')}>SCM</Button>
             <Button size="xs" className="holo-btn" aria-pressed={H.mode === 'NAV'} onClick={() => act.current?.mode('NAV')}>NAV</Button>
@@ -265,8 +275,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
             {(['ENG', 'SYS', 'SHD'] as const).map((n, i) => <Button key={n} size="xs" className="holo-btn" onClick={() => act.current?.pips(i as 0 | 1 | 2)} title={['Engines F5', 'Systems F6', 'Shields F7'][i]}>{n} {'▮'.repeat(H.power[i])}{'▯'.repeat(4 - H.power[i])}</Button>)}
           </Flex>
         </Box>
-        {H.stn && <Box {...glass} position="absolute" bottom="64px" right={2} fontSize="xs" data-testid="station-panel"><Text className="holo-text" fontWeight={800}>STATION</Text><Text>Range {fmtDist(H.stn.d)} · closing {H.stn.v.toFixed(1)} m/s</Text><Text opacity={0.7}>Dock: under 80 m and 3 m/s</Text></Box>}
-        {H.contacts.length > 0 && <Box {...glass} position="absolute" top="188px" left={2} minW="190px" fontSize="xs" data-testid="contacts">
+        {H.stn && <Box {...glass} position="absolute" bottom="64px" right={2} fontSize="xs" data-testid="station-panel"><Text className="holo-text" fontWeight={800}>{H.stationName.toUpperCase()}</Text><Text>Range {fmtDist(H.stn.d)} · closing {H.stn.v.toFixed(1)} m/s</Text><Text opacity={0.7}>Dock: under 80 m and 3 m/s</Text></Box>}
+        {H.contacts.length > 0 && <Box {...glass} position="absolute" top="214px" left={2} minW="190px" fontSize="xs" data-testid="contacts">
           <Text className="holo-text" fontWeight={800}>CONTACTS <span style={{ opacity: .6 }}>(T target · F fire)</span></Text>
           {H.contacts.map((c) => <Text key={c.id} color={c.hostile ? 'red.300' : 'cyan.200'} fontWeight={c.sel ? 800 : 400}>{c.sel ? '▶ ' : ''}{c.name} · {fmtDist(c.dist)} · hull {(c.hull * 100).toFixed(0)}%{c.sel ? (c.locked ? ' · LOCKED' : ` · lock ${(c.lock * 100).toFixed(0)}%`) : ''}</Text>)}
         </Box>}

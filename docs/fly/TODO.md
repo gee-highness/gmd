@@ -349,4 +349,10 @@ Each item lists the phase that should own it.
 - [x] Contacts, IR/EM/CS detection, lock-on and fire (`sim/contacts.ts`), HUD contact list (T target, F fire)
 - [x] Primitive 3D model for every roster ship (`ship/primitives.ts`), used in the space scene and the 3D ship yard (`ShipYard.tsx`: ◄ ► browse, card, Buy/Select/Launch, `/fly?mode=yard`); all roster ships joined the shop catalogue
 - [x] Co-orbiting station kit (primitives) with range/closing HUD and docking (refuel) in SpaceFlight
+- [x] Real Kestrel model used wherever the Kestrel is shown (yard, space); gear folds in flight
+- [x] Vault launch sequence (warn, arm inspection, fuel retract, elevator, sled, pad) with skip; recall timeline reversed (`game/launchseq.ts`)
+- [x] Ship systems: heat, quadrant shields, hull/component damage, hostile fire, repair at stations (`ship/systems.ts`)
+- [x] Quality tiers T0-T4 + governor + benchmark + budgets (`quality.ts`), profiler overlay (F3) in space
+- [x] Save export/import with checksum and rotating backups (`game/savefile.ts`)
+- [x] Station catalogue (8 stations, 7 primitive kinds with docking collars), mission-vs-ship warnings on the job board
 - Not buildable here: 3D ship models, data packs, device builds, audio assets, Vault 3D/on-foot/stations (large separate phases).

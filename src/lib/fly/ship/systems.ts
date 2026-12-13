@@ -9,7 +9,7 @@ export type Pips = [number, number, number];
 /** Heat per second from throttle and engine pips, minus cooling from coolers and the systems pips. */
 export function stepSystems(sys: Systems, s: RosterShip, pips: Pips, throttle: number, dt: number): Systems {
 	const out: Systems = { ...sys, shield: { ...sys.shield } };
-	const gen = 0.05 * (0.3 + throttle) * (0.6 + 0.2 * pips[0]) + 0.01 * pips[1] + 0.01 * pips[2];
+	const gen = 0.05 * (0.05 + throttle) * (0.6 + 0.2 * pips[0]) + 0.01 * pips[1] + 0.01 * pips[2];
 	const cool = 0.03 * (s.slots.cooler ?? 0) * (0.6 + 0.2 * pips[1]) + 0.02;
 	out.heat = Math.max(0, Math.min(1.2, sys.heat + (gen - cool * (0.4 + sys.heat)) * dt));
 	if (out.heat >= 1 && !out.overheated) out.overheated = true; if (out.overheated && out.heat < 0.6) out.overheated = false;
