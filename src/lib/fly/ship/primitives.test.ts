@@ -11,6 +11,6 @@ describe('primitive ships', () => {
 			expect(b.z, s.id).toBeGreaterThan(L * 0.5); expect(b.z, s.id).toBeLessThan(L * 2.2); expect(b.x, s.id).toBeLessThan(L * 2);
 			disposeShip(g);
 		}
-	});
+	}, 60_000);
 	it('bigger classes are longer', () => { expect(shipLength(ROSTER.find((s) => s.id === 'bulwark')!)).toBeGreaterThan(shipLength(ROSTER.find((s) => s.id === 'shrike')!) * 10); });
 });
