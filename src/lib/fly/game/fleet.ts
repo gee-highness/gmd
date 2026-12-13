@@ -2,6 +2,7 @@
 // The ship roster by job class, with price, tier, cargo and fuel type. Only the chosen ship is ever loaded (select = one id). Models: only the
 // Kestrel has a built 3D model today; the rest are catalogue entries whose `model` is 'planned' (Blender work, docs/fly/TODO.md P11) and fly
 // as a Kestrel stand-in until their model exists.
+import { ROSTER } from '../ships/roster';
 export type FuelType = 'hydrazine' | 'hydrolox' | 'methalox' | 'fusion';
 export type ShipClass = 'courier' | 'hauler' | 'heavy-hauler' | 'tanker' | 'miner' | 'fighter' | 'explorer' | 'tourer';
 export interface ShipEntry { id: string; name: string; class: ShipClass; price: number; /** minimum career tier to buy */ tier: number; cargoT: number; fuel: FuelType; fuelCapacity: number; crew: number; model: 'built' | 'planned'; blurb: string }
@@ -16,6 +17,12 @@ export const FLEET: ShipEntry[] = [
 	{ id: 'tanker', name: 'Cistern', class: 'tanker', price: 650_000, tier: 4, cargoT: 300, fuel: 'hydrolox', fuelCapacity: 4000, crew: 4, model: 'planned', blurb: 'Orbital fuel tanker.' },
 	{ id: 'meridian', name: 'Meridian', class: 'heavy-hauler', price: 2_400_000, tier: 5, cargoT: 2000, fuel: 'fusion', fuelCapacity: 20000, crew: 12, model: 'planned', blurb: 'Fusion-drive heavy hauler for Mars Line runs.' },
 ];
+// Every roster ship (docs/fly/16) joins the catalogue: price from mass, tier from size class, fuel from size. Models are primitives for now.
+const CAREER_CLASS: Record<string, ShipClass> = { starter: 'courier', military: 'fighter', transport: 'hauler', exploration: 'explorer', industrial: 'miner', support: 'tanker', competition: 'tourer' };
+for (const r of ROSTER) {
+	if (FLEET.some((f) => f.id === r.id)) continue;
+	FLEET.push({ id: r.id, name: r.name, class: CAREER_CLASS[r.career], price: Math.round((r.mass * 6 + r.cargoT * 800) / 1000) * 1000 + 8000, tier: Math.min(5, r.size + (r.career === 'military' ? 1 : 0)), cargoT: r.cargoT, fuel: (['hydrazine', 'hydrazine', 'methalox', 'hydrolox', 'fusion'] as const)[r.size], fuelCapacity: [40, 120, 350, 1200, 9000][r.size], crew: r.crew, model: 'planned', blurb: `${r.role[0].toUpperCase()}${r.role.slice(1)} · ${r.career} · S${r.size}.` });
+}
 export const shipById = (id: string) => FLEET.find((s) => s.id === id);
 
 export interface Hangar { owned: string[]; selected: string; /** per ship: fuel units left */ fuel: Record<string, number>; /** per ship: livery colour hex */ paint: Record<string, string> }

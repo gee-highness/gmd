@@ -15,7 +15,7 @@ export function deepSpaceShip(id: string): SpaceShip {
 	const e = FLEET.find((f) => f.id === id) ?? FLEET[0];
 	let dry: number, fuel: number, thrust: number;
 	if (id === 'kestrel') { dry = KESTREL.mass.dry; fuel = KESTREL.mass.propellant; thrust = KESTREL.thrust.main + KESTREL.thrust.hover; }
-	else { dry = 4000 + e.cargoT * 450 + e.crew * 900 + e.fuelCapacity * 5; fuel = Math.max(0.35 * dry, e.fuelCapacity * 8); thrust = 1.6 * 9.80665 * (dry + fuel); }
+	else { dry = 4000 + e.cargoT * 450 + e.crew * 900 + e.fuelCapacity * 5; fuel = Math.max(0.35 * dry, e.fuelCapacity * 8); thrust = 2 * 9.80665 * (dry + fuel); }
 	thrust = Math.min(thrust, 20 * (dry + fuel));
 	const ln = Math.log((dry + fuel) / dry);
 	return { dryKg: dry, fuelKg: fuel, thrustN: thrust, ispS: DEEP_DV / (G0 * ln), cdA: Math.max(20, Math.sqrt(dry) * 0.6) };
