@@ -454,3 +454,20 @@ Each item lists the phase that should own it.
 - [ ] Icon set (line icons) and empty-state illustrations
 - [ ] Alternate themes in Settings: Aurora, Paper-dusk, High contrast, colour-blind variants
 - [ ] UI sound pack (clicks, chimes, panel hum)
+
+## Base, elevator, PBR, wrist computer and Juno (this phase)
+- [x] Procedural PBR library: 13 surface kinds with albedo, normal and roughness maps (tests)
+- [x] Elevator rebuilt with PBR, 200 m platform, ships stand on the deck (no sinking)
+- [x] Launch sequence stops at the pad until Take off; "Raise lift" and "Take off now" buttons in the yard
+- [x] Landing sequence (surface doors close over the ship as the lift descends) (rules + tests; browser run not verified)
+- [x] Walkable Vault base: 6 rooms, doors, 12 function screens, props, collision (tests; screens-open flow not browser-verified)
+- [x] Base plan doc (23) and wrist computer plan doc (24)
+- [x] Call-ship rules: 10 locations, quotes, refusals, fees, state machine, cancel refund (tests)
+- [x] Juno assistant: 46 skills, entity parsing, units, safe calculator, memory, confirmations, proactive tips (tests)
+- [x] Band hologram UI: home, Juno chat, Ships (choose to launch, call to any location), notes, clock, map, wallet, settings; toggle with backquote (UI checked via Playwright)
+- [ ] Band: messages, contacts, calendar, music, camera, gallery, mail, news, health apps (planned, not built)
+- [ ] Band: voice input and speech output for Juno
+- [ ] Called ship appears on the base elevator or docks at the station in 3D
+- [ ] Juno autopilot actions wired to SpaceFlight (setCourse / engage handlers are stubs)
+- [ ] Moon screenshot sequence (autopilot did not progress under software rendering)
+- [ ] HUD reference look (arc gauges, cockpit screens, dust streaks)
