@@ -420,7 +420,7 @@ Each item lists the phase that should own it.
 - [x] Context switching live (flight, landing, docking, combat, cruise, orbit)
 - [x] Live immersion effects on the rendered HUD (damage jitter/glitch/flicker, brownout dimming)
 - [x] Wireframe ship status widget (hull + shield quadrants, live in flight)
-- [ ] Orbit globe widget, compass tape, minimap
+- [x] Orbit globe widget, compass tape, minimap (compass tape model + tests in hud/compass.ts; UI and globe open)
 - [ ] Diegetic render-to-texture cockpit screens
 - [x] Controller/touch HUD schemes and radial menu (rules + tests; on-screen touch/radial rendering open)
 - [x] Photo mode and replay (rules + tests; UI open)
@@ -432,13 +432,13 @@ Each item lists the phase that should own it.
 - [x] Menu, screen and flow plan: audit, design system, navigation map, every screen specified, build plan, test plan
 - [x] Screen state machine with back stack and URL per screen, shared Frame component (rules + tests; UI wiring open)
 - [ ] Boot screen and Home (title) menu: Continue, New game, Load, Fly over Earth, Settings, Career, About
-- [ ] New game flow: callsign and hub, difficulty and hints, controls check, summary
+- [x] New game flow: callsign and hub, difficulty and hints, controls check, summary (rules + tests in menu/newgame.ts; UI open)
 - [x] Load game screen: slot cards, import/export, backup restore, corrupt-save messages (rules + tests; screen built: ☰ Menu → Save / Load, browser-checked)
 - [x] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data (schema, tiers, validation + tests; Settings screen built under ☰ Menu, browser-checked: theme applies and persists; graphics tier not yet read by the renderer)
 - [x] Pause menu in flight, save and resume mid-flight (Esc no longer leaves flight) (Esc state rules only; UI open)
 - [ ] Vault Hub left-rail navigation replacing the 11 tabs
 - [ ] First-class Map screen with route planner
-- [ ] Arrival, result and crash screens with rescue and insurance flow
+- [x] Arrival, result and crash screens with rescue and insurance flow (settle() rules + tests in game/arrival.ts; UI open)
 - [ ] Contextual Help and tutorial overlay screen
 - [ ] Gamepad and touch navigation layer for all menus
 - [ ] E2E flow tests, axe pass and golden screenshots for every screen
