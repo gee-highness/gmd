@@ -389,3 +389,7 @@ Each item lists the phase that should own it.
 - [x] Orbital scan: coverage, probes (key 4), features revealed, payout once (`game/scan.ts`)
 - [x] Satellite and tech catalogue + plan (`worlds/satellites.ts`, `docs/fly/19-satellites-and-tech.md`)
 - [ ] Place catalogue satellites in 3D as nav targets (plan 19, steps 1-4)
+- [x] Satellites placed in 3D around each body (catalogue objects as orbiting traffic, nearest listed, rendezvous target) (`worlds/placement.ts`)
+- [x] Earth debris from the real distribution: 12,000 objects, LEO peaks, 98° Sun-synchronous cluster, GEO ring, five fragmentation clouds, strike damage (`worlds/debris.ts`)
+- [ ] Debris: salvage and removal contracts, tracking radar range, shield/hull strike effects and sparks, per-object collision warnings
+- [ ] Better models per satellite kind (ISS truss and modules, Hubble tube, GPS bus, relay dishes)
