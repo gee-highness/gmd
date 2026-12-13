@@ -21,6 +21,8 @@ import { fire, hire, hireCost, loyaltyMission, LOYAL_AT, perks, pool, ROLE_OF, s
 import { npcById } from '@/lib/fly/npc/cast';
 import People from './People';
 import HudEditor from './HudEditor';
+import CareerPanel from './CareerPanel';
+import { evaluate, newCareer } from '@/lib/fly/game/progress';
 import { newMemory, remember } from '@/lib/fly/npc/memory';
 import { loadSettings } from '@/lib/fly/settings';
 
@@ -52,7 +54,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
       <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>People</Tab><Tab>HUD</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>People</Tab><Tab>HUD</Tab><Tab>Career</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
@@ -115,11 +117,12 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
                   <Text fontSize="xs" color="content.muted">{n?.line}{lm ? ` · ${lm.title}` : m.missionDone ? ' · devoted' : ` · mission at ${LOYAL_AT} loyalty`}</Text>
                 </Box>); })}
               <Text fontWeight="bold" mt={3}>Available to hire</Text>
-              {pool(crew).map((n) => (<Flex key={n.id} p={2} mt={1} gap={2} align="center" borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="md"><Text flex="1" fontSize="sm">{n.name} · {ROLE_OF[n.id]} · skill {SKILL_OF[n.id]} · {cr(wageOf({ skill: SKILL_OF[n.id] }))}/landing</Text><Button size="xs" className="holo-btn" onClick={() => act((g) => { const r = hire(g.crew ?? [], g.credits, n.id, g.hangar.selected); if (r.error) return r.error; g.crew = r.crew; g.credits = r.credits; g.memory = remember(g.memory ?? newMemory(), { day: Math.floor(g.day), kind: 'crew_hired', who: n.id }, [n.id]); return `${n.name} joins your crew`; })} data-testid={`hire-${n.id}`}>Hire {cr(hireCost(SKILL_OF[n.id]))}</Button></Flex>))}
+              {pool(crew).map((n) => (<Flex key={n.id} p={2} mt={1} gap={2} align="center" borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="md"><Text flex="1" fontSize="sm">{n.name} · {ROLE_OF[n.id]} · skill {SKILL_OF[n.id]} · {cr(wageOf({ skill: SKILL_OF[n.id] }))}/landing</Text><Button size="xs" className="holo-btn" onClick={() => act((g) => { const r = hire(g.crew ?? [], g.credits, n.id, g.hangar.selected); if (r.error) return r.error; g.crew = r.crew; g.credits = r.credits; { const cr = (g.career ??= newCareer()); cr.stats.crewHired++; evaluate(cr, Math.floor(g.day)); } g.memory = remember(g.memory ?? newMemory(), { day: Math.floor(g.day), kind: 'crew_hired', who: n.id }, [n.id]); return `${n.name} joins your crew`; })} data-testid={`hire-${n.id}`}>Hire {cr(hireCost(SKILL_OF[n.id]))}</Button></Flex>))}
             </>); })()}
           </TabPanel>
           <TabPanel data-testid="people-tab"><People save={s} act={act} /></TabPanel>
           <TabPanel data-testid="hud-tab"><HudEditor save={s} act={act} /></TabPanel>
+          <TabPanel><CareerPanel save={s} act={act} /></TabPanel>
           <TabPanel>
             <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
             {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}

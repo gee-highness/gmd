@@ -1,4 +1,5 @@
 // src/lib/fly/game/store.ts
+import { evaluate, newCareer, type Career } from './progress';
 import { type StorageLike } from '../settings';
 import { CITIES } from '../earth/future/cities';
 import { distanceKm } from '../earth/hubs';
@@ -26,4 +27,9 @@ export function boardFor(cityDockId: string, day: number): Mission[] {
 /** Record something the player did so every NPC remembers it (persistent memory in the save). */
 export function logEvent(kind: string, detail?: string, amount?: number, witnesses?: string[]): void {
 	try { const g = loadGame(), m = g.memory ?? newMemory(); g.memory = remember(m, { day: Math.floor(g.day), kind, detail, amount }, witnesses, CAST.map((n) => n.id)); saveGame(g); } catch { /* no storage */ }
+}
+
+/** Update career statistics and achievements; returns achievement ids unlocked now. */
+export function careerDo(fn: (c: Career) => void): string[] {
+	try { const g = loadGame(), c = g.career ?? newCareer(); fn(c); const fresh = evaluate(c, Math.floor(g.day)); g.career = c; saveGame(g); return fresh; } catch { return []; }
 }

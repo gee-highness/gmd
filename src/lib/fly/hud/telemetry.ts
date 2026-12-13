@@ -4,7 +4,7 @@ export interface Tele {
 	hull: number; shield: number; heat: number; overheated: boolean; power: [number, number, number]; cabinKpa: number; cargoSecured: boolean; cargoLoose: number;
 	date: string; landed?: boolean; crashed?: boolean; lowFuel?: boolean; mode: 'SCM' | 'NAV'; spool: number;
 	threat?: { name: string; tca: number; miss: number } | null; contacts: { name: string; dist: number; hostile: boolean; hull: number; sel: boolean }[];
-	target?: { name: string; dist: number; hull?: number } | null; objective?: string | null; route?: string[]; credits?: number; subtitle?: string | null; alerts?: string[];
+	target?: { name: string; dist: number; hull?: number } | null; objective?: string | null; route?: string[]; credits?: number; subtitle?: string | null; alerts?: string[]; /** shield strength per quadrant: front, back, left, right (0..1) */ quad?: [number, number, number, number];
 }
 export type Tone = 'ok' | 'warn' | 'crit';
 export interface Readout { title: string; value: string; sub?: string; frac?: number; tone: Tone; rows?: string[] }
@@ -22,6 +22,7 @@ export function readout(id: string, t: Tele): Readout | null {
 		case 'fuel': return { title: 'FUEL', value: pct(t.fuel), sub: `Δv ${speed(t.dv)}`, frac: t.fuel, tone: t.lowFuel ? 'warn' : tone(t.fuel, 0.2, 0.08) };
 		case 'hull': return { title: 'HULL', value: pct(t.hull), sub: `shield ${pct(t.shield)}`, frac: t.hull, tone: tone(t.hull, 0.5, 0.25) };
 		case 'arcs': return { title: 'SHIELD / HULL', value: `${pct(t.shield)} / ${pct(t.hull)}`, frac: t.hull, rows: [String(t.shield)], tone: tone(Math.min(t.hull, 1), 0.5, 0.25) };
+		case 'wire': return { title: 'SHIP STATUS', value: pct(t.hull), sub: t.quad ? `shields F${pct(t.quad[0])} B${pct(t.quad[1])} L${pct(t.quad[2])} R${pct(t.quad[3])}` : `shield ${pct(t.shield)}`, frac: t.hull, tone: tone(t.hull, 0.5, 0.25) };
 		case 'heat': return { title: 'HEAT', value: pct(t.heat), frac: Math.min(1, t.heat), tone: t.overheated ? 'crit' : tone(t.heat, 0.7, 1, true) };
 		case 'power': return { title: 'POWER', value: `ENG ${t.power[0]} · SYS ${t.power[1]} · SHD ${t.power[2]}`, tone: 'ok' };
 		case 'cabin': return { title: 'CABIN', value: `${t.cabinKpa.toFixed(0)} kPa`, tone: tone(t.cabinKpa, 70, 50) };
@@ -39,4 +40,4 @@ export function readout(id: string, t: Tele): Readout | null {
 	}
 }
 /** True when this widget id has a live readout renderer (others are drawn by their own component). */
-export const HAS_READOUT = new Set(['speed', 'altitude', 'throttle', 'gforce', 'fuel', 'hull', 'arcs', 'heat', 'power', 'cabin', 'cargo', 'threat', 'radar', 'target', 'alerts', 'clock', 'objective', 'route', 'resources', 'comms']);
+export const HAS_READOUT = new Set(['speed', 'altitude', 'throttle', 'gforce', 'fuel', 'hull', 'arcs', 'wire', 'heat', 'power', 'cabin', 'cargo', 'threat', 'radar', 'target', 'alerts', 'clock', 'objective', 'route', 'resources', 'comms']);

@@ -226,9 +226,9 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Three story arcs: *First Ship*, *Swarm Heirs*, *Grey Anchor* (branching, no forced hero) (rules + tests; UI/visual wiring open)
 - [x] (logic) Progression curve (§14): starter 5,000 cr; targets 30k @45 min, hauler @~3 h, 2M @~12 h, 25M @~45 h
 - [x] (logic) Balance harness: simulated players measuring cr/min per mission, exploit band ≤ 25 %
-- [ ] Tutorial (the first-ship missions), hints, difficulty presets
+- [x] Tutorial (the first-ship missions), hints, difficulty presets (tutorial steps, hints, 5 difficulty presets in `game/progress.ts` + Career tab; overlay UI open)
 - [x] (logic, `game/cheats.ts`; panel UI not built) **Cheats panel + console** (add credits, unlock all, free ships/parts/paint, unlimited fuel/ammo, no damage/heat, skip step, teleport, spawn ship, set date/weather/event, clear wanted, set rep, instant upgrades, fast-forward economy, free camera); sandbox flag on saves
-- [ ] Achievements + career log + statistics
+- [x] Achievements + career log + statistics (32 achievements, stats and log, Career tab, hooked to landings, crashes, contracts, salvage, crew)
 
 ## P14 — Law, crime, black market (R13, R16)
 - [x] (logic) Crime event model, witness evidence, report with description accuracy (class, colour, transponder, silhouette)
@@ -247,7 +247,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Main menu, new game (start location, difficulty, sandbox), load/save, settings (rules + tests; UI/visual wiring open)
 - [ ] Map/nav screen (Earth–Moon, orbits, stations, routes, mission markers)
 - [ ] Inventory/cargo UI, ship loadout UI, trade UI, mission log, reputation screen
-- [ ] Cheats UI (P13)
+- [x] Cheats UI (P13) (Career tab; cheats pause achievements)
 - [x] Controller-first navigation everywhere; touch layouts (landscape lock, fullscreen: existing) (rules + tests; UI/visual wiring open)
 - [x] Accessibility: colour-blind palettes, subtitles, scale, remap, one-handed, motion-sickness options, screen-reader labels (rules + tests; UI/visual wiring open)
 - [x] Localisation tables (English first; siSwati/isiZulu later), no strings in code (rules + tests; UI/visual wiring open)
@@ -304,7 +304,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [ ] Multi-crew (AI crew first; co-op later if ever)
 - [ ] Mod/data pack support, level editor from `tools/`
 - [ ] Second game on UMOYA (reuse proof)
-- [ ] Mobile cloud-free "photo mode", replay editor
+- [x] Mobile cloud-free "photo mode", replay editor (rules + tests)
 - [ ] Joystick/HOTAS profiles library, VR feasibility study
 
 ---
@@ -320,13 +320,13 @@ Each item lists the phase that should own it.
 - [x] Ship personality: each ship has a real quirk from its design (gamepad hauler rolls hard, wallows in pitch); light bar mirrors load (P10, P11) (rules + tests; UI/visual wiring open)
 - [x] Cargo-shift lesson: unsecured crates slide under hard burns; pirates read sloppy holds (P9, P14) (rules + tests; UI/visual wiring open)
 - [x] Visible, fixable damage: find leaks by hiss and frost, patch on EVA (P4, P9) (rules + tests; UI/visual wiring open)
-- [ ] Photo mode and replay for every launch from the Vault (P15)
+- [x] Photo mode and replay for every launch from the Vault (P15) (rules + tests: free camera, filters, replay recorder, cut editor; UI open)
 - [ ] Dockside recurring characters per hub (fuel-depot veteran, rival hauler, a secret fence), ML tactics + authored arcs (P12, P13)
 - [ ] In-game economy newsfeed driven by the real simulation (P13, P15)
 - [x] Time-capsule events on real dates (Moon landing anniversary at Tranquility, real solar storms) (P13) (rules + tests; UI/visual wiring open)
 - [ ] Hangar tool robots with endearing animations as mascots (P7)
 - [x] Tourist Mode: auto-flight, guided tours, no combat (P15) (rules + tests; UI/visual wiring open)
-- [ ] Phone-first touch scheme as good as the controller scheme (P15)
+- [x] Phone-first touch scheme as good as the controller scheme (P15) (layout rules + tests at 4 viewports; rendering open)
 - [ ] Second small game on UMOYA (Moon rover racer) to prove engine reuse (P20)
 - [ ] Siswati/Nguni identity in ship names, hubs and soundtrack; native-speaker review (P0, P16)
 
@@ -405,8 +405,8 @@ Each item lists the phase that should own it.
 - [x] Persistent memory of choices (`npc/memory.ts`, in the save): events, per-person trust/fear/fondness, said-lines, facts; choices and effects change what people say, jobs and prices
 - [x] Voice kit: `node scripts/fly-voices.mjs` writes `docs/fly/voices/{manifest.json,csv,generate.py,SCRIPT.md}` for your laptop (edge-tts, 20+ international voices)
 - [x] People tab in the terminal: talk, choose, consequences land in memory
-- [ ] Play recorded voices in game (public/fly/voice/<npc>/<line>.mp3 + subtitles), lip-sync-lite
-- [ ] Hook more events into memory (missions delivered, crimes, rescues, purchases, crashes)
+- [x] Play recorded voices in game (public/fly/voice/<npc>/<line>.mp3 + subtitles), lip-sync-lite (mp3 playback in People tab, subtitles, lip-sync-lite + priority queue with ducking; flight-comms playback open)
+- [x] Hook more events into memory (missions delivered, crimes, rescues, purchases, crashes) (crashes, contracts, salvage, crew hire; rescues/crimes/purchases still to hook)
 
 ## HUD and UI (see docs/fly/20-hud-and-ui-plan.md)
 - [x] HUD plan: reference analysis, principles, architecture, roadmap, extra game ideas
@@ -419,10 +419,11 @@ Each item lists the phase that should own it.
 - [x] HudRoot renderer draws 20 widgets from the layout in flight (flight readouts migrated; nav/salvage/station panels still classic). Opt-in once the player saves a layout or `?hud=1`
 - [x] Context switching live (flight, landing, docking, combat, cruise, orbit)
 - [x] Live immersion effects on the rendered HUD (damage jitter/glitch/flicker, brownout dimming)
-- [ ] Wireframe ship status widget, orbit globe widget, compass tape, minimap
+- [x] Wireframe ship status widget (hull + shield quadrants, live in flight)
+- [ ] Orbit globe widget, compass tape, minimap
 - [ ] Diegetic render-to-texture cockpit screens
-- [ ] Controller/touch HUD schemes and radial menu
-- [ ] Photo mode and replay
-- [ ] Tutorial overlays
-- [ ] HUD golden-image test harness
-- [ ] Layout sharing gallery
+- [x] Controller/touch HUD schemes and radial menu (rules + tests; on-screen touch/radial rendering open)
+- [x] Photo mode and replay (rules + tests; UI open)
+- [x] Tutorial overlays (step engine + hints + tests; overlay highlight UI open)
+- [x] HUD golden-image test harness (`scripts/fly-hud-golden.cjs`: 8 presets x 3 viewports, widget geometry, 24/24 match)
+- [x] Layout sharing gallery (local gallery + pack import/export + tests; gallery UI open)

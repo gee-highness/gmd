@@ -1,5 +1,6 @@
 // People tab: talk to the cast. Every line comes from the script system and every choice is written to the save's memory.
 'use client';
+import { voiceUrl } from '@/lib/fly/npc/voiceplay';
 import React, { useState } from 'react';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
 import type { Save } from '@/lib/fly/game/career';
@@ -14,7 +15,8 @@ export default function People({ save, act }: { save: Save; act: (f: (g: Save) =
   const [who, setWho] = useState(CAST[0].id), [node, setNode] = useState<Node | null>(null), [seed, setSeed] = useState(1);
   const mem = save.memory ?? newMemory(), c: Ctx = { day: Math.floor(save.day), wanted: Math.min(5, Math.floor(save.wanted.heat / 20)), credits: save.credits, tier: 0, crew: (save.crew ?? []).length, aboard: false, paragon: 0, renegade: 0, hour: 12, extra: { crewmate: crewIds(save).includes(who) ? 1 : 0 } };
   const npc = CAST.find((n) => n.id === who)!, rel = relOf(mem, who);
-  const speak = (n: Node | null, extra: string[] = []) => { if (!n) { setNode(null); return; } act((g) => { const m = g.memory ?? newMemory(), r = say(n, m, c, extra); g.memory = r.memory; g.credits += r.deltas.credits; if (r.jobs.length) return `Job offered: ${r.jobs.join(', ')}`; }); setNode(n); setSeed((x) => x + 1); };
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  const speak = (n: Node | null, extra: string[] = []) => { if (!n) { setNode(null); return; } try { audioRef.current?.pause(); const a = new Audio(voiceUrl(n)); a.volume = 0.9; audioRef.current = a; a.play().catch(() => { /* no recorded voice yet: subtitles only */ }); } catch { /* no audio */ } act((g) => { const m = g.memory ?? newMemory(), r = say(n, m, c, extra); g.memory = r.memory; g.credits += r.deltas.credits; if (r.jobs.length) return `Job offered: ${r.jobs.join(', ')}`; }); setNode(n); setSeed((x) => x + 1); };
   const topic = (t: string) => speak(pick(ALL_NODES, who, t, mem, c, seed));
   const take = (i: number) => { if (!node) return; const r = choose(node, i, mem, c); act((g) => { g.memory = r.result.memory; g.credits += r.result.deltas.credits; if (r.result.jobs.length) return `Job offered: ${r.result.jobs.join(', ')}`; }); const next = r.next ? byId(r.next) ?? null : null; setNode(next); if (next) speak(next); };
   return (
