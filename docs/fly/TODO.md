@@ -371,7 +371,7 @@ Each item lists the phase that should own it.
 - [ ] Kerbal-style flight recorder / ghost replay of launches
 
 ## Inspiration backlog (user: "other games", "Mass Effect")
-- [ ] Elite Dangerous: supercruise-style FSD option, fuel scooping at gas giants and stars, galaxy-map route plotter
+- [x] Elite Dangerous: supercruise-style FSD option, fuel scooping at gas giants and stars, galaxy-map route plotter
 - [x] Outer Wilds / Mass Effect: Codex + ship log with rumor graph (`game/codex.ts`, Codex tab, discoveries from flight)
 - [ ] Mass Effect: orbital planet scan + probes revealing sites, resources and anomalies (feeds science and contracts)
 - [ ] Mass Effect: mass-relay gates as an optional fast-travel network beside continuous flight
