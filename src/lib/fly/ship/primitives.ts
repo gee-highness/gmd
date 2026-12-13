@@ -26,9 +26,17 @@ const LOOKS: Record<string, Look> = {
 	tanker: { hull: 'spine', engines: 3, extras: ['tanks', 'hoses'], colour: 0xc4cad2 }, pump: { hull: 'capsule', engines: 1, extras: ['tanks', 'hoses'], colour: 0xd6c9a0 },
 	wrench: { hull: 'box', engines: 2, extras: ['arms'], colour: 0xe0a040 }, newshawk: { hull: 'capsule', wings: 1, engines: 1, extras: ['cams', 'dish'], colour: 0xe05a5a },
 	streak: { hull: 'dart', engines: 2, colour: 0xff7a3a }, pup: { hull: 'dart', wings: 1, engines: 1, extras: ['turret'], colour: 0x808890 },
+	hush: { hull: 'capsule', wings: 1, engines: 2, extras: ['bay'], colour: 0x3a4048 }, veil: { hull: 'dart', wings: 1, engines: 1, extras: ['dish'], colour: 0x222831 }, cutpurse: { hull: 'wing', engines: 3, extras: ['turret', 'claws'], colour: 0x7a3a3a },
+	tracer: { hull: 'dart', fins: 2, engines: 2, extras: ['sensor', 'turret'], colour: 0x8a6a2a }, ember: { hull: 'box', engines: 3, extras: ['hoses', 'tanks'], colour: 0xd04a2a }, beacon: { hull: 'capsule', wings: 1, engines: 2, extras: ['sensor', 'glass'], colour: 0xf0a030 },
+	ward: { hull: 'dart', wings: 1, fins: 1, engines: 2, extras: ['turret', 'cams'], colour: 0x3a5a8a }, taxi: { hull: 'capsule', engines: 1, extras: ['glass'], colour: 0xf2d230 }, tug: { hull: 'box', engines: 4, extras: ['arms', 'claws'], colour: 0xc47a2a },
+	smelter: { hull: 'drum', engines: 3, extras: ['tanks', 'drum', 'hoses'], colour: 0x8a5a3a }, gleaner: { hull: 'spine', engines: 3, extras: ['tanks', 'ring', 'hoses'], colour: 0x6aa8b8 }, forge: { hull: 'box', engines: 3, extras: ['arms', 'bay', 'drill'], colour: 0xb0a040 },
+	swarm: { hull: 'saucer', engines: 3, extras: ['bay', 'dish'], colour: 0x6a8a6a }, lab: { hull: 'drum', engines: 2, extras: ['sensor', 'glass', 'dish'], colour: 0xdfe8f0 }, chart: { hull: 'capsule', wings: 1, engines: 2, extras: ['sensor', 'dish', 'boom'], colour: 0x9ac0a0 },
+	sail: { hull: 'wing', engines: 1, extras: ['ring', 'boom'], colour: 0xf4e8c0 }, ark: { hull: 'drum', engines: 6, extras: ['drum', 'galleries', 'glass', 'ring'], colour: 0x9aa8b8 }, pioneer: { hull: 'box', engines: 3, extras: ['galleries', 'bay', 'arms'], colour: 0xa08a60 },
+	carrier: { hull: 'box', fins: 2, engines: 5, extras: ['bay', 'turret', 'galleries'], colour: 0x555f70 }, gunboat: { hull: 'spine', fins: 2, engines: 3, extras: ['turret', 'turret'], colour: 0x6a5a5a }, envoy: { hull: 'saucer', engines: 2, extras: ['glass', 'ring'], colour: 0xf0e6c8 },
+	ferry: { hull: 'box', engines: 3, extras: ['galleries', 'glass'], colour: 0xc8d4e0 }, barge: { hull: 'box', engines: 3, extras: ['bay', 'tanks'], colour: 0x7a6a50 },
 	rover: { hull: 'box', engines: 0, extras: ['glass'], colour: 0xc8a870 }, hopper: { hull: 'box', engines: 1, colour: 0xb0b8c0 },
 };
-const CAREER_COLOUR: Record<string, number> = { starter: 0xb8c4d0, military: 0x66727f, transport: 0xb0b8c0, exploration: 0xcdbb94, industrial: 0xc2842a, support: 0xe0e0e0, competition: 0xff7a3a };
+const CAREER_COLOUR: Record<string, number> = { starter: 0xb8c4d0, military: 0x66727f, transport: 0xb0b8c0, exploration: 0xcdbb94, industrial: 0xc2842a, support: 0xe0e0e0, competition: 0xff7a3a, covert: 0x2a2f38, civic: 0xf0b030, frontier: 0xa08a60 };
 export const lookOf = (s: RosterShip): Look => LOOKS[s.id] ?? { hull: s.size >= 3 ? 'spine' : 'capsule', engines: 1 + s.size, colour: CAREER_COLOUR[s.career] ?? 0xaaaaaa };
 
 /** Build a ship from primitives, length-normalised to `shipLength`. Every mesh shares a handful of materials; call `disposeShip` to free it. */

@@ -1,6 +1,7 @@
 // src/components/fly/Terminal.tsx
 'use client';
 
+import { ENTRIES, entryById, knowledgeOf, newCodex, progress as codexProgress } from '@/lib/fly/game/codex';
 import { TECH, canUnlock, newScience, offers, unlock } from '@/lib/fly/game/science';
 import React, { useMemo, useState } from 'react';
 import { Box, Button, Flex, Heading, Input, Tab, TabList, TabPanel, TabPanels, Tabs, Text } from '@chakra-ui/react';
@@ -46,7 +47,7 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
       <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg">
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
+        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
         <TabPanels>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
@@ -83,6 +84,17 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard }: { onYard?: 
                 <Button className="holo-btn" size="xs" onClick={() => act((g) => { g.contracts = [...(g.contracts ?? []), c]; return `Accepted: ${c.title}`; })}>Accept</Button></Flex>))}
               {mine.length > 0 && <Heading size="xs" mt={2} mb={1}>Active</Heading>}
               {mine.map((c) => (<Flex key={c.id} p={2} mb={1} gap={2} align="center" borderWidth="1px" borderColor="blue.300" borderRadius="md"><Text flex="1" fontSize="sm">{c.title} · {cr(c.credits)}</Text><Button size="xs" variant="ghost" onClick={() => act((g) => { g.contracts = (g.contracts ?? []).filter((x) => x.id !== c.id); })}>Drop</Button></Flex>))}
+            </>); })()}
+          </TabPanel>
+          <TabPanel data-testid="codex-tab">
+            {(() => { const cx = s.codex ?? newCodex(), pr = codexProgress(cx); return (<>
+              <Text fontWeight="bold">Codex · {pr.known}/{pr.total} known. Knowledge is the reward: visit, land, scan and fly to fill it.</Text>
+              {ENTRIES.filter((e) => knowledgeOf(cx, e.id) !== 'unknown').map((e) => { const k = knowledgeOf(cx, e.id); return (
+                <Box key={e.id} p={2} mt={1} borderWidth="1px" borderColor={k === 'known' ? 'green.300' : 'yellow.300'} borderRadius="md" opacity={k === 'known' ? 1 : 0.85}>
+                  <Text fontWeight="bold">{k === 'known' ? e.title : '??? ' + e.title.replace(/[A-Za-z]/g, (c, i) => (i < 2 ? c : '·'))}</Text>
+                  <Text fontSize="sm" color={k === 'known' ? undefined : 'yellow.200'}>{k === 'known' ? e.text : `Rumor: ${e.clue}`}</Text>
+                  {k === 'known' && e.links.length > 0 && <Text fontSize="xs" color="content.muted">Leads to: {e.links.map((l) => entryById(l)?.title ?? l).join(' · ')}</Text>}
+                </Box>); })}
             </>); })()}
           </TabPanel>
           <TabPanel>

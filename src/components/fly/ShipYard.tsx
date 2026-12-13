@@ -2,9 +2,11 @@
 'use client';
 // The Vault ship yard: a 3D bay with the chosen ship on a turntable (primitive models for now), ◄ ► to browse, a ship card with class, size, cargo, Δv,
 // slots and which mission classes it qualifies for, and Buy / Select / Launch. Only the ship on show is built; the previous one is disposed.
+import { dealerFor, npcById } from '@/lib/fly/npc/cast';
+import { loadNpc } from '@/lib/fly/npc/avatar';
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
-import { ROSTER, CLASS_NEEDS, qualifies, rosterById } from '@/lib/fly/ships/roster';
+import { ROSTER, CLASS_NEEDS, qualifies, rosterById, STYLE_OF } from '@/lib/fly/ships/roster';
 import { loadShipModel, type ShipModel } from '@/lib/fly/ship/models';
 import { FLEET, careerTier, shipById } from '@/lib/fly/game/fleet';
 import { ships } from '@/lib/fly/game/career';
@@ -23,10 +25,10 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
   const [seqLabel, setSeqLabel] = useState(''); const play = useRef<(() => void) | null>(null); const skip = useRef<(() => void) | null>(null);
   const onLaunchRef = useRef(onLaunch); onLaunchRef.current = onLaunch;
   const [real, setReal] = useState(false);
-  const swap = useRef<((id: string) => void) | null>(null);
+  const swap = useRef<((id: string) => void) | null>(null), npcSwap = useRef<((id: string) => void) | null>(null);
   const id = order[(i + order.length) % order.length], r = rosterById(id)!, f = shipById(id)!;
   const owned = save.hangar.owned.includes(id), selected = save.hangar.selected === id;
-  useEffect(() => { swap.current?.(id); }, [id]);
+  useEffect(() => { swap.current?.(id); npcSwap.current?.(dealerFor(id).id); }, [id]);
   useEffect(() => {
     const el = host.current; if (!el) return; let alive = true, dispose = () => {};
     void (async () => {
@@ -45,6 +47,9 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
       const turn = new THREE.Group(); lift.add(turn); let cur: ShipModel | null = null, radius = 22, token = 0;
       swap.current = (sid) => { const my = ++token; void loadShipModel(THREE, sid, 22).then((m) => { if (my !== token || !alive) { m.dispose(); return; } if (cur) { turn.remove(cur.root); cur.dispose(); } cur = m; turn.add(m.root); setReal(m.real); }); };
       swap.current(id);
+      const npcG = new THREE.Group(); npcG.position.set(-17, -7.5, 9); npcG.scale.setScalar(4.2); npcG.rotation.y = Math.PI * 0.85; scene.add(npcG); let npcTok = 0;
+      npcSwap.current = (nid) => { const my = ++npcTok, n = npcById(nid); if (!n) return; void loadNpc(THREE, n).then((m) => { if (my !== npcTok || !alive || !m) return; npcG.clear(); npcG.add(m); }); };
+      npcSwap.current(dealerFor(id).id);
       const resize = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
       const ro = new ResizeObserver(resize); ro.observe(el); resize();
       let raf = 0, t = 0, last = performance.now(); const loop = (now: number) => { raf = requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; t += dt; if (seqT >= 0) { seqT += dt; const q = seqAt(LAUNCH, seqT); setSeqLabel((p) => (p === q.label ? p : q.label)); lift.position.set(70 * q.rail, 26 * q.lift, 0); arm.position.x = 22 - 12 * q.arm; hose.position.x = -10 - 8 * (1 - q.fuel); irisL.position.x = -17 - 18 * q.iris; irisR.position.x = 17 + 18 * q.iris; turn.rotation.y *= 1 - Math.min(1, dt * 2); if (q.done) { seqT = -1; setSeqLabel(''); onLaunchRef.current(); } } else turn.rotation.y += dt * 0.35; const lx = lift.position.x, ly = lift.position.y; cam.position.set(lx + radius * 1.4, ly + radius * 0.55, radius * 1.6); cam.lookAt(lx, ly - 1, 0); renderer.render(scene, cam); }; raf = requestAnimationFrame(loop);
@@ -65,6 +70,8 @@ export default function ShipYard({ onBack, onLaunch }: { onBack: () => void; onL
         <Text>{r.role} · {r.career} · S{r.size}</Text>
         <Text mt={1}>Cargo {r.cargoT} t · crew {r.crew} · Δv {(dv / 1000).toFixed(0)} km/s</Text>
         <Text>Slots: {Object.entries(r.slots).map(([k, v]) => `${k} ${v}`).join(' · ')}</Text>
+        <Text mt={1} opacity={0.8}>Play styles: {(STYLE_OF[id] ?? []).join(' · ') || 'any'}</Text>
+        <Text mt={1} data-testid="yard-dealer"><b>{dealerFor(id).name}</b>, {dealerFor(id).role}: “{dealerFor(id).line}”</Text>
         <Text mt={1} opacity={0.8}>Qualifies: {quals.length ? quals.join(', ') : 'none yet'}</Text>
         <Text mt={1} opacity={0.7}>{f.blurb} Model: {real ? 'built' : 'primitives (placeholder)'}.</Text>
         <Text mt={2} fontWeight={700}>{owned ? (selected ? 'Selected · owned' : 'Owned') : `${f.price.toLocaleString()} cr · tier ${f.tier}${tier < f.tier ? ' (locked)' : ''}`}</Text>

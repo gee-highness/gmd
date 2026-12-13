@@ -372,7 +372,7 @@ Each item lists the phase that should own it.
 
 ## Inspiration backlog (user: "other games", "Mass Effect")
 - [ ] Elite Dangerous: supercruise-style FSD option, fuel scooping at gas giants and stars, galaxy-map route plotter
-- [ ] Outer Wilds / Mass Effect: Codex + ship log that fills as you scan, visit and discover (shared system)
+- [x] Outer Wilds / Mass Effect: Codex + ship log with rumor graph (`game/codex.ts`, Codex tab, discoveries from flight)
 - [ ] Mass Effect: orbital planet scan + probes revealing sites, resources and anomalies (feeds science and contracts)
 - [ ] Mass Effect: mass-relay gates as an optional fast-travel network beside continuous flight
 - [ ] Mass Effect: named crew with skills, loyalty missions and ship-deck conversations (crew count already in roster)
@@ -380,3 +380,8 @@ Each item lists the phase that should own it.
 - [ ] X4: station building, trade-route automation, fleet orders
 - [ ] Space Engineers: block-based ship builder replacing primitives, grid damage
 - [ ] FTL / Starsector: crew stations and module damage in combat
+
+## Choice and cast (user: "20-50 ships, many ways to play, use Shesha's NPCs")
+- [x] 51 original ships across 10 careers (added covert, civic, frontier) with primitive models and play-style tags (`STYLE_OF`, `byStyle`)
+- [x] 12-person NPC cast on Shesha's V-Me bodies (`npc/cast.ts`, `public/fly/people/*.glb`), a dealer per ship shown in 3D in the ship yard with a line
+- [ ] NPCs as mission givers, crew and pilots in contracts and the Vault; walk-cycle idle animation
