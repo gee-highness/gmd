@@ -42,7 +42,7 @@ export const themeById = (id: string) => THEMES.find((t) => t.id === id) ?? THEM
 export interface Placement { uid: string; id: string; anchor: Anchor; x: number; y: number; w: number; h: number; scale: number; opacity: number; variant: string; visible: boolean; locked: boolean; contexts?: Context[] }
 export type Mode = 'overlay' | 'diegetic' | 'minimal';
 export interface Layout { version: 1; name: string; mode: Mode; theme: string; panelStyle: 'glass' | 'frame' | 'bare'; placements: Placement[]; globalScale: number; globalOpacity: number }
-export const LIMITS = { maxWidgets: 60, minScale: 0.5, maxScale: 2.5, unitPx: 8, baseW: 1280, baseH: 720 };
+export const LIMITS = { maxWidgets: 60, minScale: 0.5, maxScale: 2.5, unitPx: 14, baseW: 1280, baseH: 720 };
 export const ANCHORS: Anchor[] = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
 export interface Viewport { w: number; h: number; safe?: number }
 /** One grid unit in pixels for this viewport (scales with the smaller dimension so phones and ultrawides stay readable). */

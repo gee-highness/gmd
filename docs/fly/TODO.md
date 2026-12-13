@@ -416,9 +416,9 @@ Each item lists the phase that should own it.
 - [x] Immersion rules: damage glitch, brownout, EMP, heat, reduce-motion (rules + tests; renderer open)
 - [x] Layout share codes (HUD1) with repair on import
 - [x] HUD editor in Terminal: drag, inspector, presets, themes, contexts, share codes
-- [ ] HudRoot renderer and migrate SpaceFlight HUD to widgets
-- [ ] Context switching live (flight, landing, docking, combat, EVA)
-- [ ] Live immersion effects on the rendered HUD
+- [x] HudRoot renderer draws 20 widgets from the layout in flight (flight readouts migrated; nav/salvage/station panels still classic). Opt-in once the player saves a layout or `?hud=1`
+- [x] Context switching live (flight, landing, docking, combat, cruise, orbit)
+- [x] Live immersion effects on the rendered HUD (damage jitter/glitch/flicker, brownout dimming)
 - [ ] Wireframe ship status widget, orbit globe widget, compass tape, minimap
 - [ ] Diegetic render-to-texture cockpit screens
 - [ ] Controller/touch HUD schemes and radial menu

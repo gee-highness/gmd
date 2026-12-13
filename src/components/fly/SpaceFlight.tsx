@@ -42,6 +42,9 @@ import { WARPS, bodyTexture, etaSeconds, latLonSphere, patchHalf, placeFar, terr
 import { type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from '@/lib/fly/sim/spaceflight';
 import { type Target, circularise, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
 import { loadGame, logEvent, saveGame } from '@/lib/fly/game/store';
+import HudRoot from './HudRoot';
+import { contextFrom, layoutFor, newProfile } from '@/lib/fly/hud/layout';
+import type { Tele } from '@/lib/fly/hud/telemetry';
 import { afterTrip, completeLoyalty, payWages, perks as crewPerks } from '@/lib/fly/game/crew';
 import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { jdFromUnixMs } from '@/lib/astro/julian';
@@ -331,6 +334,10 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
 
   const glass = { className: 'holo', borderRadius: 'lg', p: 2, style: { position: 'absolute' as const } };
   const H = hud;
+  const hudCfg = useMemo(() => { try { const g = loadGame(); return { layout: layoutFor(g.hud ?? newProfile(), g.hangar.selected), custom: !!g.hud || (typeof location !== 'undefined' && /[?&]hud=1/.test(location.search)), credits: g.credits }; } catch { return { layout: layoutFor(newProfile(), 'kestrel'), custom: false, credits: 0 }; } }, []);
+  const layoutOn = hudCfg.custom;
+  const tele: Tele | null = H ? { ref: H.ref, alt: H.alt, speed: H.speed, vspeed: H.vspeed, fuel: H.fuel, dv: H.dv, throttle: H.throttle, gforce: H.gforce, warp: H.warp, hull: H.hull, shield: H.shield, heat: H.heat, overheated: H.overheated, power: H.power, cabinKpa: H.cabinKpa, cargoSecured: H.cargoSecured, cargoLoose: H.cargoLoose, date: H.date, landed: !!H.landed, crashed: !!H.crashed, lowFuel: H.lowFuel, mode: H.mode, spool: H.spool, threat: H.aids.threat, contacts: H.contacts.map((c) => ({ name: c.name, dist: c.dist, hostile: c.hostile, hull: c.hull, sel: c.sel })), target: H.contacts.find((c) => c.sel) ? { name: H.contacts.find((c) => c.sel)!.name, dist: H.contacts.find((c) => c.sel)!.dist, hull: H.contacts.find((c) => c.sel)!.hull } : null, route: H.route.names, credits: hudCfg.credits, alerts: H.toast ? [H.toast] : [] } : null;
+  const hudCtx = H ? contextFrom({ inShip: true, eva: false, docking: !!H.aids.app && H.aids.app.range < 300, landing: H.ref !== 'Interplanetary' && H.alt < 20000 && !H.landed, combat: H.contacts.some((c) => c.hostile && c.dist < 10000), cruise: H.mode === 'NAV' && H.spool > 0.5, orbit: !!H.map, map: false }) : 'flight';
   return (
     <Box position="fixed" inset={0} bg="black" data-testid="space-flight">
       <Box ref={host} position="absolute" inset={0} />
@@ -342,14 +349,17 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         <Text>W/S pitch · A/D yaw · Q/E roll · Shift/Ctrl throttle · Z full · X cut</Text><Text>V secure/release cargo · O circularise orbit · B hold: SCM/NAV drive · G autopilot · , . time warp (NAV only) · T target · F fire</Text>
         <Text>F5/F6/F7 power engines/systems/shields · T/R/Y/U/C attitude holds · F3 profiler · Esc back</Text><Text>Gamepad: sticks fly, RT/LT throttle, A autopilot, B mode, X/Y warp · Touch: use the on-screen buttons</Text>
         <Text mt={1} opacity={0.7}>Dock at the station: under 80 m and 3 m/s. Heat above 100% halves your engines.</Text></Box>}
+      {H && tele && layoutOn && <HudRoot layout={hudCfg.layout} ctx={hudCtx} tele={tele} vp={{ w: typeof window === 'undefined' ? 1280 : window.innerWidth, h: typeof window === 'undefined' ? 720 : window.innerHeight }} reduceMotion={false} t={performance.now() / 1000} />}
       {H && <>
         <Box {...glass} position="absolute" top={2} left={2} minW="190px" fontSize="xs" data-testid="space-hud">
+          <Box display={layoutOn ? 'none' : 'block'}>
           <Text className="holo-text" fontWeight={800}>{H.ref.toUpperCase()}</Text>
           <Text>{H.landed ? 'LANDED' : H.crashed ? 'DESTROYED' : H.ref === 'Interplanetary' ? 'Distance from Sun' : 'Height'}: {fmtDist(H.alt)}</Text>
           <Text>Speed {fmtSpeed(H.speed)}{H.ref !== 'Interplanetary' ? ` · vertical ${H.vspeed.toFixed(1)} m/s` : ''}</Text>
           <Text color={H.lowFuel ? 'orange.300' : undefined}>Fuel {(H.fuel * 100).toFixed(0)}% · Δv {fmtSpeed(H.dv)}</Text>
           <Text>Throttle {(H.throttle * 100).toFixed(0)}% · {(H.gforce).toFixed(1)} g · {H.date} UT</Text>
           <Text color={H.overheated ? 'red.300' : undefined} data-testid="systems">{H.cargoSecured ? '' : (H.cargoLoose ? 'CARGO SHIFTING · ' : 'Cargo loose · ')}RCS {(H.rcs * 100).toFixed(0)}% · Cabin {H.cabinKpa.toFixed(0)} kPa{Number.isFinite(H.crewTimer) ? ` · CREW ${Math.max(0, H.crewTimer).toFixed(0)}s` : ''} · Heat {(H.heat * 100).toFixed(0)}%{H.overheated ? ' OVERHEAT' : ''} · Shield {(H.shield * 100).toFixed(0)}% · Hull {(H.hull * 100).toFixed(0)}%</Text>
+          </Box>
           <Flex gap={1} mt={1} align="center" data-testid="mode-panel">
             <Button size="xs" className="holo-btn" aria-pressed={H.mode === 'SCM'} onClick={() => act.current?.mode('SCM')}>SCM</Button>
             <Button size="xs" className="holo-btn" aria-pressed={H.mode === 'NAV'} onClick={() => act.current?.mode('NAV')}>NAV</Button>
@@ -391,7 +401,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           <Text color={H.node.enough ? 'green.300' : 'red.300'}>{H.node.enough ? 'Fuel sufficient' : 'NOT ENOUGH Δv'}</Text>
           <Text color="gray.400">I/K pro · J/L rad · 7/8 norm · P/; time · M execute · N remove (Shift ×10)</Text>
         </Box>}
-        {H.contacts.length > 0 && <Box {...glass} position="absolute" top="214px" left={2} minW="190px" fontSize="xs" data-testid="contacts">
+        {H.contacts.length > 0 && !(layoutOn && hudCfg.layout.placements.some((q) => q.id === 'radar' && q.visible)) && <Box {...glass} position="absolute" top="214px" left={2} minW="190px" fontSize="xs" data-testid="contacts">
           <Text className="holo-text" fontWeight={800}>CONTACTS <span style={{ opacity: .6 }}>(T target · F fire)</span></Text>
           {H.contacts.map((c) => <Text key={c.id} color={c.hostile ? 'red.300' : 'cyan.200'} fontWeight={c.sel ? 800 : 400}>{c.sel ? '▶ ' : ''}{c.name} · {fmtDist(c.dist)} · hull {(c.hull * 100).toFixed(0)}%{c.sel ? (c.locked ? ' · LOCKED' : ` · lock ${(c.lock * 100).toFixed(0)}%`) : ''}</Text>)}
         </Box>}
