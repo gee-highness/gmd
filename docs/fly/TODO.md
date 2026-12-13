@@ -442,3 +442,15 @@ Each item lists the phase that should own it.
 - [ ] Contextual Help and tutorial overlay screen
 - [ ] Gamepad and touch navigation layer for all menus
 - [ ] E2E flow tests, axe pass and golden screenshots for every screen
+
+## Visual style (see docs/fly/22-visual-style-guide.md)
+- [x] "Emberglass" style guide: warm, inviting, wonder and technology (palette, type, shape, motion, components, imagery, sound)
+- [x] Style tokens as code with WCAG contrast tests; CSS variables at the app root
+- [x] Panels and buttons restyled to Emberglass; default HUD theme is `ember`
+- [ ] Chakra theme tokens (buttons, tabs, inputs, modals, tooltips, toasts) from the palette
+- [ ] Self-host Sora and JetBrains Mono
+- [ ] Restyle Welcome, Terminal, Yard, Map, Pause and Arrival screens
+- [ ] Warm 3D hub lighting, dusk sky gradient, aurora band
+- [ ] Icon set (line icons) and empty-state illustrations
+- [ ] Alternate themes in Settings: Aurora, Paper-dusk, High contrast, colour-blind variants
+- [ ] UI sound pack (clicks, chimes, panel hum)
