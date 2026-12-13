@@ -23,3 +23,6 @@ See TODO P7. Next-phase notes below are now partly done (scene + cockpit); remai
 - Generalise `EarthFlight.tsx` into a scene that renders the ruling body (sphere + procedural terrain LOD from `heightAt`, `sky.ts` colours, other bodies/Sun as distant discs, floating origin per frame) and calls `stepSpace` above the hand-over altitude.
 - Cockpit: autopilot target picker (Worlds tab), warp controls, ETA/Δv HUD, SOI notices, landing funnel guide.
 - Ship classes: torch-drive ships for deep space (test ship: 1.7 g, Isp 4 Ms); chemical ships use `planTrip` costs.
+
+## Every ship goes anywhere
+`deepSpaceShip(id)` (sim/handoff.ts) gives each fleet ship a deep-space cruise drive: its own mass and thrust (capped at 2 g so it can lift off Earth), with exhaust speed raised so full tanks always give Δv ≥ 50,000 km/s. The fiction: the game's torch is fictional (roster doc), so no ship is locked out of any world. Tested: every fleet ship lands on Pluto from Earth orbit.

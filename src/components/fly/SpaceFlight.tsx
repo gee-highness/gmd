@@ -12,7 +12,8 @@ import { SITES, siteById, sitesOn } from '@/lib/fly/worlds/sites';
 import { WARPS, bodyTexture, etaSeconds, latLonSphere, patchHalf, placeFar, terrainPatch, warpLimit } from '@/lib/fly/worlds/render';
 import { type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from '@/lib/fly/sim/spaceflight';
 import { type Target, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
-import { TORCH_SHIP, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
+import { loadGame } from '@/lib/fly/game/store';
+import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { jdFromUnixMs } from '@/lib/astro/julian';
 
 type Sas = 'free' | 'prograde' | 'retro' | 'radial' | 'target';
@@ -47,7 +48,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       fit(); const ro = new ResizeObserver(fit); ro.observe(el);
 
       // ── state ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-      const ship = { ...TORCH_SHIP };
+      let shipId = 'kestrel'; try { shipId = loadGame().hangar.selected; } catch { /* default ship */ }
+      const TORCH_SHIP = deepSpaceShip(shipId), ship = { ...TORCH_SHIP };
       const fromEarth = takeHandoff('space'), startH = takeHandoff('start');
       const startAt = (body: BodyId, altKm: number, jd: number): SpaceState => { const r = radiusOf(body) + altKm * 1000, vc = Math.sqrt(muOf(body) / r), sd = unit(helioPos(body, jd).map((x) => -x) as V3), side = unit([-sd[1], sd[0], 0]); // start over the sunlit side, moving along the terminator
         const rd = unit([sd[0] * 0.8 + side[0] * 0.6, sd[1] * 0.8 + side[1] * 0.6, 0.15]), vd = unit([-rd[1], rd[0], 0]); return { jd, ref: body, pos: [rd[0] * r, rd[1] * r, rd[2] * r], vel: [vd[0] * vc, vd[1] * vc, 0], ship: { ...TORCH_SHIP }, landed: null }; };

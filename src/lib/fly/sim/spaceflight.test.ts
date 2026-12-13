@@ -116,3 +116,18 @@ describe('landing from a low orbit (the browser start)', () => {
 		});
 	}
 });
+
+describe('every ship can go anywhere', () => {
+	it('gives each fleet ship a drive that covers a Pluto trip and lifts off Earth', async () => {
+		const { FLEET } = await import('../game/fleet'), { deepSpaceShip, DEEP_DV } = await import('./handoff');
+		for (const f of FLEET) { const s = deepSpaceShip(f.id); const dv = s.ispS * 9.80665 * Math.log((s.dryKg + s.fuelKg) / s.dryKg); expect(dv).toBeGreaterThanOrEqual(DEEP_DV * 0.999); expect(s.thrustN / (s.dryKg + s.fuelKg)).toBeGreaterThan(10); }
+	});
+	it('lands each ship on Pluto from Earth orbit', { timeout: 400000 }, async () => {
+		const { FLEET } = await import('../game/fleet'), { deepSpaceShip } = await import('./handoff'); const r = 6371e3 + 400e3, vc = Math.sqrt(3.986004418e14 / r);
+		for (const f of FLEET) {
+			const s = fromEarthFixed(geodeticToEcef(0, 0, 400_000) as V3, [0, vc - 465, 0], JD0, deepSpaceShip(f.id)); let landed = false, crash = '';
+			for (let i = 0; i < 300_000 && !landed; i++) { const a = maxAccelOf(s); for (const e of stepSpace(s, a > 0 ? autopilot(s, { kind: 'site', siteId: 'pluto-sputnik' }, a) : { dir: [1, 0, 0], throttle: 0 }, suggestDt(s))) { if (e.type === 'landed') landed = true; if (e.type === 'crash') { crash = e.cause + e.speed; landed = true; } } }
+			expect(crash, f.id).toBe(''); expect(s.landed, f.id).not.toBeNull(); expect(s.ref, f.id).toBe('Pluto');
+		}
+	});
+});
