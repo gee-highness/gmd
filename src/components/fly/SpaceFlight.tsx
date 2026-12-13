@@ -33,6 +33,7 @@ import { rosterById as rosterOf } from '@/lib/fly/ships/roster';
 import { buildStation, stationColliders, stationFor } from '@/lib/fly/ship/stations';
 import { loadShipModel } from '@/lib/fly/ship/models';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
+import { installErrorLog } from '@/lib/fly/errorlog';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
 import { BODIES, type BodyId, airDensity, bodyById } from '@/lib/fly/worlds/bodies';
 import { type V3, bodyFrame, helioPos, norm, radiusOf, relState, unit, muOf, dot } from '@/lib/fly/worlds/frames';
@@ -68,6 +69,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const act = useRef<{ mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
   useEffect(() => { act.current?.setDest(dest); }, [dest]);
+  useEffect(() => { try { return installErrorLog(window.localStorage); } catch { return undefined; } }, []);
 
   useEffect(() => {
     const el = host.current; if (!el) return; let dispose = () => {}; let dead = false;

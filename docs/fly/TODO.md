@@ -6,11 +6,11 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 
 ---
 ## P0 — Decisions and foundations (R20, R14)
-- [ ] ADR-001 engine: own game layer on three.js, WebGL2 + WebGPU backends, record the "native Godot/Unreal if DLSS/RT becomes mandatory" alternative (§4)
-- [ ] ADR-002 repo layout: `packages/umoya`, `games/fly`, `apps/web|desktop|android` (§4)
-- [ ] ADR-003 game year 2185 and tech eras (§1, §8)
-- [ ] ADR-004 licensing and credits policy (§7.1) + `CREDITS.txt` template
-- [ ] ADR-005 determinism and fixed-step rules
+- [x] ADR-001 engine: own game layer on three.js, WebGL2 + WebGPU backends, record the "native Godot/Unreal if DLSS/RT becomes mandatory" alternative (§4)
+- [x] ADR-002 repo layout: `packages/umoya`, `games/fly`, `apps/web|desktop|android` (§4)
+- [x] ADR-003 game year 2185 and tech eras (§1, §8)
+- [x] ADR-004 licensing and credits policy (§7.1) + `CREDITS.txt` template
+- [x] ADR-005 determinism and fixed-step rules
 - [ ] Choose final game title and engine name; native-speaker check of any siSwati/Nguni words (§1)
 - [ ] Decide separate game repo vs subfolder (release URLs `releases/latest/download/...` need a repo)
 - [ ] Answer the open questions in `CONTINUE.md` (primary device, ship models procedural vs supplied)
@@ -26,15 +26,15 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] Headless mode for every system (no GL) + CLI runner (`tools/headless`)
 - [ ] Asset registry with byte budgets (extends `lib/fly/stream`), residency manager + scheduler (doc 12 L1.x)
 - [ ] Worker infrastructure (terrain, AI, economy, decoding) with transferables
-- [ ] Data schemas + validators for ships, parts, commodities, missions, factions, sounds (JSON Schema + tests)
-- [ ] Save system: slots, versioned migrations, export/import file, corruption recovery, fuzz test
+- [x] Data schemas + validators for ships, parts, commodities, missions, factions, sounds (JSON Schema + tests)
+- [x] Save system: slots, versioned migrations, export/import file, corruption recovery, fuzz test
 - [ ] Settings system (graphics tier, controls, accessibility, language)
-- [ ] Crash/error reporter that writes a local log (no network)
-- [ ] Profiler overlay (frame ms by system, draw calls, tris, memory, streaming queue)
+- [x] Crash/error reporter that writes a local log (no network)
+- [x] Profiler overlay (frame ms by system, draw calls, tris, memory, streaming queue) (stats module `profiler.ts`; F3 overlay UI still to wire)
 - [ ] Electron shell with high-performance-GPU hints **(dev)**
 - [ ] Capacitor Android shell building a debug APK **(dev)**
 - [ ] CI: typecheck, lint, unit, headless sim, bundle budget, pack validation
-- [ ] Update channel code present, **disabled by default** (R15)
+- [x] Update channel code present, **disabled by default** (R15)
 
 ## P2 — Offline packs and data pipeline (R3, R2)
 - [ ] Pack container + reader (extend `lib/fly/pack/*`, PMTiles-compatible), SHA-256 manifest, integrity check on first launch

@@ -26,6 +26,7 @@ export function migrate(raw: unknown): Save | null {
 	if (!raw || typeof raw !== 'object') return null; const r = raw as Partial<Save>; if (typeof r.version !== 'number' || r.version > SAVE_VERSION) return null;
 	const base = newSave(); const s = { ...base, ...r, hangar: { ...base.hangar, ...(r.hangar ?? {}) }, rep: { ...base.rep, ...(r.rep ?? {}) }, wanted: { ...base.wanted, ...(r.wanted ?? {}) }, flags: { ...base.flags, ...(r.flags ?? {}) }, version: SAVE_VERSION };
 	if (!Number.isFinite(s.credits) || s.credits < 0) s.credits = START;
+	if (!Array.isArray(s.hangar.owned) || !s.hangar.owned.length) s.hangar.owned = ['kestrel'];
 	if (!s.hangar.owned.includes(s.hangar.selected)) s.hangar.selected = s.hangar.owned[0] ?? 'kestrel';
 	return s;
 }
