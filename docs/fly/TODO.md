@@ -477,3 +477,4 @@ Each item lists the phase that should own it.
 - [ ] Traffic and hologram HUD textures (traffic is unlit vertex colour by design; HUD still flat CSS)
 - [x] Buildings no longer grainy up close: window cells anti-aliased with fwidth, and the interpolated per-face seed is quantised (its last-bit jitter was being amplified by the hash into per-pixel noise). Browser-verified (shots/earth-fix4.png)
 - [x] Pause overlay in flight (Esc): Resume, Settings and saves, Quit to hangar (not browser-tested); graphics settings (render scale, shadows) now read by every 3D view
+- [x] Pause overlay verified in a browser (Esc opens it, Resume closes it; the old Esc-to-hangar shortcut removed). Arc-gauge HUD cluster (throttle, fuel, heat, hull, speed) added to the flight screen with tested geometry (shots/hud-arcs.png)
