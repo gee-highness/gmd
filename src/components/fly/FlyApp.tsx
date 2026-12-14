@@ -1,6 +1,8 @@
 // src/components/fly/FlyApp.tsx
 'use client';
 
+import HomeScreen from './HomeScreen';
+import TutorialOverlay from './TutorialOverlay';
 import ArrivalPanel from './ArrivalPanel';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Flex, IconButton, Text } from '@chakra-ui/react';
@@ -32,6 +34,7 @@ type Mode = 'hangar' | 'arena' | 'earth' | 'vault' | 'space' | 'yard' | 'base' |
 export default function FlyApp() {
   const [mode, setMode] = useState<Mode>('hangar'); const [arrival, setArrival] = useState(false);
   const [full, setFull] = useState(false);
+  const [home, setHome] = useState(false); useEffect(() => { try { if (new URLSearchParams(window.location.search).get('screen') === 'home') setHome(true); } catch { /* ignore */ } }, []);
   const [welcome, setWelcome] = useState(false); // first launch: no home hub chosen yet
   useEffect(() => { try { if (!loadSettings().homeHub && !new URLSearchParams(window.location.search).has('place')) setWelcome(true); } catch { /* ignore */ } }, []);
   // The corner button only matters when you reach for it: it fades out a few seconds after the pointer stops (any pointer movement or touch brings it back).
@@ -82,8 +85,10 @@ export default function FlyApp() {
       <HoloStyles />
       <Credits awake={awake} />
       <MenuScreens />
+      {mode !== 'vault' && !arrival && <TutorialOverlay landed={mode === 'base'} />}
       {arrival && <ArrivalPanel onDone={() => { setArrival(false); go('base'); }} />}
       <Wrist cmd={{ mode: mode === 'base' ? 'base' : mode === 'space' ? 'space' : 'yard', onLaunch: () => go('space'), onRaiseLift: () => go('yard'), onSelectShip: () => undefined, onSetCourse: (d) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'course', dest: d } })), onEngage: (on) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'engage', on } })) }} />
+      {home && <HomeScreen onContinue={() => setHome(false)} onEarth={() => { setHome(false); go('earth'); }} onNew={() => { try { localStorage.removeItem('fly.save.v2'); localStorage.removeItem('fly.tutorial.v1'); const o = JSON.parse(localStorage.getItem('fly.settings.v1') ?? '{}'); delete o.homeHub; localStorage.setItem('fly.settings.v1', JSON.stringify(o)); } catch { /* ignore */ } window.location.href = '/fly'; }} />}
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
       {mode === 'land' ? <ShipYard landing onBack={() => go('hangar')} onLaunch={() => go('space')} onArrive={() => setArrival(true)} /> : mode === 'base' ? <BaseView onBack={() => go('hangar')} onLaunch={() => go('yard')} /> : mode === 'yard' ? <ShipYard onBack={() => go('hangar')} onLaunch={() => go('space')} /> : mode === 'space' ? <SpaceFlight onBack={() => go('hangar')} onEarth={() => go('earth')} /> : mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} onSpace={() => go('space')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onYard={() => go('yard')} onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} onFlyTo={(site) => { setHandoff({ kind: 'start', body: 'Earth', altKm: 400, jd: Date.now() / 86400000 + 2440587.5, dest: site }); go('space'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
       <IconButton
