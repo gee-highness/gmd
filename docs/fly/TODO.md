@@ -431,7 +431,7 @@ Each item lists the phase that should own it.
 ## Menus and flow (see docs/fly/21-menus-and-flow-plan.md)
 - [x] Menu, screen and flow plan: audit, design system, navigation map, every screen specified, build plan, test plan
 - [x] Screen state machine with back stack and URL per screen, shared Frame component (rules + tests; UI wiring open)
-- [ ] Boot screen and Home (title) menu: Continue, New game, Load, Fly over Earth, Settings, Career, About
+- [x] Boot screen and Home (title) menu: Continue, New game, Load, Fly over Earth, Settings, Career, About (Home screen at ?screen=home: Continue, New game with confirm, Load, Fly over Earth, Settings, About; verified in browser; not shown by default)
 - [x] New game flow: callsign and hub, difficulty and hints, controls check, summary (Welcome is now two steps: difficulty, hints, controls check, summary; verified in browser)
 - [x] Load game screen: slot cards, import/export, backup restore, corrupt-save messages (rules + tests; screen built: ☰ Menu → Save / Load, browser-checked)
 - [x] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data (schema, tiers, validation + tests; Settings screen built under ☰ Menu, browser-checked: theme applies and persists; graphics tier not yet read by the renderer)
@@ -439,7 +439,7 @@ Each item lists the phase that should own it.
 - [ ] Vault Hub left-rail navigation replacing the 11 tabs
 - [x] First-class Map screen with route planner (route planner rules + tests, game/routeplan.ts; Route app on the Band verified in browser; full-page Map screen open)
 - [x] Arrival, result and crash screens with rescue and insurance flow (settle() rules + tests in game/arrival.ts; Arrival panel after landing verified in browser; crash panel with insurance payout wired in SpaceFlight, not yet seen in a browser)
-- [x] Contextual Help and tutorial overlay screen (help topics + tutorial model + tests; Help tab in Menu verified in browser; tutorial overlay open)
+- [x] Contextual Help and tutorial overlay screen (help topics + tutorial model + tests; Help tab in Menu verified in browser; tutorial overlay done: TutorialOverlay, verified in browser)
 - [x] Gamepad and touch navigation layer for all menus (spatial focus + stick + repeat model + tests, menu/padnav.ts; wired into Menu for gamepad: Start, stick, A, B; untested with a real pad)
 - [ ] E2E flow tests, axe pass and golden screenshots for every screen
 
