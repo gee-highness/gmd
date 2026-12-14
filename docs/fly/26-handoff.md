@@ -3,6 +3,11 @@
 Branch `ccr-2c10e6aa-ox0kax`. Progress: see `docs/fly/TODO.md` (about 261 of 401 ticked). Tests: `npx vitest run src/lib/fly` (all green at last full run), `npx tsc --noEmit` clean.
 Dev server: `env -u NEXT_PUBLIC_SANITY_PROJECT_ID -u SANITY_API_READ_TOKEN npx next dev -p 3217` (start it with `setsid nohup ... &`; it dies when its shell exits). Playwright with software GL is slow: Earth/Space pages take 1-5 minutes.
 
+## Status of section A (updated)
+Done and browser-verified: 1 tutorial overlay, 2 Home screen (?screen=home), Log app (contracts + reputation), Cargo app, Route app, Arrival panel, new-game flow, Help tab, gamepad menu nav, land assist (L key; the other assists in `sim/assists.ts` are still unwired).
+Written but not seen in a browser: CrashPanel, called-ship-on-elevator (`fly:shipChanged`). HUD golden refresh was started (`scripts/fly-hud-golden.cjs --update`); check `git status` for `docs/fly/hud-golden.json`.
+Still open from A: 3 (full-page Map screen), 4 (trade + loadout screens; mission log/reputation exist as the Log app), 5 (speed limiter, match velocity, hold heading, auto-level), 7 (Mail), 9 (axe on more screens, E2E per screen), 10, 11, 12, 13.
+
 ## A. Can still be done in a cloud session (code only)
 1. **Tutorial overlay**: on-screen prompts driven by `menu/help.ts` (`TUTORIAL`, `nextStep`, `progress`); tick each step on the real action. Model + tests exist, no UI.
 2. **Home/title screen** using `menu/screens.ts` (Continue, New game, Load, Fly over Earth, Settings, Career, About). Keep first-run flow intact (Welcome is now 2 steps).
