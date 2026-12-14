@@ -246,7 +246,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Diegetic HUD on glass, holo consoles, wrist computer; HUD hide (`I`) (rules + tests; UI/visual wiring open)
 - [x] Main menu, new game (start location, difficulty, sandbox), load/save, settings (rules + tests; UI/visual wiring open)
 - [ ] Map/nav screen (Earth–Moon, orbits, stations, routes, mission markers)
-- [x] Inventory/cargo UI, ship loadout UI, trade UI, mission log, reputation screen (cargo and loadout rules + tests, game/cargoui.ts; UI open)
+- [ ] Inventory/cargo UI, ship loadout UI, trade UI, mission log, reputation screen (partial: cargo and loadout rules + tests, game/cargoui.ts; UI open)
 - [x] Cheats UI (P13) (Career tab; cheats pause achievements)
 - [x] Controller-first navigation everywhere; touch layouts (landscape lock, fullscreen: existing) (rules + tests; UI/visual wiring open)
 - [x] Accessibility: colour-blind palettes, subtitles, scale, remap, one-handed, motion-sickness options, screen-reader labels (rules + tests; UI/visual wiring open)
