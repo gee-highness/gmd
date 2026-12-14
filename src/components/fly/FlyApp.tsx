@@ -1,6 +1,8 @@
 // src/components/fly/FlyApp.tsx
 'use client';
 
+import { bodyOf } from '@/lib/fly/game/routeplan';
+import MapScreen from './MapScreen';
 import HomeScreen from './HomeScreen';
 import TutorialOverlay from './TutorialOverlay';
 import ArrivalPanel from './ArrivalPanel';
@@ -86,6 +88,7 @@ export default function FlyApp() {
       <Credits awake={awake} />
       <MenuScreens />
       {mode !== 'vault' && !arrival && <TutorialOverlay landed={mode === 'base'} />}
+      <MapScreen onCourse={(d) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'course', dest: bodyOf(d) } }))} />
       {arrival && <ArrivalPanel onDone={() => { setArrival(false); go('base'); }} />}
       <Wrist cmd={{ mode: mode === 'base' ? 'base' : mode === 'space' ? 'space' : 'yard', onLaunch: () => go('space'), onRaiseLift: () => go('yard'), onSelectShip: () => undefined, onSetCourse: (d) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'course', dest: d } })), onEngage: (on) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'engage', on } })) }} />
       {home && <HomeScreen onContinue={() => setHome(false)} onEarth={() => { setHome(false); go('earth'); }} onNew={() => { try { localStorage.removeItem('fly.save.v2'); localStorage.removeItem('fly.tutorial.v1'); const o = JSON.parse(localStorage.getItem('fly.settings.v1') ?? '{}'); delete o.homeHub; localStorage.setItem('fly.settings.v1', JSON.stringify(o)); } catch { /* ignore */ } window.location.href = '/fly'; }} />}

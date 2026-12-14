@@ -1,5 +1,6 @@
 'use client';
 // src/components/fly/Wrist.tsx - the Band: a holographic wrist computer with Juno (docs/fly/24). Toggle with the backquote key or the wrist button.
+import { bodyOf } from '@/lib/fly/game/routeplan';
 import RouteApp from './RouteApp';
 import CargoApp from './CargoApp';
 import LogApp from './LogApp';
@@ -52,8 +53,9 @@ export default function Wrist({ cmd }: { cmd: WristCommands }) {
 				{app === 'ships' && <>{s.ships.map((sh) => { const f = FLEET.find((x) => x.id === sh.shipId); const c = calls.find((x) => x.shipId === sh.shipId && x.phase !== 'done'); return <Box key={sh.shipId} mb={2} p={2} border="1px solid rgba(110,220,255,.25)" borderRadius={8}><Flex justify="space-between"><Text fontWeight={700}>{f?.name ?? sh.shipId}{s.shipId === sh.shipId ? ' ★' : ''}</Text><Text fontSize="xs">{sh.status} · {locationById(sh.at)?.name ?? sh.at}</Text></Flex><Text fontSize="xs">Fuel {Math.round(sh.fuelPct)}% · Hull {Math.round(sh.hullPct)}%</Text>{c && <Text fontSize="xs" color="#ffd27a">{c.phase}: {c.log[c.log.length - 1]}</Text>}<Flex gap={1} mt={1}><Button size="xs" className="holo-btn" onClick={() => run({ type: 'selectShip', shipId: sh.shipId })} data-testid={`wrist-choose-${sh.shipId}`}>Launch with this</Button><Button size="xs" className="holo-btn" onClick={() => { const e = callShip(sh.shipId, loc, false); if (e) setLog((l) => [...l, { who: 'juno', text: e }]); }} data-testid={`wrist-call-${sh.shipId}`}>Call to ↓</Button></Flex></Box>; })}<Text fontSize="xs">Call destination</Text><select value={loc} onChange={(e) => setLoc(e.target.value)} style={{ width: '100%', background: '#06202f', color: '#d6f4ff', padding: 4 }} data-testid="wrist-dest">{LOCATIONS.map((l) => <option key={l.id} value={l.id}>{l.name}{l.signal ? '' : ' (no signal)'}</option>)}</select></>}
 				{app === 'notes' && <><Flex gap={1} mb={2}><Input size="sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="New note" /><Button size="sm" className="holo-btn" onClick={() => { if (note.trim()) { run({ type: 'note', text: note.trim() }); setNote(''); } }}>Add</Button></Flex>{s.notes.map((n, i) => <Text key={i} mb={1}>• {n}</Text>)}{!s.notes.length && <Text opacity={0.6}>No notes yet.</Text>}</>}
 				{app === 'clock' && <>{s.timers.map((t, i) => <Text key={i}>{t.label}: {Math.max(0, Math.round((t.at - Date.now()) / 1000))} s</Text>)}{!s.timers.length && <Text opacity={0.6}>No timers. Say “set a timer for 10 minutes”.</Text>}</>}
+				{app === 'map' && <Button size="xs" mb={2} className="holo-btn" onClick={() => { window.dispatchEvent(new Event('fly:openmap')); setOpen(false); }} data-testid="open-fullmap">Open full map</Button>}
 				{app === 'map' && LOCATIONS.map((l) => <Flex key={l.id} justify="space-between" fontSize="xs"><Text>{l.name}</Text><Text opacity={0.7}>{l.body}{l.signal ? '' : ' · no signal'}</Text></Flex>)}
-				{app === 'route' && <RouteApp onCourse={(d) => cmdRef.current.onSetCourse?.(d)} />}
+				{app === 'route' && <RouteApp onCourse={(d) => cmdRef.current.onSetCourse?.(bodyOf(d))} />}
 				{app === 'cargo' && <CargoApp />}
 				{app === 'log' && <LogApp />}
 				{app === 'wallet' && <><Text fontSize="2xl" fontWeight={800}>{s.credits.toLocaleString()} cr</Text><Text opacity={0.7} fontSize="xs">Ship calls are charged here.</Text></>}

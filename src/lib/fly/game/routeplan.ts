@@ -18,3 +18,5 @@ export const feasible = (p: Plan | null, dvLeft: number, reserve = 0.1) => !!p &
 const E: [string, string, number, number][] = [['earth', 'leo', 9400, 0.2], ['leo', 'geo', 3800, 5], ['leo', 'moon-orbit', 3900, 72], ['geo', 'moon-orbit', 1500, 90], ['moon-orbit', 'moon', 1900, 1]];
 export const NODES = ['earth', 'leo', 'geo', 'moon-orbit', 'moon'];
 export const LEGS: Leg[] = E.flatMap(([a, b, dv, hours]) => [{ from: a, to: b, dv, hours }, { from: b, to: a, dv: a === 'earth' || b === 'moon' ? dv * 0.1 : dv, hours }]);
+/** Flight destination (body id used by the course command) for a route node. */
+export const bodyOf = (node: string): string => (node.startsWith('moon') ? 'Moon' : 'Earth');
