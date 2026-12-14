@@ -1,6 +1,7 @@
 // src/components/fly/FlyApp.tsx
 'use client';
 
+import ArrivalPanel from './ArrivalPanel';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Flex, IconButton, Text } from '@chakra-ui/react';
 import { FiMaximize2, FiMinimize2 } from 'react-icons/fi';
@@ -29,7 +30,7 @@ type Mode = 'hangar' | 'arena' | 'earth' | 'vault' | 'space' | 'yard' | 'base' |
  * allows it), a portrait screen shows a "turn your phone" cover, and everywhere there is a fullscreen button (and the F key).
  */
 export default function FlyApp() {
-  const [mode, setMode] = useState<Mode>('hangar');
+  const [mode, setMode] = useState<Mode>('hangar'); const [arrival, setArrival] = useState(false);
   const [full, setFull] = useState(false);
   const [welcome, setWelcome] = useState(false); // first launch: no home hub chosen yet
   useEffect(() => { try { if (!loadSettings().homeHub && !new URLSearchParams(window.location.search).has('place')) setWelcome(true); } catch { /* ignore */ } }, []);
@@ -81,9 +82,10 @@ export default function FlyApp() {
       <HoloStyles />
       <Credits awake={awake} />
       <MenuScreens />
+      {arrival && <ArrivalPanel onDone={() => { setArrival(false); go('base'); }} />}
       <Wrist cmd={{ mode: mode === 'base' ? 'base' : mode === 'space' ? 'space' : 'yard', onLaunch: () => go('space'), onRaiseLift: () => go('yard'), onSelectShip: () => undefined, onSetCourse: (d) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'course', dest: d } })), onEngage: (on) => window.dispatchEvent(new CustomEvent('fly:cmd', { detail: { kind: 'engage', on } })) }} />
       {welcome && <Welcome onDone={() => setWelcome(false)} />}
-      {mode === 'land' ? <ShipYard landing onBack={() => go('hangar')} onLaunch={() => go('space')} onArrive={() => go('base')} /> : mode === 'base' ? <BaseView onBack={() => go('hangar')} onLaunch={() => go('yard')} /> : mode === 'yard' ? <ShipYard onBack={() => go('hangar')} onLaunch={() => go('space')} /> : mode === 'space' ? <SpaceFlight onBack={() => go('hangar')} onEarth={() => go('earth')} /> : mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} onSpace={() => go('space')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onYard={() => go('yard')} onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} onFlyTo={(site) => { setHandoff({ kind: 'start', body: 'Earth', altKm: 400, jd: Date.now() / 86400000 + 2440587.5, dest: site }); go('space'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
+      {mode === 'land' ? <ShipYard landing onBack={() => go('hangar')} onLaunch={() => go('space')} onArrive={() => setArrival(true)} /> : mode === 'base' ? <BaseView onBack={() => go('hangar')} onLaunch={() => go('yard')} /> : mode === 'yard' ? <ShipYard onBack={() => go('hangar')} onLaunch={() => go('space')} /> : mode === 'space' ? <SpaceFlight onBack={() => go('hangar')} onEarth={() => go('earth')} /> : mode === 'earth' ? <EarthFlight onBack={() => go('hangar')} onSpace={() => go('space')} /> : mode === 'arena' ? <FlightArena onBack={() => go('hangar')} /> : mode === 'vault' ? <Terminal onYard={() => go('yard')} onBack={() => go('hangar')} onFly={(id) => { try { const u = new URL(window.location.href); u.searchParams.set('place', id); window.history.replaceState(null, '', u); } catch { /* ignore */ } go('earth'); }} onFlyTo={(site) => { setHandoff({ kind: 'start', body: 'Earth', altKm: 400, jd: Date.now() / 86400000 + 2440587.5, dest: site }); go('space'); }} /> : <Hangar onFly={() => go('arena')} onEarth={() => go('earth')} onVault={() => go('vault')} />}
       <IconButton
         position="fixed" zIndex={30} size="sm" variant="glass" onClick={toggleFull} aria-pressed={full} aria-label={full ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'} title={full ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} data-testid="fullscreen-button"
         icon={full ? <FiMinimize2 aria-hidden="true" /> : <FiMaximize2 aria-hidden="true" />}

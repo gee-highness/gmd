@@ -14,3 +14,7 @@ export function plan(legs: Leg[], from: string, to: string, by: 'dv' | 'hours' =
 }
 /** Can the ship fly the plan with `dvLeft` m/s and a reserve fraction? */
 export const feasible = (p: Plan | null, dvLeft: number, reserve = 0.1) => !!p && p.dv <= dvLeft * (1 - reserve);
+/** Default route graph (two-way): typical Δv m/s and hours for the Earth–Moon neighbourhood. */
+const E: [string, string, number, number][] = [['earth', 'leo', 9400, 0.2], ['leo', 'geo', 3800, 5], ['leo', 'moon-orbit', 3900, 72], ['geo', 'moon-orbit', 1500, 90], ['moon-orbit', 'moon', 1900, 1]];
+export const NODES = ['earth', 'leo', 'geo', 'moon-orbit', 'moon'];
+export const LEGS: Leg[] = E.flatMap(([a, b, dv, hours]) => [{ from: a, to: b, dv, hours }, { from: b, to: a, dv: a === 'earth' || b === 'moon' ? dv * 0.1 : dv, hours }]);
