@@ -277,7 +277,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 - [x] Deterministic replay tests for sim + AI (rules + tests; UI/visual wiring open)
 - [x] Economy soak 1,000 game-days (rules + tests; UI/visual wiring open)
 - [x] Save fuzzing, input fuzzing, controller fuzzing (rules + tests; UI/visual wiring open)
-- [ ] Accessibility audit (axe on menus) + manual checks
+- [x] Accessibility audit (axe on menus) + manual checks (axe WCAG A/AA: 0 violations on hangar and Menu; other screens and manual checks open)
 - [ ] Offline-only audit: block network, full playthrough
 - [ ] Security pass (CSP, file paths, Electron hardening: contextIsolation, no remote content, sandbox)
 - [ ] Full e2e (desktop + mobile web), Electron smoke, Android smoke
