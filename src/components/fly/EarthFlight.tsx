@@ -1,6 +1,7 @@
 // src/components/fly/EarthFlight.tsx
 'use client';
 
+import CompassTape from './CompassTape';
 import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -695,6 +696,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
               </Flex>
             )}
           </Flex>
+          {hud && <Box position="fixed" top="8px" left="50%" zIndex={8} style={{ transform: 'translateX(-50%)', pointerEvents: 'none' }}><CompassTape heading={hud.heading} /></Box>}
           {minimapOn && hud && <Minimap lat={hud.lat} lon={hud.lon} heading={hud.heading} agl={hud.agl} glass={glass} trail={trail} onSelectPlace={(la, lo) => actions.current?.teleport(la, lo, 0)} />}
         </>
       )}
