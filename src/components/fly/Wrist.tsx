@@ -2,6 +2,7 @@
 // src/components/fly/Wrist.tsx - the Band: a holographic wrist computer with Juno (docs/fly/24). Toggle with the backquote key or the wrist button.
 import RouteApp from './RouteApp';
 import CargoApp from './CargoApp';
+import LogApp from './LogApp';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Button, Flex, Input, Text } from '@chakra-ui/react';
 import { FLEET } from '@/lib/fly/game/fleet';
@@ -10,8 +11,8 @@ import { loadGame, saveGame } from '@/lib/fly/game/store';
 import * as B from '@/lib/fly/wrist/apps';
 import { SKILLS, ask, newMemory, suggest, type Action, type AsstCtx, type Memory } from '@/lib/fly/wrist/assistant';
 
-type App = 'home' | 'messages' | 'calendar' | 'music' | 'gallery' | 'news' | 'health' | 'juno' | 'ships' | 'notes' | 'clock' | 'map' | 'wallet' | 'settings' | 'route' | 'cargo';
-const APPS: { id: App; label: string; icon: string }[] = [{ id: 'messages', label: 'Messages', icon: '✉' }, { id: 'calendar', label: 'Calendar', icon: '▦' }, { id: 'music', label: 'Music', icon: '♪' }, { id: 'gallery', label: 'Gallery', icon: '▣' }, { id: 'news', label: 'News', icon: '≡' }, { id: 'health', label: 'Health', icon: '♥' }, { id: 'juno', label: 'Juno', icon: '✦' }, { id: 'ships', label: 'Ships', icon: '🚀' }, { id: 'notes', label: 'Notes', icon: '✎' }, { id: 'clock', label: 'Clock', icon: '◷' }, { id: 'map', label: 'Map', icon: '◎' }, { id: 'wallet', label: 'Wallet', icon: '¤' }, { id: 'route', label: 'Route', icon: '⤳' }, { id: 'cargo', label: 'Cargo', icon: '▤' }, { id: 'settings', label: 'Settings', icon: '⚙' }];
+type App = 'home' | 'messages' | 'calendar' | 'music' | 'gallery' | 'news' | 'health' | 'juno' | 'ships' | 'notes' | 'clock' | 'map' | 'wallet' | 'settings' | 'route' | 'cargo' | 'log';
+const APPS: { id: App; label: string; icon: string }[] = [{ id: 'messages', label: 'Messages', icon: '✉' }, { id: 'calendar', label: 'Calendar', icon: '▦' }, { id: 'music', label: 'Music', icon: '♪' }, { id: 'gallery', label: 'Gallery', icon: '▣' }, { id: 'news', label: 'News', icon: '≡' }, { id: 'health', label: 'Health', icon: '♥' }, { id: 'juno', label: 'Juno', icon: '✦' }, { id: 'ships', label: 'Ships', icon: '🚀' }, { id: 'notes', label: 'Notes', icon: '✎' }, { id: 'clock', label: 'Clock', icon: '◷' }, { id: 'map', label: 'Map', icon: '◎' }, { id: 'wallet', label: 'Wallet', icon: '¤' }, { id: 'route', label: 'Route', icon: '⤳' }, { id: 'cargo', label: 'Cargo', icon: '▤' }, { id: 'log', label: 'Log', icon: '☰' }, { id: 'settings', label: 'Settings', icon: '⚙' }];
 const KEY = 'fly.wrist.v1';
 interface Saved { band: B.BandState; notes: string[]; timers: { label: string; at: number }[]; mem: Memory; ships: ShipState[]; credits: number; here: string; shipId: string }
 const load = (): Saved => { const d: Saved = { band: B.newBand('You'), notes: [], timers: [], mem: newMemory(), ships: FLEET.slice(0, 3).map((f, i) => ({ shipId: f.id, at: i === 0 ? 'vault-base' : i === 1 ? 'tycho-station' : 'aegis-ring', status: 'parked', fuelPct: 90, hullPct: 100 })), credits: 25_000, here: 'vault-base', shipId: FLEET[0].id }; try { const r = localStorage.getItem(KEY); return r ? { ...d, ...JSON.parse(r) } : d; } catch { return d; } };
@@ -54,6 +55,7 @@ export default function Wrist({ cmd }: { cmd: WristCommands }) {
 				{app === 'map' && LOCATIONS.map((l) => <Flex key={l.id} justify="space-between" fontSize="xs"><Text>{l.name}</Text><Text opacity={0.7}>{l.body}{l.signal ? '' : ' · no signal'}</Text></Flex>)}
 				{app === 'route' && <RouteApp onCourse={(d) => cmdRef.current.onSetCourse?.(d)} />}
 				{app === 'cargo' && <CargoApp />}
+				{app === 'log' && <LogApp />}
 				{app === 'wallet' && <><Text fontSize="2xl" fontWeight={800}>{s.credits.toLocaleString()} cr</Text><Text opacity={0.7} fontSize="xs">Ship calls are charged here.</Text></>}
 				{app === 'settings' && <Text fontSize="xs">Band: press ` to toggle. Juno memory: {Object.keys(s.mem.facts).length} facts. <Button size="xs" className="holo-btn" onClick={() => setS((p) => ({ ...p, mem: newMemory() }))}>Forget</Button></Text>}
 			</Box>
