@@ -6,6 +6,7 @@
 
 import { gfx } from '@/lib/fly/menu/settings';
 import ArcGauges from './ArcGauges';
+import CrashPanel from './CrashPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type MapPath, orbitPath, type Node as ManNode, burnTime, dvOf, flyNode, nodeVector, planNode, presetRaise, orbitInfo } from '@/lib/fly/sim/maneuver';
 import { BODY_MULT, EXPERIMENTS, met, newScience, runExperiment, situationOf, valueOf } from '@/lib/fly/game/science';
@@ -441,8 +442,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         </Flex>
         {H.toast && <Box {...glass} position="absolute" top="64px" left="50%" transform="translateX(-50%)" fontSize="sm" role="status" data-testid="space-toast">{H.toast}</Box>}
         {(H.landed || H.crashed) && <Box {...glass} position="absolute" top="40%" left="50%" transform="translate(-50%,-50%)" textAlign="center" p={4} data-testid="space-result">
-          <Text className="holo-text" fontSize="lg" fontWeight={800}>{H.crashed ? H.crashed : 'Touchdown'}</Text>{H.landed && <Text fontSize="sm">{H.landed}</Text>}
-          <Flex gap={2} mt={2} justify="center">{H.crashed ? <Button size="sm" className="holo-btn" onClick={() => act.current?.restart()}>Restart in orbit</Button> : <Text fontSize="xs">Pick a new destination, or throttle up to lift off.</Text>}</Flex>
+          {H.crashed ? <CrashPanel cause={H.crashed} onRestart={() => act.current?.restart()} /> : <><Text className="holo-text" fontSize="lg" fontWeight={800}>Touchdown</Text>{H.landed && <Text fontSize="sm">{H.landed}</Text>}
+          <Flex gap={2} mt={2} justify="center"><Text fontSize="xs">Pick a new destination, or throttle up to lift off.</Text></Flex></>}
         </Box>}
         <Text position="absolute" bottom={1} left={2} fontSize="10px" color="whiteAlpha.600">W/S/A/D/Q/E attitude · Shift/Ctrl throttle · Z/X full/cut · T/R/Y/U hold · G autopilot · , . warp · drag to look · wheel to zoom</Text>
       </>}
