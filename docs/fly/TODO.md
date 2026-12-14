@@ -439,8 +439,8 @@ Each item lists the phase that should own it.
 - [ ] Vault Hub left-rail navigation replacing the 11 tabs
 - [x] First-class Map screen with route planner (route planner rules + tests, game/routeplan.ts; screen UI open)
 - [x] Arrival, result and crash screens with rescue and insurance flow (settle() rules + tests in game/arrival.ts; UI open)
-- [x] Contextual Help and tutorial overlay screen (help topics + tutorial model + tests; overlay UI open)
-- [x] Gamepad and touch navigation layer for all menus (spatial focus + stick + repeat model + tests, menu/padnav.ts; not wired)
+- [x] Contextual Help and tutorial overlay screen (help topics + tutorial model + tests; Help tab in Menu verified in browser; tutorial overlay open)
+- [x] Gamepad and touch navigation layer for all menus (spatial focus + stick + repeat model + tests, menu/padnav.ts; wired into Menu for gamepad: Start, stick, A, B; untested with a real pad)
 - [ ] E2E flow tests, axe pass and golden screenshots for every screen
 
 ## Visual style (see docs/fly/22-visual-style-guide.md)
