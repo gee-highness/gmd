@@ -45,7 +45,7 @@ describe('save', () => {
 		const s = newSave(0); const m = marketOf(s, 'p'); m.stock.food = 1; s.wanted.heat = 3; onLoad(s, 10 * 3_600_000);
 		expect(m.stock.food).toBeGreaterThan(m.eq.food * 0.9); expect(s.day).toBeCloseTo(10); expect(s.wanted.heat).toBeLessThan(3);
 	});
-	it('cheats go through the save and mark it sandbox', () => { const s = newSave(); expect(cheat(s, 'credits 1000').ok).toBe(true); expect(s.credits).toBe(6000); expect(s.sandbox).toBe(true); cheat(s, 'fuel'); expect(s.hangar.fuel.kestrel).toBeGreaterThan(1e6); });
+	it('cheats go through the save and still count', () => { const s = newSave(); expect(cheat(s, 'credits 1000').ok).toBe(true); expect(s.credits).toBe(6000); expect(s.sandbox).toBe(false); cheat(s, 'fuel'); expect(s.hangar.fuel.kestrel).toBeGreaterThan(1e6); });
 });
 
 import { boardFor, loadGame, saveGame } from './store';

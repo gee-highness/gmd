@@ -1,6 +1,7 @@
 // src/components/fly/FlightArena.tsx
 'use client';
 
+import { createGovernor, perfStage } from '@/lib/fly/perf/governor';
 import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useRef, useState } from 'react';
 import type { BufferAttribute } from 'three';
@@ -78,7 +79,7 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', 'The Kestrel flying over a test arena. First-person and third-person views are available.');
         el.prepend(canvas);
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: perfStage() < 1, powerPreference: 'high-performance' });
         const gl = renderer.getContext();
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const soft = /swiftshader|llvmpipe|software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '');
@@ -143,6 +144,7 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
 
         const state = initialState();
         const rig = new CameraRig('third', { reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
+        const gov = createGovernor(renderer, { fit: () => fit(), name: 'arena' });
         const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
         fit();
         const ro = new ResizeObserver(fit); ro.observe(el);
@@ -155,6 +157,7 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
 
         const onKeyDown = (e: KeyboardEvent) => {
           if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if ((e.ctrlKey || e.metaKey) && e.key.length === 1) return; // browser shortcuts (Ctrl+R, Ctrl+Shift+R...) are not game keys: Ctrl+Shift+R must only refresh the page
           const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
           if (['w', 'a', 's', 'd', 'q', 'e', ' ', 'Shift', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) { keys.current.add(k); setInputKind('keys'); e.preventDefault(); }
           else if (k === 'k') setHelpOpen((v) => !v);
@@ -179,7 +182,7 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
         const loop = (t: number) => {
           raf = requestAnimationFrame(loop);
           if (document.hidden) { last = t; return; }
-          const dt = Math.min(0.1, (t - last) / 1000); last = t;
+          gov.frame(t); const dt = Math.min(0.1, (t - last) / 1000); last = t;
           const f = flags.current;
           // Input: keyboard plus controller (the controller wins when it is being touched).
           const kin = keyboardInput(), pin = pad.current;
@@ -199,6 +202,7 @@ export default function FlightArena({ onBack }: { onBack: () => void }) {
           const tel = telemetry(state);
           model.setGear(state.gear ? 1 : 0);
                     model.setPods(podTargets({ hoverN: tel.hoverN, mainN: tel.mainN, yaw: input.yaw, roll: input.roll }, KESTREL.thrust.hover));
+          model.setControls({ pitch: input.pitch, yaw: input.yaw, roll: input.roll, throttle: Math.max(0, Math.min(1, Math.max(input.forward, input.collective))) });
           model.update(dt);
           if (f.view !== lastView) { rig.setMode(f.view); lastView = f.view; model.setFirstPerson(f.view === 'first'); }
           rig.update(dt, state.pos, state.q, state.vel);

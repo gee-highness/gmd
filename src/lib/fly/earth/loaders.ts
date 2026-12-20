@@ -37,7 +37,7 @@ export function makeImageLoader(providers: ImageryProvider[], io: LoaderIO = bro
 				return { image: bmp, tile };
 			} catch {
 				if (signal.aborted) return null;
-				fails.set(p.id, (fails.get(p.id) ?? 0) + 1);
+				if (!p.optional) fails.set(p.id, (fails.get(p.id) ?? 0) + 1);
 			}
 		}
 		return null;

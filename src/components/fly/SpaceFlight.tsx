@@ -8,6 +8,8 @@ import { gfx } from '@/lib/fly/menu/settings';
 import ArcGauges from './ArcGauges';
 import CrashPanel from './CrashPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FlightAudio } from '@/lib/fly/audio';
+import { loadSettings as loadFlightSettings } from '@/lib/fly/settings';
 import { type MapPath, orbitPath, type Node as ManNode, burnTime, dvOf, flyNode, nodeVector, planNode, presetRaise, orbitInfo } from '@/lib/fly/sim/maneuver';
 import { BODY_MULT, EXPERIMENTS, met, newScience, runExperiment, situationOf, valueOf } from '@/lib/fly/game/science';
 import { buildSatModel, disposeSat } from '@/lib/fly/ship/satmodels';
@@ -33,20 +35,78 @@ import { attitudeTorque, gainsFor, rateTorque } from '@/lib/fly/physics/attitude
 import { Governor, tierById } from '@/lib/fly/quality';
 import { hit as sysHit, quadOf, newSystems, stepSystems, engineFactor, repair, type Systems } from '@/lib/fly/ship/systems';
 import { rosterById as rosterOf } from '@/lib/fly/ships/roster';
-import { buildStation, stationColliders, stationFor } from '@/lib/fly/ship/stations';
+import { lookOf } from '@/lib/fly/ship/primitives';
+import { deTile } from '@/lib/fly/gfx/detile';
+import { buildStation, stationColliders, stationFor, type StationDef } from '@/lib/fly/ship/stations';
+import { has as ownHas } from '@/lib/fly/game/ownstation';
 import { sharedTextures } from '@/lib/fly/gfx/pbr';
 import { setupLook } from '@/lib/fly/gfx/env';
+import { createSpaceWalk, type OutMode } from './spaceWalk';
+import { Dust } from '@/lib/fly/earth/dust';
+import OrbitGlobe, { type GlobeData } from './OrbitGlobe';
+import { paintReadouts } from '@/lib/fly/ship/readouts';
+import { padHub } from '@/lib/input/hub';
+import * as rumble from '@/lib/fly/rumble';
+import { perfStage } from '@/lib/fly/perf/governor';
+import { timed } from '@/lib/fly/perf/trace';
+import { padKeyFor, padSticks, PAD_HELP, type PadSticks } from '@/lib/fly/padMap';
+import { flatSpot, slopeAt } from '@/lib/fly/sim/touchdown';
+import { clearSpot, isImmersive, saveSpot, takeResume } from '@/lib/fly/game/resume';
+import JunoBar, { type JunoState } from './JunoBar';
+import { createTouchRing } from './touchRing';
+import { createSpaceOps, type OpsView } from './spaceOps';
+import OpsPanel, { type OpsActions } from './OpsPanel';
+import { SERVICES, refuel as buyFuel, repairCost } from '@/lib/fly/game/stations';
+import { CABIN, CABIN_START, buildCabin, cabinSpecFor, cabinStep, type CabinPos, type CabinSpec } from '@/lib/fly/ship/cabin';
+import HoloMap, { type HoloShip } from './HoloMap';
+import { createMemory } from '@/lib/fly/game/rewind';
+import { isRelaxed } from '@/lib/fly/game/ease';
+import { orbitView } from '@/lib/fly/hud/orbitGlobe';
+import { requestVaultStart } from '@/lib/fly/base/walker';
 import { loadShipModel } from '@/lib/fly/ship/models';
+import { attachLook, ViewControl } from '@/lib/fly/viewControl';
 import { spawnContacts, stepLock, applyHit, nearest, detected, type Contact } from '@/lib/fly/sim/contacts';
 import { installErrorLog } from '@/lib/fly/errorlog';
-import { Box, Button, Flex, Text } from '@chakra-ui/react';
+import { LOD_DETAIL, SPHERE_LODS, lodBias, lodCache, lodFor } from '@/lib/fly/perf/lod';
+import TouchControls from './TouchControls';
+import PlaceSearch from './PlaceSearch';
+import CompassTape from './CompassTape';
+import { useTouchDevice } from './useLandscape';
+import { NO_INPUT, type FlightInput } from '@/lib/fly/sim/flight';
+import { gearDown, hoverActive } from '@/lib/fly/sim/lowflight';
+import { driveAccel, driveEngaged, driveStep, jumpFloor, noseOf as driveNose, orbitAlt, type World as DriveWorld } from '@/lib/fly/sim/ascent';
+import ToolWheel from './ToolWheel';
+import FlightExtras from './FlightExtras';
+import { ONBOARDING_DONE, ONBOARDING_STEPS, ONBOARDING_STEPS_TOUCH, nextOnboardingStep } from '@/lib/fly/onboarding';
+import { loadSettings as loadPrefs } from '@/lib/fly/settings';
+import { WHEEL, itemAt, wheelSlot, wheelSlotFromPointer, type HeldId } from '@/lib/fly/game/loadout';
+import { appendLogEntry, nearestPlace } from '@/lib/fly/log';
+import { recordLanding as recordPlaceLanding, recordTick } from '@/lib/fly/achievements';
+import * as gameCareer from '@/lib/fly/game/career';
+import { sonic } from '@/lib/fly/fx/sonic';
+import { createPlume, createVapourCone } from '@/lib/fly/fx/plume';
+import { resolveReducedMotion, updateSettings } from '@/lib/fly/settings';
+import { PLACES } from '@/lib/fly/earth/places';
+import { Box, Button, Flex, Input, Text } from '@chakra-ui/react';
+import dynamic from 'next/dynamic';
+import { computeWarnings } from '@/lib/fly/warnings';
+const Minimap = dynamic(() => import('./Minimap'), { ssr: false });
 import { BODIES, type BodyId, airDensity, bodyById } from '@/lib/fly/worlds/bodies';
 import { autoLand, matchVelocity as matchVel, speedLimiter } from '@/lib/fly/sim/assists';
 import { type V3, bodyFrame, helioPos, norm, radiusOf, relState, unit, muOf, dot } from '@/lib/fly/worlds/frames';
 import { SITES, siteById, sitesOn } from '@/lib/fly/worlds/sites';
-import { WARPS, bodyTexture, etaSeconds, latLonSphere, patchHalf, placeFar, terrainPatch, warpLimit } from '@/lib/fly/worlds/render';
-import { type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, surfacePoint, toEarthFixed } from '@/lib/fly/sim/spaceflight';
+import { loadEarthGlobe, loadRealMap } from '@/lib/fly/worlds/realMaps';
+import { heightAt } from '@/lib/fly/worlds/terrain';
+import '@/lib/fly/earth/procWorld'; /* registers the city and dock grounds that the Earth's heights keep level */
+import { WARPS, bodyTexture, bodyTextureJob, upscaleInto, etaSeconds, latLonSphere, placeFar, terrainPatch, warpLimit } from '@/lib/fly/worlds/render';
+import { kepler, type SpaceEvent, type SpaceState, EARTH_HANDOVER_DOWN, G0, fromEarthFixed, shipMass, stepSpace, suggestDt, surfaceOf, setRoofQuery, surfacePoint, toEarthFixed, groundVelocity, groundAround, isWater } from '@/lib/fly/sim/spaceflight';
 import { type Target, circularise, autopilot, distanceToGo, maxAccelOf, targetState } from '@/lib/fly/sim/autopilot';
+import { newSkin, skinFlux, skinWarning, stepSkin } from '@/lib/fly/sim/reentry';
+import { buildEarthFx } from '@/lib/fly/worlds/earthfx';
+import { damageHazards, hazardText, newHazards, stepHazards } from '@/lib/fly/ship/hazards';
+import { passTime } from '@/lib/fly/game/warp';
+import { PING_COOLDOWN, PING_SECONDS, hail, ping, pingRange } from '@/lib/fly/sim/comms';
+import { guide, type Guidance } from '@/lib/fly/sim/padguide';
 import { careerDo, loadGame, logEvent, saveGame } from '@/lib/fly/game/store';
 import { ACHIEVEMENTS, bump as cBump, fly as cFly, visit as cVisit } from '@/lib/fly/game/progress';
 import HudRoot from './HudRoot';
@@ -54,7 +114,16 @@ import { contextFrom, layoutFor, newProfile, PRESET_IDS, presetLayout } from '@/
 import type { Tele } from '@/lib/fly/hud/telemetry';
 import { afterTrip, completeLoyalty, payWages, perks as crewPerks } from '@/lib/fly/game/crew';
 import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
+import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
+import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
+import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
+import { createStreaks, quantumSound } from '@/lib/fly/ship/quantumFx';
+import { geodeticToEcef, rad } from '@/lib/fly/earth/geo';
+import QuantumMenu from './QuantumMenu';
 import { jdFromUnixMs } from '@/lib/astro/julian';
+import { takeVaultStart } from '@/lib/fly/base/walker';
+import Terminal from './Terminal';
+import type { LifeView } from './onFoot';
 
 type Sas = 'free' | 'prograde' | 'retro' | 'radial' | 'target';
 interface Hud {
@@ -63,7 +132,7 @@ interface Hud {
   map: null | { cur: MapPath; after: MapPath | null; node: [number, number] | null; rBody: number };
   node: null | { inS: number; dv: number; burn: number; pro: number; nor: number; rad: number; apo: number; peri: number; period: number; exec: boolean; enough: boolean; apoNow: number; periNow: number };
   quad: [number, number, number, number]; ref: string; alt: number; speed: number; vspeed: number; fuel: number; dv: number; throttle: number; warp: number; warpMax: number; auto: boolean; sas: Sas;
-  mode: 'SCM' | 'NAV'; spool: number; pending: boolean; power: [number, number, number]; gforce: number; rcs: number; cabinKpa: number; crewTimer: number; cargoSecured: boolean; cargoLoose: number; heat: number; shield: number; hull: number; overheated: boolean; contacts: { id: string; name: string; dist: number; lock: number; locked: boolean; hostile: boolean; hull: number; sel: boolean }[]; fireReady: boolean; stationName: string; stn: { d: number; v: number } | null; dist: number; eta: number; phase: string; landed: string | null; crashed: string | null; toast: string; date: string; lowFuel: boolean;
+  pad?: (Guidance & { name: string }) | null; mode: 'SCM' | 'NAV'; spool: number; pending: boolean; power: [number, number, number]; gforce: number; rcs: number; hazards?: string; cabinKpa: number; crewTimer: number; cargoSecured: boolean; cargoLoose: number; heat: number; shield: number; hull: number; overheated: boolean; contacts: { id: string; name: string; dist: number; lock: number; locked: boolean; hostile: boolean; hull: number; sel: boolean }[]; fireReady: boolean; stationName: string; stn: { d: number; v: number } | null; dist: number; eta: number; phase: string; landed: string | null; crashed: string | null; toast: string; date: string; lowFuel: boolean;
 }
 const num = (v: string | null, d: number) => { const n = v === null ? NaN : Number(v); return Number.isFinite(n) ? n : d; };
 export const fmtDist = (m: number) => !Number.isFinite(m) ? '—' : Math.abs(m) < 1e4 ? `${m.toFixed(0)} m` : Math.abs(m) < 1e7 ? `${(m / 1000).toFixed(1)} km` : Math.abs(m) < 1.5e10 ? `${(m / 1e6).toFixed(1)} Mm` : `${(m / 1.495978707e11).toFixed(2)} AU`;
@@ -72,13 +141,37 @@ export const fmtTime = (s: number) => !Number.isFinite(s) ? '—' : s < 90 ? `${
 const targetOf = (id: string): Target | null => { if (id.startsWith('body:')) { const b = id.slice(5) as BodyId, R = bodyById(b).radiusKm * 1000; return { kind: 'body', id: b, standoffM: Math.max(300_000, 0.15 * R) }; } if (id.startsWith('site:') && siteById(id.slice(5))) return { kind: 'site', siteId: id.slice(5) }; return null; };
 
 export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; onEarth: () => void }) {
+  // held in a ref: these are new functions on every redraw of the app shell, and the scene must never restart because of that
+  const onEarthRef = useRef(onEarth); onEarthRef.current = onEarth;
+  const landStrip = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null), brk = useRef<HTMLDivElement>(null), pro = useRef<HTMLDivElement>(null);
   const [hud, setHud] = useState<Hud | null>(null);
+  const [globe, setGlobe] = useState<GlobeData | null>(null);
+  const [juno, setJuno] = useState<JunoState | null>(null);
+  const isTouch = useTouchDevice(), touchIn = useRef<FlightInput>({ ...NO_INPUT }), touchOn = useRef(false); touchOn.current = isTouch; /* touch sticks feed the same analogue path the gamepad uses */
+  const [compass, setCompass] = useState<number | null>(null);
+  const offlineRef = useRef(false);
+  const [extras, setExtras] = useState<'log' | 'assists' | null>(null), showRef = useRef({ buildings: true, imagery: true, hover: true }); /* the logbook and the assists panel; what they switch */
+  const [onboard, setOnboard] = useState<number>(() => { try { return loadPrefs().firstFlightDone ? ONBOARDING_DONE : 0; } catch { return ONBOARDING_DONE; } }), onboardShown = useRef<number | null>(null), viewSwitched = useRef(false), onboardRef = useRef(onboard); onboardRef.current = onboard;
+  const [photo, setPhoto] = useState(false), [photoFov, setPhotoFov] = useState(0), photoRef = useRef({ on: false, fov: 0 }); photoRef.current = { on: photo, fov: photoFov }; /* photo mode: no HUD, your own field of view */
+  const [minimapOn, setMinimapOn] = useState(() => { try { return loadFlightSettings().minimapOn; } catch { return false; } }), [where, setWhere] = useState<{ lat: number; lon: number; agl: number } | null>(null), trailRef = useRef<[number, number][]>([]);
+  const [coords, setCoords] = useState(''), [coordError, setCoordError] = useState('');
+  const [wheel, setWheel] = useState({ open: false, hover: -1 }), [held, setHeld] = useState<HeldId>('hands'), heldRef = useRef<HeldId>('hands'); heldRef.current = held; /* the item wheel (on foot) and what is in your hand */
+  const [holo, setHolo] = useState(false);
+  const [afoot, setAfoot] = useState(false);
+  const [lifeView, setLifeView] = useState<LifeView>({ stage: 'fly', prompt: '', ready: true }), [panel, setPanel] = useState<string | null>(null), [lifeNote, setLifeNote] = useState('');
+  const lifeAct = useRef<() => void>(() => {}), panelRef = useRef<string | null>(null); panelRef.current = panel;
+  useEffect(() => { window.dispatchEvent(new CustomEvent('fly:onFoot', { detail: lifeView.stage !== 'fly' })); }, [lifeView.stage]);
+  const [opsView, setOpsView] = useState<OpsView | null>(null);
+  const [out, setOut] = useState<{ mode: OutMode; prompt: string }>({ mode: 'none', prompt: '' });
+  const immersive = isImmersive();
   const [dest, setDest] = useState('');
+  const [qMenu, setQMenu] = useState(false), [qOn, setQOn] = useState(''); // the quantum map, and what the drive is doing
+  const quantum = useRef<(id: string) => void>(() => {});
   const pausedRef = useRef(false); const [paused, setPausedS] = useState(false); const setPaused = (v: boolean) => { pausedRef.current = v; setPausedS(v); };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setPaused(!pausedRef.current); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const [perf, setPerf] = useState<{ fps: number; ms: number; calls: number; tris: number; tier: string } | null>(null); const perfOn = useRef(false); const [help, setHelp] = useState(false); const [perfShown, setPerfShown] = useState(false);
-  const act = useRef<{ mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
+  const act = useRef<{ standUp: () => void; holo: () => HoloShip; plan: (at: 'apo' | 'peri', radius: number) => void; ops: OpsActions; moments: () => { at: number; state: unknown }[]; rewind: () => void; mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; teleport: (lat: number, lon: number) => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
   useEffect(() => { act.current?.setDest(dest); }, [dest]);
   // Juno (the Band) drives the autopilot through window events: { kind: 'course', dest } | { kind: 'engage', on } | { kind: 'warp', dir }
@@ -88,26 +181,35 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   useEffect(() => {
     const el = host.current; if (!el) return; let dispose = () => {}; let dead = false;
     void (async () => {
-      const THREE = await import('three'); if (dead) return;
-      const params = new URLSearchParams(window.location.search);
+      const THREE = await import('three'); if (dead) return; let alive = true; /* declared before the first await below: the async look/physics loaders read it */
+      const params = new URLSearchParams(window.location.search), legacyEarth = params.get('scene') === 'legacy'; /* the old separate Earth scene, kept behind this switch */
+      /* the one-time set-up below is cut into slices: each await lets a frame (and the loading screen) breathe, so no single task runs long */
+      const yieldFrame = () => new Promise<void>((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); window.setTimeout(f, 50); });
       const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:none'; el.appendChild(canvas);
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: perfStage() < 1, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(gfx(window.devicePixelRatio || 1).pr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 1e9);
       let envH: { dispose(): void } | null = null; void setupLook(THREE, renderer, scene, { intensity: 0.25, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
       const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
-      fit(); const ro = new ResizeObserver(fit); ro.observe(el);
+      fit(); const ro = new ResizeObserver(fit); ro.observe(el); const gone = () => { if (!dead) return false; alive = false; try { ro.disconnect(); renderer.dispose(); canvas.remove(); } catch { /* already gone */ } return true; }; /* unmounted during the sliced set-up: free what exists so far */
+      for (const ms of [800, 3500, 9000]) window.setTimeout(() => { try { void (renderer as unknown as { compileAsync?: (s: unknown, c: unknown) => Promise<unknown> }).compileAsync?.(scene, camera)?.catch?.(() => {}); } catch { /* not supported */ } }, ms); // shaders are built while it loads, not on first sight
+
 
       // ── state ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
       let shipId = 'kestrel', crewP = crewPerks([]); try { const g0 = loadGame(); shipId = g0.hangar.selected; crewP = crewPerks(g0.crew ?? []); } catch { /* default ship */ }
       const TORCH_SHIP = deepSpaceShip(shipId), ship = { ...TORCH_SHIP };
-      const fromEarth = takeHandoff('space'), startH = takeHandoff('start');
+      await loadRealMap('Earth'); if (dead) return; /* the Earth's picture first: the ground heights come from it, so nothing is placed on a flat Earth and then moved */
+      const fromEarth = takeHandoff('space'), startH = takeHandoff('start'), fromGround = takeHandoff('ground');
+      let jumpFromEarth = fromEarth?.jump ?? '';
+      const resumed = fromEarth || startH || fromGround ? null : takeResume('space');
       const startAt = (body: BodyId, altKm: number, jd: number): SpaceState => { const r = radiusOf(body) + altKm * 1000, vc = Math.sqrt(muOf(body) / r), sd = unit(helioPos(body, jd).map((x) => -x) as V3), side = unit([-sd[1], sd[0], 0]); // start over the sunlit side, moving along the terminator
         const rd = unit([sd[0] * 0.8 + side[0] * 0.6, sd[1] * 0.8 + side[1] * 0.6, 0.15]), vd = unit([-rd[1], rd[0], 0]); return { jd, ref: body, pos: [rd[0] * r, rd[1] * r, rd[2] * r], vel: [vd[0] * vc, vd[1] * vc, 0], ship: { ...TORCH_SHIP }, landed: null }; };
       const nowJd = () => jdFromUnixMs(Date.now());
       const bodyParam = params.get('at') as BodyId | null;
-      const initial = (): SpaceState => fromEarth ? fromEarthFixed(fromEarth.pos, fromEarth.vel, fromEarth.jd, ship) : startH ? startAt(startH.body as BodyId, startH.altKm, startH.jd) : startAt(bodyParam && BODIES.some((b) => b.id === bodyParam) ? bodyParam : 'Earth', num(params.get('alt'), 400), nowJd());
-      const s: SpaceState = initial(); let spawn0 = { ref: s.ref, pos: [...s.pos] as V3, vel: [...s.vel] as V3 };
+      const initial = (): SpaceState => fromGround ? ((): SpaceState => { const pos = surfacePoint('Earth', fromGround.jd, fromGround.lat, fromGround.lon, heightAt('Earth', fromGround.lat, fromGround.lon)); return { jd: fromGround.jd, ref: 'Earth', pos, vel: groundVelocity('Earth', fromGround.jd, pos), ship: { ...TORCH_SHIP }, landed: { lat: fromGround.lat, lon: fromGround.lon } }; })() : resumed ? { jd: resumed.jd, ref: resumed.ref as SpaceState['ref'], pos: [...resumed.pos], vel: [...resumed.vel], ship: { ...TORCH_SHIP, fuelKg: resumed.fuelKg }, landed: resumed.landed } : fromEarth ? fromEarthFixed(fromEarth.pos, fromEarth.vel, fromEarth.jd, ship) : startH ? startAt(startH.body as BodyId, startH.altKm, startH.jd) : startAt(bodyParam && BODIES.some((b) => b.id === bodyParam) ? bodyParam : 'Earth', num(params.get('alt'), 400), nowJd());
+      const s: SpaceState = initial(); if (resumed?.savedAt && resumed.stage === 'fly' && !resumed.landed && s.ref !== 'Sun') { // the ship went on round its orbit while you were away
+        const away = Math.max(0, (Date.now() - resumed.savedAt) / 1000), mu = muOf(s.ref), o = orbitView(s.pos, s.vel, mu, radiusOf(s.ref), 4); if (away > 2 && o.clear && o.high !== null && o.low > 10_000) { const k = kepler(mu, s.pos, s.vel, away); s.pos = [...k.r] as V3; s.vel = [...k.v] as V3; s.jd += away / 86400; } }
+      let spawn0 = { ref: s.ref, pos: [...s.pos] as V3, vel: [...s.vel] as V3 };
       let target: Target | null = targetOf(startH?.dest ? 'site:' + startH.dest : params.get('dest') ? 'site:' + params.get('dest') : ''); let auto = params.get('auto') === '1' && !!target;
       if (target) setDest(target.kind === 'site' ? 'site:' + target.siteId : 'body:' + target.id);
       let mode: 'SCM' | 'NAV' = params.get('auto') === '1' ? 'NAV' : 'SCM', spool = mode === 'NAV' ? 1 : 0, pendingAuto = false, bHeld = 0, bDone = false; const power: [number, number, number] = [2, 2, 2];
@@ -121,10 +223,17 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const cgroup = new THREE.Group(); scene.add(cgroup); const cmesh = new Map<string, import('three').Mesh>();
       // Co-orbiting station (primitives): a ring, hub and spokes 6 km ahead on the starting orbit; dock within 80 m and 3 m/s to refuel and repair.
       const stn = { on: s.ref !== 'Sun' && !!s.pos, ref: s.ref, jd0: s.jd, r0: norm(s.pos), h: unit([s.pos[1] * s.vel[2] - s.pos[2] * s.vel[1], s.pos[2] * s.vel[0] - s.pos[0] * s.vel[2], s.pos[0] * s.vel[1] - s.pos[1] * s.vel[0]] as V3), p0: [...s.pos] as V3, n: Math.sqrt(muOf(s.ref as BodyId) / Math.pow(norm(s.pos), 3)), docked: false };
-      const stnAt = (jd: number): { pos: V3; vel: V3 } => { const ph = 6000 / stn.r0 + stn.n * (jd - stn.jd0) * 86400, c = Math.cos(ph), sn = Math.sin(ph), k = stn.h, v = stn.p0; const kv = dot(k, v); const cr: V3 = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; const pos: V3 = [v[0] * c + cr[0] * sn + k[0] * kv * (1 - c), v[1] * c + cr[1] * sn + k[1] * kv * (1 - c), v[2] * c + cr[2] * sn + k[2] * kv * (1 - c)]; const vel: V3 = [(k[1] * pos[2] - k[2] * pos[1]) * stn.n, (k[2] * pos[0] - k[0] * pos[2]) * stn.n, (k[0] * pos[1] - k[1] * pos[0]) * stn.n]; return { pos, vel }; };
-      const stnDef = stationFor(String(s.ref)); const stnGroup = buildStation(THREE, stnDef.kind); scene.add(stnGroup);
-      let heatEase = false, eased = false; let flightT0 = performance.now(), flightMax = 0, flightKm = 0; let landAssist = false, matchOn = false, limitV = 0; let throttle = 0, sas: Sas = fromEarth ? 'prograde' : 'free', warpI = Math.max(0, WARPS.indexOf(num(params.get('warp'), 1))), toast = '', toastUntil = 0, crashed: string | null = null, landedAt: string | null = null, alive = true;
+      const stnOff = startH?.own ? 250 : 6000; /* launching from your own station: it is 250 m away, not 6 km */ const stnAt = (jd: number): { pos: V3; vel: V3 } => { const ph = stnOff / stn.r0 + stn.n * (jd - stn.jd0) * 86400, c = Math.cos(ph), sn = Math.sin(ph), k = stn.h, v = stn.p0; const kv = dot(k, v); const cr: V3 = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; const pos: V3 = [v[0] * c + cr[0] * sn + k[0] * kv * (1 - c), v[1] * c + cr[1] * sn + k[1] * kv * (1 - c), v[2] * c + cr[2] * sn + k[2] * kv * (1 - c)]; const vel: V3 = [(k[1] * pos[2] - k[2] * pos[1]) * stn.n, (k[2] * pos[0] - k[0] * pos[2]) * stn.n, (k[0] * pos[1] - k[1] * pos[0]) * stn.n]; return { pos, vel }; };
+      const ownSt = (() => { try { return loadGame().station; } catch { return undefined; } })(); const defFor = (body: string): StationDef => ownSt && body === 'Earth' ? { id: 'own-station', name: ownSt.name, kind: ownSt.kind, body: 'Earth', services: ['refuel', 'repair', 'market', 'missions', 'medbay', 'hangar'], spin: ownSt.kind === 'ring' } : stationFor(body); const freeAt = (m: 'fuel' | 'repair') => stnDef.id === 'own-station' && ownHas({ station: ownSt }, m);
+      let stnDef = defFor(String(s.ref)), stnGroup = buildStation(THREE, stnDef.kind); scene.add(stnGroup);
+      const streaks = createStreaks(THREE); scene.add(streaks.object);
+      let jump: Jump | null = null, stopSound = () => {};
+      let pingUntil = 0, pingReady = 0;
+      let haz = newHazards(), hazHull = 1, venting = false;
+      let skin = newSkin(), skinSaid = '', travelDays = 0;
+      let heatEase = false, eased = false; let flightT0 = performance.now(), flightMax = 0, flightKm = 0; let landAssist = false, matchOn = false, limitV = 0; let throttle = 0, sas: Sas = fromEarth ? 'prograde' : 'free', warpI = Math.max(0, WARPS.indexOf(num(params.get('warp'), 1))), toast = '', toastUntil = 0, crashed: string | null = null, landedAt: string | null = resumed?.landed ? 'Parked' : null;
 
+      await yieldFrame(); if (gone()) return;
       // ── scene objects ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
       const SAT_SIZE: Record<string, number> = { station: 70, observatory: 14, comms: 8, navigation: 5, science: 6, relay: 10, lander: 3, probe: 4, debris: 1.5, depot: 40, shipyard: 120, mining: 60, defence: 30 }, SAT_COL: Record<string, number> = { station: 0xcfe3f0, observatory: 0xe0c070, comms: 0xb0c8e0, navigation: 0x70d0a0, science: 0xd0a0e0, relay: 0xe0e0a0, lander: 0xc0a080, probe: 0xe8d8a0, debris: 0x808080, depot: 0xa0c0ff, shipyard: 0xf0f0f0, mining: 0xc08040, defence: 0xe06060 };
       let debrisN = 0, debrisCd = 0, threat: null | { name: string; tca: number; miss: number; rel: number } = null; let removedDeb = new Set<number>(); try { removedDeb = new Set(loadGame().salvage?.removed ?? []); } catch { /* no save */ } let salvNear: { id: number; kind: import('@/lib/fly/worlds/debris').DebrisKind; mass: number; sz: number; d: number; rel: number; name: string } | null = null; let placed: Placed[] = placedFor(String(s.ref)), placedRef = s.ref, satNear: { name: string; kind: string; rp: V3; rv: V3 } | null = null;
@@ -136,61 +245,281 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const nextLeg = () => { if (!routeOn) return; routeI++; if (routeI >= routeQ.length) { routeOn = false; say('Route complete'); return; } replan(); const leg = routePlan?.legs[routeI]; if (leg && s.ship.fuelKg < leg.fuelKg) { routeOn = false; say(`Route paused at ${bodyById(leg.from).name}: dock to refuel (next leg needs ${(leg.fuelKg / 1000).toFixed(1)} t), then Fly route`); return; } target = targetOf(routeQ[routeI]); if (target) { auto = true; sas = 'free'; say(`Route leg ${routeI + 1}/${routeQ.length}: ${bodyById(bodyOfId(routeQ[routeI])!).name}`); } };
       const C = (v: V3): V3 => [v[0], v[2], -v[1]]; // ecliptic (z north) → three (y north)
       const basis = (m: ArrayLike<number>) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...C([m[0], m[3], m[6]])), new THREE.Vector3(...C([m[1], m[4], m[7]])), new THREE.Vector3(...C([m[2], m[5], m[8]])));
-      const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.3); scene.add(sunLight); scene.add(new THREE.AmbientLight(0x303848, 0.5));
+      const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.3); scene.add(sunLight); const ambient = new THREE.AmbientLight(0x303848, 0.5); scene.add(ambient); let nightLift = 0; scene.add(camera); /* the hand light and the ship lamps are made the first time they are used: a light added later recompiles every material once, so by default the scene carries none */
+      let hand: import('three').SpotLight | null = null, handAim: import('three').Object3D | null = null; const ensureHand = () => { if (hand) return hand; hand = new THREE.SpotLight(0xfff0d0, 0, 90, 0.42, 0.55, 1.4); handAim = new THREE.Object3D(); hand.position.set(0.18, -0.12, 0); handAim.position.set(0, 0, -8); hand.target = handAim; camera.add(hand); camera.add(handAim); return hand; };
+      const cone = createVapourCone(THREE, shipLen); scene.add(cone.mesh); /* the vapour cone at the speed of sound */
+      let shipLightsOn = false; const lampSpots: import('three').SpotLight[] = [], lampGlow: import('three').Mesh[] = []; /* 0 by day … 1 deep night under the Earth's sky: ambient and exposure rise so the ground is moonlit, never black */
       const starGeo = new THREE.BufferGeometry(), sp = new Float32Array(3600); for (let i = 0; i < 1200; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, r = Math.sqrt(1 - u * u); sp[i * 3] = r * Math.cos(a) * 7e8; sp[i * 3 + 1] = u * 7e8; sp[i * 3 + 2] = r * Math.sin(a) * 7e8; }
       starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3)); const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, depthWrite: false, transparent: true });
       const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; stars.renderOrder = -10; scene.add(stars);
-      const sph = latLonSphere(64, 32), sphereGeo = new THREE.BufferGeometry(); sphereGeo.setAttribute('position', new THREE.BufferAttribute(sph.pos, 3)); sphereGeo.setAttribute('uv', new THREE.BufferAttribute(sph.uv, 2)); sphereGeo.setAttribute('normal', new THREE.BufferAttribute(sph.pos, 3)); sphereGeo.setIndex(new THREE.BufferAttribute(sph.idx, 1));
+      const sph = latLonSphere(384, 192), sphereGeo = new THREE.BufferGeometry(); sphereGeo.setAttribute('position', new THREE.BufferAttribute(sph.pos, 3)); sphereGeo.setAttribute('uv', new THREE.BufferAttribute(sph.uv, 2)); sphereGeo.setAttribute('normal', new THREE.BufferAttribute(sph.pos, 3)); sphereGeo.setIndex(new THREE.BufferAttribute(sph.idx, 1));
+      /* five levels of detail for every planet and moon, by how big it looks: shared grids, made the first time a level is needed */
+      const sphereLod = lodCache((lv) => { if (lv === 0) return sphereGeo; const [nx, ny] = SPHERE_LODS[lv]!, q = latLonSphere(nx, ny), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(q.uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(q.pos, 3)); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); return g; }); const lodOf = new Map<BodyId, number>();
       const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: 0xfff1c0 })); scene.add(sunMesh);
       const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128; { const g = glowCv.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.15, 'rgba(255,220,150,.55)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); scene.add(glow);
-      const textures = new Map<string, import('three').Texture>();
-      const texFor = (id: BodyId) => { let t = textures.get(id); if (!t) { const w = 768, h = 384, px = bodyTexture(id, w, h); t = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; textures.set(id, t); } return t; };
+      // Planet textures: a small preview at once, the sharp version painted a few milliseconds per frame (never a freeze).
+      const textures = new Map<string, import('three').DataTexture>(); const painting: { id: BodyId; tex: import('three').DataTexture; job: ReturnType<typeof bodyTextureJob>; shownAt: number; small: boolean }[] = [];
+      const texFor = (id: BodyId) => {
+        let t = textures.get(id);
+        if (!t) {
+          const w = 512, h = 256, buf = new Uint8ClampedArray(w * h * 4); upscaleInto(bodyTexture(id, 48, 24), 48, 24, buf, w, h);
+          t = new THREE.DataTexture(new Uint8Array(buf.buffer), w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.flipY = true; /* rows run north to south, the sphere's v runs south to north */ t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; textures.set(id, t);
+          // the job writes into the same memory the texture reads
+          // a quarter-size pass first (a fraction of a second), then the full one over the top
+          painting.push({ id, tex: t, job: bodyTextureJob(id, 128, 64), shownAt: performance.now(), small: true }, { id, tex: t, job: bodyTextureJob(id, w, h, new Uint8ClampedArray(t.image.data!.buffer)), shownAt: performance.now(), small: false });
+          // a real map downloaded for this world replaces the painted one
+          const own = t; void (id === 'Earth' ? loadEarthGlobe().then((m) => m ?? loadRealMap(id)) : loadRealMap(id)).then((map) => {
+            if (!map || textures.get(id) !== own) return;
+            for (let i = painting.length - 1; i >= 0; i--) if (painting[i].id === id) painting.splice(i, 1);
+            own.dispose(); own.image = map as never; if (id === 'Earth') { own.generateMipmaps = true; own.minFilter = THREE.LinearMipmapLinearFilter; own.magFilter = THREE.LinearFilter; own.anisotropy = 8; } own.needsUpdate = true; if (id === 'Earth') earthFx.setMap(own);
+          });
+        }
+        return t;
+      };
+      // every small pass comes before any full one, and the world you are at before the others
+      const paintTextures = (now: number, here: string) => {
+        const p = painting.find((q) => q.small && q.id === here) ?? painting.find((q) => q.small) ?? painting.find((q) => q.id === here) ?? painting[0]; if (!p) return;
+        const done = p.job.step(6);
+        if (p.small) { if (done) { upscaleInto(p.job.pixels, 128, 64, new Uint8ClampedArray(p.tex.image.data!.buffer), 512, 256); p.tex.needsUpdate = true; } }
+        else if (done || now - p.shownAt > 700) { p.tex.needsUpdate = true; p.shownAt = now; }
+        if (done) painting.splice(painting.indexOf(p), 1);
+      };
       const atmMat = (col: number[]) => new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { col: { value: new THREE.Color(col[0], col[1], col[2]) }, sunV: { value: new THREE.Vector3(1, 0, 0) } },
         vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; varying vec3 vV;\nvoid main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = mv.xyz; gl_Position = projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}',
-        fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform vec3 col; uniform vec3 sunV; varying vec3 vN; varying vec3 vV;\nvoid main(){\n#include <logdepthbuf_fragment>\n float f = pow(1.0-abs(dot(normalize(vN), normalize(-vV))), 2.4); float lit = clamp(dot(normalize(vN), sunV)*0.8+0.25,0.0,1.0); gl_FragColor = vec4(col*f*lit*1.6, f*lit); }',
+        fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform vec3 col; uniform vec3 sunV; varying vec3 vN; varying vec3 vV;\nvoid main(){\n#include <logdepthbuf_fragment>\n float f = pow(1.0-abs(dot(normalize(vN), normalize(-vV))), 3.2); float lit = clamp(dot(normalize(vN), sunV)*0.8+0.25,0.0,1.0); vec3 c = mix(col, vec3(0.30,0.52,1.0), 0.55); gl_FragColor = vec4(c*f*lit*3.2, f*lit); }',
       });
       interface BodyObj { mesh: import('three').Mesh; atm: import('three').Mesh | null; textured: boolean }
       const objs = new Map<BodyId, BodyObj>();
+      const earthFx = buildEarthFx(THREE);
       for (const b of BODIES) {
+        if (objs.size % 3 === 2) { await yieldFrame(); if (gone()) return; }
         const col = new THREE.Color(b.colour), mesh = new THREE.Mesh(sphereGeo, new THREE.MeshStandardMaterial({ color: col, roughness: 1, metalness: 0 })); scene.add(mesh);
-        let atm: import('three').Mesh | null = null; if (b.pressurePa > 2e3 || b.id === 'Pluto') { atm = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), atmMat(b.sky[0] + b.sky[1] + b.sky[2] > 0 ? b.sky : [0.4, 0.5, 0.7])); scene.add(atm); }
+        let atm: import('three').Mesh | null = null; if (b.pressurePa > 2e3 || b.id === 'Pluto') { atm = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), atmMat(b.sky[0] + b.sky[1] + b.sky[2] > 0 ? b.sky : [0.4, 0.5, 0.7])); scene.add(atm); atm.userData.base = (atm.material as import('three').ShaderMaterial).uniforms.col.value.clone(); }
         objs.set(b.id, { mesh, atm, textured: false });
       }
-      let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number } | null = null;
-      const patchMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
-      let foot = 0; const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; foot = m.foot; m.setGear(0); shipGroup.add(m.root); });
-      const plume = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 16).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); plume.position.z = -8; shipGroup.add(plume); scene.add(shipGroup);
+      const grains = new Map<string, { normal: import('three').Texture; rough: import('three').Texture }>();
+      const grainFor = (kind: 'rock' | 'regolith') => { let g = grains.get(kind); if (!g) { const dt = sharedTextures(THREE, kind, { size: 512, repeat: 1 }), own = (t: import('three').Texture) => { const c = t.clone(); c.channel = 1; c.wrapS = c.wrapT = THREE.RepeatWrapping; c.anisotropy = 8; c.needsUpdate = true; return c; }; g = { normal: own(dt.normalMap), rough: own(dt.roughnessMap) }; grains.set(kind, g); } return g; };
+      await yieldFrame(); if (gone()) return;
+      let warned = false;
+      let flat: { lat: number; lon: number } | null = null, stripAt = 0, stripSlope = 0; const dust = new Dust(), dustFloor = new THREE.Group(); dustFloor.add(dust.points); dustFloor.visible = false; scene.add(dustFloor); const ring = createTouchRing(THREE); scene.add(ring.mesh);
+      let bodyLayer: import('@/lib/fly/space/bodyLayer').BodyLayer | null = null, bodyLayerLoading = false; /* the same tile pipeline for every other landable world */
+      let earthLayer: import('@/lib/fly/space/earthLayer').EarthLayer | null = null, earthLayerLoading = false, vaultPending = !resumed && !legacyEarth && (takeVaultStart() || params.get('start') === 'vault'), lifeStarted = false, noteTimer = 0;
+      const lifeOn = () => !!earthLayer?.life && earthLayer.life.stage !== 'fly'; const lifeKeys = new Set<string>(); /* the keys held while the life has the stage: kept apart so the ship never feels them */
+      let patchN = 101; /* grid size of the ground patch: five levels by height, full detail near the ground and whenever you walk on it */
+      let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number; near: number } | null = null;
+      const patchMat = deTile(THREE, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, vertexColors: true }), { macro: false });
+      let foot = 0; const shipGroup = new THREE.Group(); let shipModel: import('@/lib/fly/ship/models').ShipModel | null = null; void loadShipModel(THREE, shipId, 16).then((m) => { if (!alive) { m.dispose(); return; } shipModel = m; foot = m.foot; m.setGear(0); shipGroup.add(m.root); /* compile its shaders now, off the first drawn frame, so showing it never hitches */ try { void (renderer as unknown as { compileAsync?: (o: unknown, c: unknown) => Promise<unknown> }).compileAsync?.(scene, camera); } catch { /* optional */ } });
+      const plume = new THREE.Group(); /* (kept for the views that hide the exhaust) */ let jets: { p: ReturnType<typeof createPlume>; kind: 'main' | 'lift' | 'pod' }[] | null = null; scene.add(shipGroup); /* one plume on every engine nozzle of the model, made when the model arrives */
+      // last frame's attitude, so nozzles and control surfaces follow however the ship is actually turning (stick or autopilot)
+      const lastAtt = new THREE.Quaternion(), dAtt = new THREE.Quaternion(), clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
 
+      await yieldFrame(); if (gone()) return;
       // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-      const att = new THREE.Quaternion(), keys = new Set<string>(); let camYaw = 0.4, camPitch = 0.25, camDist = 46, dragging = false, lx = 0, ly = 0;
+      const att = new THREE.Quaternion(), keys = new Set<string>(); let camYaw = 0.4, camPitch = 0.25, camDist = 46;
+      const simple = loadFlightSettings().simpleControls;
+      /** Hovering close to a solid surface, throttle idle: the simple keys move the ship like a hovercraft. */
+      let hoverPref = loadFlightSettings().hoverAssist, flown = false; { const p0 = loadFlightSettings(); showRef.current = { buildings: p0.buildingsOn, imagery: p0.imageryOn, hover: p0.hoverAssist }; }
+      let hoverOn = loadFlightSettings().hoverAssist !== false, gearIsDown = !!s.landed; /* H toggles the hover assist; both it and the gear follow the same rules on every world (sim/lowflight.ts) */
+      const lowDown = () => { if (s.ref === 'Sun') return false; const sf = surfaceOf(s); return !!sf && hoverActive(simple && hoverOn, bodyById(s.ref as BodyId).landable, throttle > 0, auto, { agl: sf.agl, speed: sf.speed, climb: sf.vertical, landed: !!s.landed }); };
       const nose = () => new THREE.Vector3(0, 0, 1).applyQuaternion(att), toEcl = (v: import('three').Vector3): V3 => [v.x, -v.z, v.y];
+      /** The ship's nose and roof in the Earth-fixed frame, for a hand-over that keeps the attitude. */
+      const attEcef = () => { const M = bodyFrame('Earth', s.jd), tE = (v: V3): V3 => [M[0] * v[0] + M[3] * v[1] + M[6] * v[2], M[1] * v[0] + M[4] * v[1] + M[7] * v[2], M[2] * v[0] + M[5] * v[1] + M[8] * v[2]], u = new THREE.Vector3(0, 1, 0).applyQuaternion(att); return { nose: tE(toEcl(nose())), up: tE(toEcl(u)) }; };
       const aim = (dir: V3) => { const z = new THREE.Vector3(...C(unit(dir))), hint = s.ref === 'Sun' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(...C(unit(s.pos))), up0 = Math.abs(z.dot(hint)) > 0.98 ? new THREE.Vector3(1, 0, 0) : hint, x = new THREE.Vector3().crossVectors(up0, z).normalize(), y = new THREE.Vector3().crossVectors(z, x); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
       { const v0 = s.ref === 'Sun' ? s.vel : s.vel; att.copy(aim(norm(v0) > 1 ? v0 : unit(s.pos))); }
+      if (resumed) att.set(...resumed.att);
+      if (fromEarth?.nose && fromEarth.up) { const M = bodyFrame('Earth', s.jd), toI = (v: V3): V3 => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]], z = new THREE.Vector3(...C(unit(toI(fromEarth.nose)))), y0 = new THREE.Vector3(...C(unit(toI(fromEarth.up)))), x = new THREE.Vector3().crossVectors(y0, z).normalize(), y = new THREE.Vector3().crossVectors(z, x); if (x.lengthSq() > 0.5) att.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); } /* same attitude as the Earth scene */
+      /** A resting ship stands level on its feet, keeping its heading. */
+      /** Flat on its feet, roof up, keeping its heading. These ships lift and land level on their thrusters. */
+      const levelled = () => { const up = new THREE.Vector3(...C(unit(s.pos))), f = new THREE.Vector3(0, 0, 1).applyQuaternion(att); f.addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) { f.set(0, -1, 0).applyQuaternion(att); f.addScaledVector(up, -f.dot(up)); } f.normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, f), up, f)); };
+      const level = () => { att.copy(levelled()); };
+      const padSt: { current: PadSticks | null } = { current: null };
       const onKey = (e: KeyboardEvent) => {
         const t = e.target as HTMLElement | null; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.type === 'keyup') { keys.delete(k); if (k === 'b') { bHeld = 0; bDone = false; } return; } keys.add(k);
+        if ((e.ctrlKey || e.metaKey) && e.key.length === 1) return; // browser shortcuts (Ctrl+R, Ctrl+Shift+R...) are not game keys: Ctrl+Shift+R must only refresh the page
+        let k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === '<') k = ','; else if (k === '>') k = '.'; /* the shifted warp keys */
+        if (e.type === 'keydown' && !e.repeat && (k === '{' || k === '}')) { s.jd += k === '{' ? -0.25 : 0.25; say(`Time ${k === '{' ? '−' : '+'}6 h`); return; } /* time of day, as in the Earth scene */
+        if (e.type === 'keydown' && !e.repeat && photoRef.current.on && (k === 'Escape' || k === 'p')) { setPhoto(false); setPhotoFov(0); return; }
+        if (e.type === 'keydown' && !e.repeat && k === 'p' && !(nd && !ndExec) && !lifeOn() && walkOut.mode === 'none') { setPhoto(true); setPhotoFov(0); say('Photo mode: P or Esc to leave'); return; }
+        if (e.type === 'keydown' && !e.repeat && k === 'm' && !nd) { setMinimapOn((v) => !v); return; }
+        if ((lifeOn() || walkOut.mode !== 'none') && k === 'k') { if (e.type === 'keydown' && !e.repeat) toggleLamps(); return; } /* the ship's lights work from outside too */
+        if ((lifeOn() || walkOut.mode !== 'none') && k === 'Tab') { e.preventDefault(); if (e.type === 'keydown') { if (!e.repeat) openWheel(); } else closeWheel(true); return; }
+        if (lifeOn()) { // the Vault, the lift or the surface walk: the keys move you, E uses what you face
+          if (e.type === 'keyup') lifeKeys.delete(k); else { lifeKeys.add(k); if (!e.repeat && (k === 'e' || k === 'Enter')) lifeAct.current(); if (k === ' ' || k.startsWith('Arrow')) e.preventDefault(); }
+          return;
+        }
+        if (walkOut.mode !== 'none') { // on foot: the keys move you, not the ship
+          if (e.type === 'keyup') keys.delete(k); else { keys.add(k); if (!e.repeat && k === 'v') walkOut.toggleView(); if (!e.repeat && (k === 'e' || k === 'Enter')) { if (walkOut.board()) keys.clear(); } if (k === ' ' || k.startsWith('Arrow')) e.preventDefault(); }
+          return;
+        }
+        if (e.type === 'keydown' && !e.repeat && k === 'o') { stepOut(); return; }
+        if (e.type === 'keydown' && !e.repeat && k === 'j' && !nd) { if (jump && jump.phase !== 'jump') { jump = null; stopSound(); setQOn(''); say('Jump cancelled'); } else if (!jump) { keys.clear(); setQMenu((v) => !v); } return; }
+        if (e.type === 'keydown' && k === 'Escape') setQMenu(false);
+        if (jump) return; // the drive is flying
+        if (e.type === 'keydown' && !e.repeat && k === '3') { venting = !venting; say(venting ? 'Venting cabin air: fires go out' : 'Vent closed'); return; }
+        if (e.type === 'keydown' && !e.repeat && k === '1') { const now = performance.now(), scan = rosterOf(shipId)?.slots.scanner ?? 1; if (now < pingReady) say('Radar recharging'); else { pingReady = now + PING_COOLDOWN * 1000; pingUntil = now + PING_SECONDS * 1000; const got = ping(contacts, scan); say(got.length ? `Ping: ${got.length} contacts, nearest ${got[0].ship.name} at ${(Math.hypot(...got[0].pos) / 1000).toFixed(1)} km` : `Ping: nothing within ${pingRange(scan) / 1000} km`); } return; }
+        if (e.type === 'keydown' && !e.repeat && k === '2') { const r = hail(contacts, sel); say(r ? `${r.from}: "${r.text}"` : 'No one answers'); return; }
+        if (e.type === 'keydown' && !e.repeat && k === '-') { if (cabin3) sit(); else standUp(); return; }
+        if (e.type === 'keydown' && !e.repeat && k === ']') { opsActions.fire(); return; }
+        if (e.type === 'keydown' && !e.repeat && k === '=') { opsActions.decoy(); return; }
+        if ((cabin3 || ops.inHall) && walkOut.mode === 'none') { if (e.type === 'keyup') cabinKeys.delete(k); else cabinKeys.add(k); return; } // on your feet, the keys are your legs, not the ship's
+        if (e.type === 'keyup') { keys.delete(k); if (k === 'b') { bHeld = 0; bDone = false; } return; } keys.add(k);
         if (k === 'z') throttle = 1; if (k === 'x') throttle = 0; if (k === 'g') api.engage(!auto); if (k === '/') { if (!target) say('Match velocity needs a target (U to aim at it)'); else { matchOn = !matchOn; say(matchOn ? 'Match velocity ON: the ship burns to match the target' : 'Match velocity off'); } } if (k === '\\') { if (limitV > 0) { limitV = 0; say('Speed limiter off'); } else { limitV = Math.max(5, Math.round(norm(s.vel))); say(`Speed limiter ON at ${fmtSpeed(limitV)}`); } }
-        if (k === 'l') { if (s.ref === 'Sun' || s.landed) say('Land assist needs a body below you'); else { landAssist = !landAssist; say(landAssist ? 'Land assist ON: it steadies your descent; you steer sideways. L to cancel' : 'Land assist off'); } } if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
-        if (k === 'Tab') { e.preventDefault(); mapOn = !mapOn; } if (k === 'n') { learn('node'); if (nd) { nd = null; ndExec = false; say('Maneuver node removed'); } else if (!s.landed) { try { nd = presetRaise(s, 'apo', Math.max(1, orbitInfo(muOf(s.ref), s.pos, s.vel).apo) * 1.0001); nd.prograde = 0; } catch { nd = { inS: 120, prograde: 0, normal: 0, radial: 0 }; } if (!Number.isFinite(nd.inS)) nd.inS = 120; say('Maneuver node placed'); } } if (nd && !ndExec) { const st = e.shiftKey ? 100 : 10; if (k === 'i') nd.prograde += st; if (k === 'k') nd.prograde -= st; if (k === 'l') nd.radial += st; if (k === 'j') nd.radial -= st; if (k === '8') nd.normal += st; if (k === '7') nd.normal -= st; if (k === 'p') nd.inS += e.shiftKey ? 600 : 60; if (k === ';') nd.inS = Math.max(5, nd.inS - (e.shiftKey ? 600 : 60)); } if (k === 'm' && nd) { ndExec = !ndExec; ndDone = 0; auto = false; circ = false; say(ndExec ? 'Executing maneuver node' : 'Node execution cancelled'); } if (k === '5' || k === '6') { try { const g = loadGame(), sc = (g.science ??= newScience()), b = bodyById(s.ref as BodyId), sf = surfaceOf(s), agl = sf ? sf.agl : norm(s.pos), atmo = airDensity(b, 100) > 0 ? 100_000 : 0; const sit = situationOf(!!s.landed, agl, atmo, b.radiusKm * 1000); let tot = 0; for (const x of EXPERIMENTS) tot += runExperiment(sc, x.id, b.id, sit, k === '5' ? 'recover' : 'transmit').gained; saveGame(g); say(tot > 0 ? `Science +${tot.toFixed(1)} (${sc.points.toFixed(0)} total) · ${b.name} ${sit.replace('-', ' ')}` : 'No new science here'); learn('science'); learn(`science:${b.id}`); } catch { say('Science unavailable'); } } if (k === '9') { rdv = (rdv + 1) % 3; auto = false; circ = false; say(['Rendezvous aids off', 'Match velocity with the nearest object', 'Rendezvous approach to the nearest object'][rdv]); } if (k === '3') { scoopOn = !scoopOn; say(scoopOn ? 'Fuel scoop deployed' : 'Fuel scoop retracted'); } if (k === '4') { try { if (s.ref === 'Sun') { say('No world to scan'); } else { const b = bodyById(s.ref as BodyId), g = loadGame(), sc = ((g.scans ??= {})[b.id] ??= newScan()), r = rosterOf(shipId), res = launchProbe(sc, b.id, norm(s.pos) - radiusOf(s.ref), r?.slots.scanner ?? 1); if (res.step?.revealed.length) say(`Probe found: ${res.step.revealed.map((f) => FEATURE_NAME[f.kind]).join(', ')}`); else say(res.note); if (res.step?.reward) { g.credits += res.step.reward.credits; g.earned += res.step.reward.credits; (g.science ??= newScience()).points += res.step.reward.science; say(`${b.name} fully mapped: +${res.step.reward.credits.toLocaleString()} cr, +${res.step.reward.science} science`); } saveGame(g); scanCache = null; learn(`scan:${b.id}`); } } catch { say('Scan unavailable'); } } if (k === '0') { try { const t = salvNear, ro = rosterOf(shipId); if (!t) say('No salvage target in range'); else { const gr = canGrapple(t.d, t.sz, t.rel, ro?.slots.tool ?? 0, t.kind); if (!gr.ok) say(gr.reason); else { const g = loadGame(), log = (g.salvage ??= newSalvage()), got = takeDebris(log, t.id, t.kind, t.mass); if (got) { removedDeb.add(t.id); { const cc = Math.round(got.credits * crewP.salvageMul); g.credits += cc; g.earned += cc; } if (got.science) (g.science ??= newScience()).points += got.science; saveGame(g); learn('salvage'); logEvent('salvage', t.name); careerDo((cr) => cBump(cr, 'salvaged')); say(`Salvaged ${t.name}: +${got.credits.toLocaleString()} cr${got.science ? `, +${got.science} science` : ''} (${log.total} removed)`); } } } } catch { say('Salvage unavailable'); } } if (k === 'o') { if (mode !== 'NAV') setMode('NAV'); circ = !circ; auto = false; say(circ ? 'Circularising…' : 'Circularise cancelled'); } if (k === 'v') { cargoSecured = !cargoSecured; crates.list = crates.list.map((c) => ({ ...c, secured: cargoSecured })); say(cargoSecured ? 'Cargo secured' : 'Cargo released'); } if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; { const nc = contacts.find((x) => x.id === c.id); if (nc && nc.hull <= 0) { const ms = 4000 * (1 + nc.ship.size * 3); fx.spawn([s.pos[0] + nc.pos[0], s.pos[1] + nc.pos[1], s.pos[2] + nc.pos[2]], [...s.vel] as V3, shipExplosionEnergy(ms, ms * 0.4, 0), ms, 0, ++boomSeed * 31); } } say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') { /* Esc opens the pause overlay (see the effect near the top) */ };
+        if (k === 'l') { if (s.ref === 'Sun' || s.landed || !bodyById(s.ref as BodyId).landable) say('Nothing solid below to land on'); else { landAssist = !landAssist; say(landAssist ? 'Landing for you. L or any flight key takes over' : 'Land assist off'); } } if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
+        if (k === 'v' && !e.repeat) { viewSwitched.current = true; seatView = !seatView; look.reset(true); say(seatView ? 'Seat view' : 'Outside view'); }
+        if (k === 'k' && !e.repeat && e.type === 'keydown' && !(nd && !ndExec)) { toggleLamps(); return; }
+        if (k === 'h' && !e.repeat && e.type === 'keydown') { if (!simple) say('Hover assist needs the simple controls (Menu > Settings)'); else { hoverOn = !hoverOn; say(hoverOn ? 'Hover assist on' : 'Hover assist off'); } }
+        if (k === 'Tab') { e.preventDefault(); setHolo(true); } if (k === 'n') { learn('node'); if (nd) { nd = null; ndExec = false; say('Maneuver node removed'); } else if (!s.landed) { try { nd = presetRaise(s, 'apo', Math.max(1, orbitInfo(muOf(s.ref), s.pos, s.vel).apo) * 1.0001); nd.prograde = 0; } catch { nd = { inS: 120, prograde: 0, normal: 0, radial: 0 }; } if (!Number.isFinite(nd.inS)) nd.inS = 120; say('Maneuver node placed'); } } if (nd && !ndExec) { const st = e.shiftKey ? 100 : 10; if (k === 'i') nd.prograde += st; if (k === 'k') nd.prograde -= st; if (k === 'l') nd.radial += st; if (k === 'j') nd.radial -= st; if (k === '8') nd.normal += st; if (k === '7') nd.normal -= st; if (k === 'p') nd.inS += e.shiftKey ? 600 : 60; if (k === ';') nd.inS = Math.max(5, nd.inS - (e.shiftKey ? 600 : 60)); } if (k === 'm' && nd) { ndExec = !ndExec; ndDone = 0; auto = false; circ = false; say(ndExec ? 'Executing maneuver node' : 'Node execution cancelled'); } if (k === '5' || k === '6') { try { const g = loadGame(), sc = (g.science ??= newScience()), b = bodyById(s.ref as BodyId), sf = surfaceOf(s), agl = sf ? sf.agl : norm(s.pos), atmo = airDensity(b, 100) > 0 ? 100_000 : 0; const sit = situationOf(!!s.landed, agl, atmo, b.radiusKm * 1000); let tot = 0; for (const x of EXPERIMENTS) tot += runExperiment(sc, x.id, b.id, sit, k === '5' ? 'recover' : 'transmit').gained; saveGame(g); say(tot > 0 ? `Science +${tot.toFixed(1)} (${sc.points.toFixed(0)} total) · ${b.name} ${sit.replace('-', ' ')}` : 'No new science here'); learn('science'); learn(`science:${b.id}`); } catch { say('Science unavailable'); } } if (k === '9') { rdv = (rdv + 1) % 3; auto = false; circ = false; say(['Rendezvous aids off', 'Match velocity with the nearest object', 'Rendezvous approach to the nearest object'][rdv]); } if (k === '3') { scoopOn = !scoopOn; say(scoopOn ? 'Fuel scoop deployed' : 'Fuel scoop retracted'); } if (k === '4') { try { if (s.ref === 'Sun') { say('No world to scan'); } else { const b = bodyById(s.ref as BodyId), g = loadGame(), sc = ((g.scans ??= {})[b.id] ??= newScan()), r = rosterOf(shipId), res = launchProbe(sc, b.id, norm(s.pos) - radiusOf(s.ref), r?.slots.scanner ?? 1); if (res.step?.revealed.length) say(`Probe found: ${res.step.revealed.map((f) => FEATURE_NAME[f.kind]).join(', ')}`); else say(res.note); if (res.step?.reward) { g.credits += res.step.reward.credits; g.earned += res.step.reward.credits; (g.science ??= newScience()).points += res.step.reward.science; say(`${b.name} fully mapped: +${res.step.reward.credits.toLocaleString()} cr, +${res.step.reward.science} science`); } saveGame(g); scanCache = null; learn(`scan:${b.id}`); } } catch { say('Scan unavailable'); } } if (k === '0') { try { const t = salvNear, ro = rosterOf(shipId); if (!t) say('No salvage target in range'); else { const gr = canGrapple(t.d, t.sz, t.rel, ro?.slots.tool ?? 0, t.kind); if (!gr.ok) say(gr.reason); else { const g = loadGame(), log = (g.salvage ??= newSalvage()), got = takeDebris(log, t.id, t.kind, t.mass); if (got) { removedDeb.add(t.id); ops.event({ type: 'salvage' }); { const cc = Math.round(got.credits * crewP.salvageMul); g.credits += cc; g.earned += cc; } if (got.science) (g.science ??= newScience()).points += got.science; saveGame(g); learn('salvage'); logEvent('salvage', t.name); careerDo((cr) => cBump(cr, 'salvaged')); say(`Salvaged ${t.name}: +${got.credits.toLocaleString()} cr${got.science ? `, +${got.science} science` : ''} (${log.total} removed)`); } } } } catch { say('Salvage unavailable'); } } if (k === 'o') { if (mode !== 'NAV') setMode('NAV'); circ = !circ; auto = false; say(circ ? 'Circularising…' : 'Circularise cancelled'); } if (k === '[') { cargoSecured = !cargoSecured; crates.list = crates.list.map((c) => ({ ...c, secured: cargoSecured })); say(cargoSecured ? 'Cargo secured' : 'Cargo released'); } if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0 && !contacts.find((x) => x.id === sel)?.locked) say(sel ? 'No lock yet: point the nose at the target until it says LOCK, then fire' : 'No target: L1 + ○ (or T) picks the nearest ship, aim at it, then R1 (or F)');
+        if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; rumble.fire(); if (!c.hostile) ops.offence('assault'); { const nc = contacts.find((x) => x.id === c.id); if (nc && nc.hull <= 0) { ops.destroyed(nc); const ms = 4000 * (1 + nc.ship.size * 3); fx.spawn([s.pos[0] + nc.pos[0], s.pos[1] + nc.pos[1], s.pos[2] + nc.pos[2]], [...s.vel] as V3, shipExplosionEnergy(ms, ms * 0.4, 0), ms, 0, ++boomSeed * 31); } } say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') { /* Esc opens the pause overlay (see the effect near the top) */ };
       };
       window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
-      const down = (e: PointerEvent) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture?.(e.pointerId); }, move = (e: PointerEvent) => { if (!dragging) return; camYaw -= (e.clientX - lx) * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; }, up = () => { dragging = false; };
-      const wheel = (e: WheelEvent) => { e.preventDefault(); camDist = Math.max(12, Math.min(3000, camDist * Math.exp(e.deltaY * 0.001))); };
-      canvas.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); canvas.addEventListener('wheel', wheel, { passive: false });
+      /* the pad: sticks go to padSt, buttons are sent through the same key handler as the keyboard */
+      const sent = new Map<string, string>(), footKeys = new Set<string>();
+      let padGun = 0; /* ✕ fires the chosen gun, R3 (stick click) switches guns, L3 reloads; L1/R1 roll */
+      const unPad = padHub.subscribe((fr) => { padSt.current = padSticks(fr.pad); rumble.hum(Math.abs(fr.pad.r2 - fr.pad.l2) + 0.3 * Math.hypot(fr.pad.lx, fr.pad.ly), 0); const fake = (type: string, key: string) => onKey({ type, key, repeat: false, target: null, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {} } as unknown as KeyboardEvent);
+        /* on your feet the sticks are your legs: left walks (all the way runs), right turns and looks, R2 jumps */
+        { const foot = walkOut.mode !== 'none' || !!cabin3 || ops.inHall || lifeOn(), want = new Set<string>(); if (foot) { const p = fr.pad, T = 0.3; if (p.ly < -T) want.add('w'); if (p.ly > T) want.add('s'); if (p.lx < -T) want.add('a'); if (p.lx > T) want.add('d'); if (p.rx < -T) want.add('ArrowLeft'); if (p.rx > T) want.add('ArrowRight'); if (p.ry < -T) want.add('ArrowUp'); if (p.ry > T) want.add('ArrowDown'); if (Math.hypot(p.lx, p.ly) > 0.92) want.add('Shift'); if (p.r2 > 0.5) want.add(' '); }
+          for (const k of [...footKeys]) if (!want.has(k)) { footKeys.delete(k); fake('keyup', k); } for (const k of want) if (!footKeys.has(k)) { footKeys.add(k); fake('keydown', k); } }
+        if (walkOut.mode === 'none' && !cabin3 && !ops.inHall) { if (seatView) look.drag(fr.pad.rx * 700 * fr.dt, fr.pad.ry * 500 * fr.dt, true); else if (Math.abs(fr.pad.rx) + Math.abs(fr.pad.ry) > 0.12) { camYaw -= fr.pad.rx * 2.4 * fr.dt; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + fr.pad.ry * 1.8 * fr.dt)); } } /* right stick: look around */
+        { const foot2 = walkOut.mode !== 'none' || lifeOn(); if (foot2 && fr.pad.down.l1) { if (!padWheel) { padWheel = true; padHeld0 = performance.now(); } if (performance.now() - padHeld0 > 280) { openWheel(); const rx = fr.pad.rx, ry = fr.pad.ry, h = wheelSlot(rx, ry, WHEEL.length, 0.45, Math.hypot(rx, ry)); if (h >= 0 && h !== wheelHover) { wheelHover = h; setWheel({ open: true, hover: h }); } } } else if (padWheel) { padWheel = false; closeWheel(true); } }
+        for (const c of fr.pressed) {
+          if (c === 'r3' && !fr.pad.down.l1) { padGun = padGun ? 0 : 1; say(padGun ? 'Guns: free-aim (✕ fires where you point)' : 'Guns: lock cannon (target, aim until LOCK, ✕ fires)'); continue; }
+          if (c === 'l3' && !fr.pad.down.l1) { ops.rearm(); say('Reloading'); continue; }
+          if (c === 'cross' && !fr.pad.down.l1) { const k2 = padGun ? ']' : 'f'; sent.set(c, k2); fake('keydown', k2); continue; }
+          const key = padKeyFor(c, fr.pad.down.l1); if (key) { sent.set(c, key); fake('keydown', key); } }
+        for (const c of fr.released) { const key = sent.get(c); if (key) { sent.delete(c); fake('keyup', key); } } });
+      /* drag turns the camera, wheel or pinch zooms, double-click puts it back: outside, in the seat and on foot */
+      const look = new ViewControl(); let seatView = !!fromEarth?.seat; /* same view as the Earth scene you came from */ if (fromEarth?.fov) { camera.fov = fromEarth.fov; camera.updateProjectionMatrix(); } let settle = fromEarth ? 2.5 : 0; /* seconds of no steering after a hand-over: sticks still held from the climb must not spin the ship */
+      /* the cabin: stand up and walk about while the ship flies on */
+      let cabin3: import('three').Group | null = null, cabinAt: CabinPos = CABIN_START, cabinSpec: CabinSpec = CABIN; const cabinKeys = new Set<string>();
+      const sit = () => { if (!cabin3) return; shipGroup.visible = !exploded; scene.remove(cabin3); cabin3.traverse((o) => { (o as import('three').Mesh).geometry?.dispose(); }); cabin3 = null; cabinKeys.clear(); look.reset(true); setAfoot(false); say('Back in the seat'); };
+      const standUp = () => { if (cabin3 || walkOut.mode !== 'none' || crashed || jump || !shipModel) return; seatView = true; keys.clear(); throttle = 0; cabinSpec = cabinSpecFor(rosterOf(shipId)); cabin3 = buildCabin(THREE, ((r) => (r ? lookOf(r) : undefined))(rosterOf(shipId)), rosterOf(shipId)); scene.add(cabin3); shipGroup.visible = false; /* the cabin is the whole of the ship you can see */ cabinAt = CABIN_START; look.reset(true); setAfoot(true); say('Out of the seat. WASD walks, drag looks, - sits down'); };
+      /* the item wheel: hold Tab (or L1 on a pad), point at a slot with the mouse (or the right stick), let go */
+      let wheelOn = false, wheelHover = -1, padWheel = false, padHeld0 = 0;
+      const openWheel = () => { if (wheelOn) return; wheelOn = true; wheelHover = -1; setWheel({ open: true, hover: -1 }); };
+      const closeWheel = (pick: boolean) => { if (!wheelOn) return; wheelOn = false; const it = pick ? itemAt(wheelHover) : null; setWheel({ open: false, hover: -1 }); if (it && it.id) { heldRef.current = it.id; setHeld(it.id); say(it.id === 'hands' ? 'Hands free' : `${it.name} out`); } else if (pick && it) say('Nothing in that slot yet'); };
+      const onWheelMove = (e: MouseEvent) => { if (!wheelOn) return; const h = wheelSlotFromPointer(e.clientX, e.clientY, window.innerWidth / 2, window.innerHeight / 2, 190); if (h !== wheelHover) { wheelHover = h; setWheel({ open: true, hover: h }); } };
+      window.addEventListener('mousemove', onWheelMove);
+      const stopLook = attachLook(canvas, {
+        drag: (dx, dy) => { if (lifeOn()) { earthLayer?.life?.drag(dx, dy); return; } if (walkOut.mode !== 'none') { walkOut.drag(dx, dy); return; } if (cabin3 || ops.inHall) { look.drag(dx, dy, true); return; } if (seatView) { look.drag(dx, dy, true); return; } camYaw -= dx * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + dy * 0.006)); },
+        scale: (k) => { if (walkOut.mode !== 'none' || seatView) look.scale(k, true); else camDist = Math.max(12, Math.min(3000, camDist * k)); },
+        reset: () => { look.reset(true); if (!seatView && walkOut.mode === 'none') { camYaw = 0.4; camPitch = 0.25; camDist = 46; } },
+      });
+
+
 
       const say = (m: string) => { toast = m; toastUntil = performance.now() + 5000; };
+      const walkOut = createSpaceWalk({ THREE, scene, say, onView: (mode, prompt) => { setOut({ mode, prompt }); window.dispatchEvent(new CustomEvent('fly:onFoot', { detail: mode !== 'none' })); } });
+      const hullSize = () => [10, 22, 40, 80, 160][rosterOf(shipId)?.size ?? 1] ?? 16;
+      /** The ascent drive (docs/fly/28), ported from the Earth scene: point the nose up and hold W and the drive carries the weight, holds the air off and bends the climb into a real orbit near the top; the same on every world. Below it and above it the ordinary flight model applies. */
+      let driveThrust = 0; /* the drive pushes without using the throttle lever: what the exhaust shows */
+      let driving = false, driveFresh = false, driveLock = false, driveOrbitT = 0, driveSaid = '';
+      const driveFrame = (h: number): boolean => {
+        const off = () => { if (driving) { driving = false; say('Ascent drive off'); } return false; };
+        if (!simple || s.ref === 'Sun' || auto || nd || jump || crashed || cabin3 || walkOut.mode !== 'none' || lifeOn() || ops.inHall) return off();
+        const b = bodyById(s.ref as BodyId), sf = surfaceOf(s); if (!sf || !b.landable) return off();
+        const world: DriveWorld = { mu: muOf(s.ref), radius: radiusOf(s.ref), rho0: airDensity(b, 0) };
+        if (driveLock) { if (sf.alt < jumpFloor(world) * 0.4) driveLock = false; else return off(); }
+        const up = unit(s.pos), M = bodyFrame(s.ref as BodyId, s.jd), pole: V3 = [M[2]!, M[5]!, M[8]!], east = unit([pole[1] * up[2] - pole[2] * up[1], pole[2] * up[0] - pole[0] * up[2], pole[0] * up[1] - pole[1] * up[0]] as V3), north: V3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]];
+        const gv = groundVelocity(s.ref, s.jd, s.pos), rel: V3 = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]], nz = unit(toEcl(nose())), pitchNow = Math.asin(Math.max(-1, Math.min(1, dot(nz, up)))), rho = airDensity(b, Math.max(0, sf.alt));
+        const st = padSt.current, want = landAssist ? { go: false, brake: false, pitch: pitchNow > -0.35 ? -1 : 0, yaw: 0 } /* landing from high up: nose down and slow until the ordinary landing can take over */ : { go: throttle > 0.5 || keys.has('w'), brake: keys.has('s') && throttle < 0.02, pitch: Math.max(-1, Math.min(1, (keys.has(' ') ? 1 : 0) - (keys.has('Shift') ? 1 : 0) - (st ? st.pitch : 0))), yaw: Math.max(-1, Math.min(1, (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) - (st ? st.yaw : 0))) };
+        /* the drive is for getting up through the air and into orbit: well above the parking orbit the ordinary flight model has the ship */
+        const launch = !driving && !landAssist && (keys.has('w') || throttle > 0.5) && keys.has(' ') && sf.agl > 150; /* W and Space together, off the ground: the hover assist keeps the nose level, so the drive takes the nose up itself */
+        const next = sf.alt < orbitAlt(world) * 1.15 && driveEngaged(driving, want, { pitch: launch ? Math.max(pitchNow, 0.6) : pitchNow, speed: norm(rel), alt: sf.alt, agl: sf.agl, rho, landed: !!s.landed, landing: landAssist }, world);
+        if (!next) return off();
+        if (!driving) { driving = true; driveFresh = true; driveOrbitT = 0; say('Ascent drive on: nose up and hold W to climb, release to hold height'); }
+        s.landed = null; landedAt = null; driveThrust = want.go ? 1 : 0.25;
+        const mass = shipMass(s.ship), n = Math.max(1, Math.ceil(h / 0.05)), hh = h / n; let phase = '';
+        for (let i = 0; i < n; i++) {
+          const sf2 = surfaceOf(s)!, up2 = unit(s.pos), g2 = groundVelocity(s.ref, s.jd, s.pos), r2: V3 = [s.vel[0] - g2[0], s.vel[1] - g2[1], s.vel[2] - g2[2]];
+          const f2 = unit(toEcl(nose())), pitch = Math.max(driveFresh && i === 0 ? 0.6 : -9, Math.asin(Math.max(-1, Math.min(1, dot(f2, up2))))), heading = Math.atan2(dot(f2, east), dot(f2, north));
+          const env = { up: up2, east, north, spin: g2, r: norm(s.pos), alt: sf2.alt, agl: sf2.agl, rho: airDensity(b, Math.max(0, sf2.alt)), accel: driveAccel(mass, world), world };
+          const r = driveStep({ vel: r2, pitch, heading }, want, env, hh);
+          const g3 = groundVelocity(s.ref, s.jd, s.pos); s.vel = [r.vel[0] + g3[0], r.vel[1] + g3[1], r.vel[2] + g3[2]];
+          s.pos = [s.pos[0] + s.vel[0] * hh, s.pos[1] + s.vel[1] * hh, s.pos[2] + s.vel[2] * hh]; s.jd += hh / 86400;
+          const z = new THREE.Vector3(...C(unit(r.nose))), yv = new THREE.Vector3(...C(up2)), x = new THREE.Vector3().crossVectors(yv, z).normalize(), y = new THREE.Vector3().crossVectors(z, x); if (x.lengthSq() > 0.5) att.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+          phase = r.phase;
+        }
+        driveFresh = false; bodyW[0] = bodyW[1] = bodyW[2] = 0; attTarget = null;
+        if (phase !== driveSaid) { driveSaid = phase; if (phase === 'insertion') say('Bending into orbit'); }
+        driveOrbitT = phase === 'orbit' ? driveOrbitT + h : 0;
+        if (driveOrbitT > 2.5) { driving = false; driveLock = true; throttle = 0; say(`In orbit round ${bodyById(s.ref as BodyId).name}: the drive hands over to the ordinary flight model`); }
+        return true;
+      };
+      const toggleLamps = () => { shipLightsOn = !shipLightsOn; if (shipLightsOn) buildLamps(); say(shipLightsOn ? 'Ship lights on (K)' : 'Ship lights off'); };
+      const buildLamps = () => { if (lampSpots.length) return; /* ship lights: two headlamps and a landing light, toggled with K */ const hs = hullSize(), lamps = new THREE.Group(); lamps.name = 'ship-lights'; shipGroup.add(lamps); const glowMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff }); const mk = (x: number, y: number, z: number, d: [number, number, number], full: number) => { const l = new THREE.SpotLight(0xe8f4ff, 0, hs * 16, 0.5, 0.5, 1.2), t = new THREE.Object3D(); l.position.set(x, y, z); t.position.set(x + d[0] * 12, y + d[1] * 12, z + d[2] * 12); l.target = t; l.userData.full = full; lamps.add(l); lamps.add(t); lampSpots.push(l); const g = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.12, hs * 0.012), 10, 8), glowMat); g.position.set(x, y, z); g.visible = false; lamps.add(g); lampGlow.push(g); }; mk(-hs * 0.12, -hs * 0.02, hs * 0.42, [0, -0.1, 1], 1500); mk(hs * 0.12, -hs * 0.02, hs * 0.42, [0, -0.1, 1], 1500); mk(0, -hs * 0.08, hs * 0.3, [0, -1, 0.12], 700); };
+      /** The one on-foot controller on Earth: the same life the Vault uses walks you out of a landed ship onto the real tiles and buildings (other worlds use the surface walk below). */
+      /* the drawn buildings, once the Earth layer is up: flat roofs are ground to the physics (sim setRoofQuery) */
+      type Solids = { roofAt(latRad: number, lonRad: number, hMax: number): number | null };
+      const solids = () => (earthLayer as unknown as { buildings?: { solids: Solids } } | null)?.buildings?.solids ?? null;
+      setRoofQuery((la, lo, hMax) => (s.ref === 'Earth' ? solids()?.roofAt((la * Math.PI) / 180, (lo * Math.PI) / 180, hMax) ?? null : null));
+      /** A spot within reach where the ship fits: no building under or around it (or one flat roof under all of it). */
+      const clearSpotNear = (lat: number, lon: number, r: number, reach: number): { lat: number; lon: number; over: number } | null => {
+        const so = solids(); if (!so) return null; const perDeg = radiusOf('Earth') * Math.PI / 180, kx = perDeg * Math.max(0.05, Math.cos(lat * Math.PI / 180));
+        const roofAt = (e: number, n: number) => so.roofAt(((lat + n / perDeg) * Math.PI) / 180, ((lon + e / kx) * Math.PI) / 180, 1e5);
+        for (let d = 0; d <= reach; d += r) for (let i = 0; i < (d ? 16 : 1); i++) {
+          const a = (i / 16) * 2 * Math.PI, e = d * Math.sin(a), n = d * Math.cos(a), at = [roofAt(e, n), roofAt(e + r, n), roofAt(e - r, n), roofAt(e, n + r), roofAt(e, n - r)];
+          if (at.every((h) => h === null) || (at.every((h) => h !== null) && Math.max(...(at as number[])) - Math.min(...(at as number[])) < 0.6)) return { lat: lat + n / perDeg, lon: lon + e / kx, over: Math.max(0, ...at.map((h) => h ?? 0)) };
+        }
+        return null;
+      };
+      const ensureLife = () => { if (!earthLayer) return null; const life = earthLayer.startLife({ shipId: loadGame().hangar.selected ?? 'kestrel', onView: (v) => setLifeView(v), onScreen: (tab) => setPanel(tab), say: (t) => { setLifeNote(t); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } }); lifeAct.current = () => life.interact(earthLayer!.localCam); return life; };
+      const stepOut = () => { if (crashed) return; if (s.ref === 'Earth' && s.landed && earthLayer && earthLayer.stats.displayed > 3 && !jump) { const life = ensureLife(); if (life && life.stage === 'fly') { life.getOut(true); throttle = 0; auto = false; pendingAuto = false; warpI = 0; matchOn = false; landAssist = false; keys.clear(); lifeKeys.clear(); level(); return; } } if (walkOut.exit(s, hullSize())) { throttle = 0; auto = false; pendingAuto = false; warpI = 0; matchOn = false; landAssist = false; keys.clear(); if (s.landed) level(); } };
+      if (resumed) walkOut.resume(resumed, hullSize());
       const learn = (ev: string) => { try { const g = loadGame(), c = (g.codex ??= newCodex()), ch = discover(c, ev); if (ch.length) { saveGame(g); say(`Codex: ${ch.map((e) => e.title).join(', ')}`); } } catch { /* no save */ } };
       const fuelCap = Math.max(s.ship.fuelKg, 1); learn('start'); learn(`visit:${String(s.ref)}`);
       const setMode = (m: 'SCM' | 'NAV') => { if (m === mode) return; mode = m; if (m === 'SCM') { auto = false; pendingAuto = false; warpI = 0; say('SCM: manoeuvre mode'); } else say('NAV: spooling drive…'); };
+      quantum.current = (id: string) => {
+        setQMenu(false); const d = destinationById(id); if (!d || crashed || walkOut.mode !== 'none' || jump) return;
+        const no = jumpRefusal(s, d); if (no) { say(no); return; }
+        jump = startJump(s, d); auto = false; pendingAuto = false; matchOn = false; landAssist = false; circ = false; throttle = 0; warpI = 0; landedAt = null; keys.clear();
+        stopSound(); stopSound = quantumSound(heard.audioMuted ? 0 : heard.audioVolume, 1.5 + SPOOL_S, jump.duration);
+        setQOn(`Lining up on ${d.name}`); say(`Quantum drive: ${d.name}. J cancels`);
+      };
+      /** The far end of a jump. */
+      const arrive = (j: Jump) => {
+        const d = j.dest; jump = null; setQOn(''); learn(`visit:${d.body}`);
+        if (d.kind === 'station') {
+          stn.on = true; stn.ref = s.ref; stn.jd0 = s.jd; stn.r0 = norm(s.pos); stn.p0 = [...s.pos] as V3; stn.n = Math.sqrt(muOf(d.body) / norm(s.pos) ** 3); stn.docked = false;
+          stn.h = unit([s.pos[1] * s.vel[2] - s.pos[2] * s.vel[1], s.pos[2] * s.vel[0] - s.pos[0] * s.vel[2], s.pos[0] * s.vel[1] - s.pos[1] * s.vel[0]] as V3);
+          const next = defFor(d.body); if (next.id !== stnDef.id) { scene.remove(stnGroup); stnDef = next; stnGroup = timed('space-station', () => buildStation(THREE, next.kind)); scene.add(stnGroup); phys.world?.addStatic('station', stationColliders(stnDef.kind)); }
+          say(`Arrived near ${stnDef.name}: it is 6 km ahead`);
+        } else if (legacyEarth && d.kind === 'surface' && d.body === 'Earth') { // the detailed Earth takes over above the city
+          const e = toEarthFixed(s); throttle = 0; carryLanding(true); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd, seat: seatView, fov: camera.fov, ...attEcef() }); leftForEarth = true; onEarthRef.current();
+        } else if (d.kind === 'surface') { landAssist = true; say(`Over ${d.name}. Landing for you: any flight key takes over`); }
+        else say(`Arrived at ${d.name}`);
+        if (d.kind === 'surface') { throttle = 0; level(); /* already nearly level: this only settles the last degree */ } else att.copy(aim(s.vel));
+      };
+      const ops = createSpaceOps({ THREE, scene, say, hit: (from, damage) => { if (isRelaxed()) return; const d = new THREE.Vector3(...C(unit(from))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), damage); } });
+      const toSeat = () => { ops.leave(); shipGroup.visible = !exploded; cabinKeys.clear(); look.reset(true); };
+      const dock = (fn: (g: ReturnType<typeof loadGame>) => void) => { try { const g = loadGame(); fn(g); saveGame(g); } catch { /* no save */ } };
+      const opsActions: OpsActions = {
+        call: () => ops.call(), hangar: () => ops.hangar(), mine: (on) => ops.mine(on), accept: (j) => ops.accept(j), drop: (id) => ops.drop(id), loadCrate: () => ops.loadCrate(), sellOre: () => ops.sellOre(), payFine: () => ops.payFine(), rearm: () => ops.rearm(), say,
+        fire: () => ops.fire(contacts.find((x) => x.id === sel), toEcl(nose())),
+        decoy: () => ops.decoy(nose().negate()),
+        repair: () => dock((g) => { const base = repairCost(SERVICES.orbit!, sys.hull); if (!base) { say('Nothing needs repair'); return; } const cost = freeAt('repair') ? 0 : base; if (g.credits < cost) { say(`Repairs cost ${cost} cr`); return; } g.credits -= cost; sys = newSystems(rship); say(cost ? `Repaired for ${cost} cr` : 'Repaired free at your station'); }),
+        refuel: () => dock((g) => { const free = freeAt('fuel'), r = buyFuel(free ? { ...SERVICES.orbit!, fuelPerKg: 0 } : SERVICES.orbit!, free ? 1e12 : g.credits, Math.max(0, fuelCap - s.ship.fuelKg)); if (r.kg < 1) { say(g.credits < 2 ? 'No credits for fuel' : 'Tanks are full'); return; } g.credits -= r.cost; s.ship.fuelKg += r.kg; say(`${Math.round(r.kg).toLocaleString()} kg of fuel aboard for ${r.cost.toLocaleString()} cr`); }),
+        enter: () => { if (walkOut.mode !== 'none') { say('Board your ship first'); return; } if (cabin3) sit(); if (!ops.enter()) return; keys.clear(); cabinKeys.clear(); throttle = 0; auto = false; look.reset(true); shipGroup.visible = false; },
+        leave: toSeat,
+      };
+      const memory = createMemory<{ ref: SpaceState['ref']; pos: V3; vel: V3; jd: number; landed: SpaceState['landed']; fuel: number; att: [number, number, number, number]; sys: typeof sys }>();
       const api = {
+        ops: opsActions,
+        moments: () => memory.all(),
+        standUp: () => (cabin3 ? sit() : standUp()),
+        holo: () => ({ ref: s.ref as never, pos: [...s.pos] as V3, vel: [...s.vel] as V3, jd: s.jd, landed: !!s.landed }),
+        /** Burn to move the high or low point of this orbit to `radius`. */
+        plan: (at: 'apo' | 'peri', radius: number) => { if (s.landed || s.ref === 'Sun') return; try { nd = presetRaise(s, at, radius); ndDone = 0; ndExec = true; say('Juno flies the burn. Any flight key takes over'); } catch { say('That orbit cannot be reached from here'); } },
+        /** Ten seconds ago, whole again. */
+        rewind: () => { const m = memory.back(performance.now() / 1000, 10); if (!m) { say('Nothing to go back to yet'); return; } Object.assign(s, { ref: m.ref, pos: m.pos, vel: m.vel, jd: m.jd, landed: m.landed }); s.ship.fuelKg = m.fuel; att.set(...m.att); sys = m.sys; crashed = null; exploded = false; shipGroup.visible = true; auto = false; landAssist = false; matchOn = false; throttle = 0; warpI = 0; jump = null; setQOn(''); keys.clear(); say('Ten seconds back'); },
         mode: setMode,
         pips: (i: 0 | 1 | 2) => { if (power[i] >= 4) return; const j = [0, 1, 2].filter((x) => x !== i).sort((a, b) => power[b] - power[a])[0]; if (power[j] <= 0) return; power[i]++; power[j]--; },
         engage: (on: boolean) => { if (on && !target) { say('Choose a destination first'); return; } if (!on) { auto = false; pendingAuto = false; throttle = 0; return; } if (mode !== 'NAV') { setMode('NAV'); pendingAuto = true; return; } auto = true; sas = 'free'; say('Autopilot engaged'); },
         sas: (m: Sas) => { sas = m; auto = false; pendingAuto = false; circ = false; }, throttle: (v: number) => { throttle = v; auto = false; },
         warp: (d: number) => { warpI = Math.max(0, Math.min(WARPS.length - 1, warpI + d)); },
-        restart: () => { exploded = false; shipGroup.visible = true; sys = newSystems(rship); Object.assign(s, { ref: spawn0.ref, pos: [...spawn0.pos], vel: [...spawn0.vel], landed: null, ship: { ...TORCH_SHIP } }); crashed = null; landedAt = null; throttle = 0; auto = false; },
+        teleport: (lat: number, lon: number) => { if (immersive || s.ref !== 'Earth' || crashed || jump) return; s.pos = surfacePoint('Earth', s.jd, lat, lon, heightAt('Earth', lat, lon) + 400); s.vel = groundVelocity('Earth', s.jd, s.pos); s.landed = null; throttle = 0; auto = false; landAssist = false; say('Moved'); },
+        restart: () => { if (immersive) { clearSpot(); crashed = null; requestVaultStart(); window.dispatchEvent(new CustomEvent('fly:wake')); return; } exploded = false; shipGroup.visible = true; sys = newSystems(rship); Object.assign(s, { ref: spawn0.ref, pos: [...spawn0.pos], vel: [...spawn0.vel], landed: null, ship: { ...TORCH_SHIP } }); crashed = null; landedAt = null; throttle = 0; auto = false; },
         setDest: (id: string) => { target = targetOf(id); if (!target) auto = false; },
         routeAdd: (id: string) => { if (!bodyOfId(id) || routeQ.length >= 8) return; routeQ.push(id); routeKey = ''; }, routeClear: () => { routeQ = []; routeI = 0; routeOn = false; routePlan = null; routeKey = ''; },
         routeFly: () => { if (!routeQ.length) { say('Add waypoints first'); return; } if (!routeOn) { if (routeI >= routeQ.length) routeI = 0; routeOn = true; replan(); target = targetOf(routeQ[routeI]); if (target) { if (mode !== 'NAV') { setMode('NAV'); pendingAuto = true; } else { auto = true; sas = 'free'; } say(`Flying route: leg ${routeI + 1}/${routeQ.length}`); } } else { routeOn = false; auto = false; throttle = 0; say('Route cancelled'); } },
@@ -201,21 +530,35 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let last = performance.now(), hudAt = 0, raf = 0, patchAt = -1e9; const q = new THREE.Quaternion(), tmp = new THREE.Vector3();
       const onEvents = (evs: SpaceEvent[]) => {
         for (const e of evs) {
+          /* a jump is under way: the drive's own flight is not a crash. Lift the ship clear of the ground and carry on. */
+          if (e.type === 'crash' && jump && jump.phase !== 'approach' && e.cause !== 'sun') { if (s.ref !== 'Sun') { const r = radiusOf(s.ref as BodyId) + 3000; if (norm(s.pos) < r) { const u = unit(s.pos); s.pos = [u[0] * r, u[1] * r, u[2] * r]; } } s.landed = null; continue; }
           if (e.type === 'soi') { learn(`visit:${String(e.to)}`); if (e.to !== 'Sun') careerDo((c) => cVisit(c, String(e.to))); } if (e.type === 'soi') say(e.to === 'Sun' ? `Leaving ${bodyById(e.from as BodyId).name}: interplanetary space` : `Entering ${bodyById(e.to as BodyId).name}'s sphere of influence`);
-          else if (e.type === 'landed') { { const secs = (performance.now() - flightT0) / 1000, spd = flightMax, km = flightKm; flightT0 = performance.now(); flightMax = 0; flightKm = 0; const un = careerDo((c) => { cBump(c, 'landings'); cVisit(c, String(s.ref)); cFly(c, secs, spd, km); }); if (un.length) say(`Achievement: ${ACHIEVEMENTS.find((a) => a.id === un[0])?.name}`); } try { const g = loadGame(); if (g.crew?.length) { const w = payWages(afterTrip(g.crew), g.credits, 1); g.crew = w.crew; g.credits = w.credits; saveGame(g); if (w.quit.length) say(`${w.quit.join(', ')} quit: unpaid wages`); } } catch { /* no save */ } const sf = surfaceOf(s)!, site = SITES.find((x) => x.body === s.ref && Math.abs(x.lat - sf.lat) < 1.5 && Math.abs(((x.lon - sf.lon + 540) % 360) - 180) < 1.5); learn(`visit:${String(s.ref)}`); if (site) learn(`land:${site.id}`); landedAt = `${site ? site.name : bodyById(s.ref as BodyId).name} · ${sf.lat.toFixed(2)}°, ${sf.lon.toFixed(2)}° · touchdown ${e.speed.toFixed(1)} m/s`; auto = false; { const z = landingViolation(String(s.ref), sf.lat, sf.lon, !!site && site.id !== 'moon-tranquility'); if (z) { learn(`fine:${z.id}`); logEvent('heritage_fine', z.id); try { const g = loadGame(); g.credits = Math.max(0, g.credits - z.fine); g.wanted.heat = Math.min(100, g.wanted.heat + z.heat); saveGame(g); } catch { /* no save */ } say(`Fined ${z.fine.toLocaleString()} cr: ${z.name}`); landedAt += ` · FINE ${z.fine.toLocaleString()} cr (${z.rule})`; } } warpI = 0; throttle = 0; nextLeg(); }
-          else if (e.type === 'crash') { logEvent('crashed', String(e.cause)); careerDo((c) => cBump(c, 'crashes')); crashed = e.cause === 'atmosphere' ? 'Crushed by the atmosphere' : e.cause === 'sun' ? 'Burned up near the Sun' : `Hit the ground at ${fmtSpeed(e.speed)}`; auto = false; warpI = 0; if (!exploded) { exploded = true; shipGroup.visible = false; boom([...s.pos] as V3, [...s.vel] as V3, shipExplosionEnergy(s.ship.dryKg, s.ship.fuelKg, Math.min(e.speed, 300)), s.ship.dryKg + s.ship.fuelKg); } }
+          else if (e.type === 'bounce') { sys.hull = Math.max(0, sys.hull - e.damage); say(`Hard contact at ${e.speed.toFixed(1)} m/s: ${e.why}. Bounced`); }
+          else if (e.type === 'landed') { if (e.damage > 0) sys.hull = Math.max(0, sys.hull - e.damage); say(e.grade === 'soft' ? 'Soft touchdown' : e.grade === 'firm' ? 'Firm touchdown' : `Hard touchdown: ${e.why}. Hull damaged`); level(); if (s.ref === 'Earth') { try { const lg = surfaceOf(s); if (lg) { const place = nearestPlace(lg.lat, lg.lon, PLACES); appendLogEntry({ date: new Date().toISOString(), kind: e.grade === 'hard' ? 'rough' : 'landed', touchdownSpeed: e.speed, fuelUsedFraction: 1 - s.ship.fuelKg / Math.max(1, ship.fuelKg), distanceKm: flightKm, flightTimeS: (performance.now() - flightT0) / 1000, place }); recordPlaceLanding(place); } } catch { /* the logbook is a keepsake: never let it break a landing */ } } try { /* the career: deliveries are paid where you set them down (as the Earth scene did at its docks) */ const lg = surfaceOf(s); const port = lg ? (s.ref === 'Earth' ? nearestPlace(lg.lat, lg.lon, PLACES.filter((pl) => pl.id.endsWith('-dock'))) : nearestPlace(lg.lat, lg.lon, SITES.filter((x) => x.body === s.ref))) : null; if (port) { const g = loadGame(), r = gameCareer.onLanding(g, port, { witnesses: 2, transponderOn: true, patrol: Math.random() < 0.3 }); saveGame(g); if (r.messages.length) say(r.messages.join(' · ')); } } catch { /* no save */ } { const secs = (performance.now() - flightT0) / 1000, spd = flightMax, km = flightKm; flightT0 = performance.now(); flightMax = 0; flightKm = 0; const un = careerDo((c) => { cBump(c, 'landings'); cVisit(c, String(s.ref)); cFly(c, secs, spd, km); }); if (un.length) say(`Achievement: ${ACHIEVEMENTS.find((a) => a.id === un[0])?.name}`); } try { const g = loadGame(); if (g.crew?.length) { const w = payWages(afterTrip(g.crew), g.credits, 1); g.crew = w.crew; g.credits = w.credits; saveGame(g); if (w.quit.length) say(`${w.quit.join(', ')} quit: unpaid wages`); } } catch { /* no save */ } const sf = surfaceOf(s)!, site = SITES.find((x) => x.body === s.ref && Math.abs(x.lat - sf.lat) < 1.5 && Math.abs(((x.lon - sf.lon + 540) % 360) - 180) < 1.5); learn(`visit:${String(s.ref)}`); if (site) learn(`land:${site.id}`); landedAt = `${site ? site.name : bodyById(s.ref as BodyId).name} · ${sf.lat.toFixed(2)}°, ${sf.lon.toFixed(2)}° · touchdown ${e.speed.toFixed(1)} m/s`; auto = false; { const z = landingViolation(String(s.ref), sf.lat, sf.lon, !!site && site.id !== 'moon-tranquility'); if (z) { learn(`fine:${z.id}`); logEvent('heritage_fine', z.id); try { const g = loadGame(); g.credits = Math.max(0, g.credits - z.fine); g.wanted.heat = Math.min(100, g.wanted.heat + z.heat); saveGame(g); } catch { /* no save */ } say(`Fined ${z.fine.toLocaleString()} cr: ${z.name}`); landedAt += ` · FINE ${z.fine.toLocaleString()} cr (${z.rule})`; } } warpI = 0; throttle = 0; nextLeg(); }
+          else if (e.type === 'crash') { logEvent('crashed', String(e.cause)); careerDo((c) => cBump(c, 'crashes')); try { const g = loadGame(); if (g.active.length) { const c = gameCareer.onCrash(g); g.credits += c.fee; saveGame(g); say('Contracts lost with the ship'); } } catch { /* no save */ } if (isRelaxed()) window.setTimeout(() => act.current?.rewind(), 1200); crashed = e.cause === 'atmosphere' ? 'Crushed by the atmosphere' : e.cause === 'sun' ? 'Burned up near the Sun' : `Hit the ground at ${fmtSpeed(e.speed)}`; auto = false; warpI = 0; if (!exploded) { exploded = true; rumble.crash(1); shipGroup.visible = false; boom([...s.pos] as V3, [...s.vel] as V3, shipExplosionEnergy(s.ship.dryKg, s.ship.fuelKg, Math.min(e.speed, 300)), s.ship.dryKg + s.ship.fuelKg); } }
           else if (e.type === 'liftoff') { landedAt = null; say('Lift-off'); }
           else if (e.type === 'out-of-fuel') { auto = false; throttle = 0; say('Out of fuel'); }
         }
       };
       const gov = new Governor(2); let tierNow = 2, msAcc = 0, nAcc = 0; const baseDpr = gfx(window.devicePixelRatio || 1).pr;
+      // vacuum carries no sound: what you hear is the drive coming through the hull
+      const hum = new FlightAudio(), heard = loadFlightSettings(); let humAt = 0; const wake = () => hum.resume(); wake(); window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
+      let drawn = 0, readySent = false, leftForEarth = false, savedAt = 0;
+      /** Keep the spot you are at, so the life carries on from here next time. */
+      const remember = () => { if (drawn < 3 || leftForEarth) return; if (crashed) { clearSpot(); return; } saveSpot({ scene: 'space', ref: String(s.ref), pos: [...s.pos] as V3, vel: [...s.vel] as V3, jd: s.jd, landed: s.landed, att: [att.x, att.y, att.z, att.w], fuelKg: s.ship.fuelKg, savedAt: Date.now(), ...walkOut.snapshot() }); };
+      window.addEventListener('pagehide', remember); window.addEventListener('beforeunload', remember);
       const loop = (tms: number) => {
+        if (tms - humAt > 100) { humAt = tms; hum.update({ thrustFraction: throttle, speedMs: 0, density: 0, muted: heard.audioMuted || pausedRef.current, master: heard.audioVolume }); }
         raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000); last = tms; if (!alive || pausedRef.current) return;
+        paintTextures(tms, s.ref);
+        if (jumpFromEarth) { const id = jumpFromEarth; jumpFromEarth = ''; quantum.current(id); }
         if (keys.has('b') && !bDone) { bHeld += dtR; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
         spool = mode === 'NAV' ? Math.min(1, spool + dtR / 2.5) : Math.max(0, spool - dtR / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
+        if (walkOut.mode !== 'none') { throttle = 0; auto = false; warpI = 0; if (s.landed) level(); } // the ground turns: keep the parked ship level with it
         sys = stepSystems(sys, rship, power, throttle, dtR); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys);
+        (stnGroup.userData.mech as import('@/lib/fly/ship/kit/mech').Mechanics).update(dtR);
         { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnRp = rp; stnRv = rv; stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked) { stn.docked = true; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); cabin = { ...cabin, hole: 0, pressure: 101325 }; crewT = Infinity; say('Docked: refuelled and repaired'); } if (stnD > 400) stn.docked = false;
-          { const w = phys.world; if (w && stnD < 300 && warpI === 0) { // Rapier: the ship is a dynamic box, the station a set of solids, both in ship-centred three coordinates
+          { const w = phys.world; if (w && stnD < 300 && warpI === 0 && !jump) { // Rapier: the ship is a dynamic box, the station a set of solids, both in ship-centred three coordinates
               const sq = stnGroup.quaternion, rvT = C([-rv[0], -rv[1], -rv[2]]), bw = new THREE.Vector3(bodyW[0], bodyW[1], bodyW[2]).applyQuaternion(att);
               w.setPose('station', C(rp), [sq.x, sq.y, sq.z, sq.w]); w.set('ship', { pos: [0, 0, 0], vel: rvT, w: [bw.x, bw.y, bw.z], q: [att.x, att.y, att.z, att.w] });
               const dv = w.step(dtR, 'ship'), o = w.get('ship'); const dp = toEcl(new THREE.Vector3(...o.pos)), dvv = toEcl(new THREE.Vector3(...o.vel));
@@ -223,30 +566,72 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
               if (dv > 0.2) { const nb = new THREE.Vector3(...o.w).applyQuaternion(att.clone().invert()); bodyW[0] = nb.x; bodyW[1] = nb.y; bodyW[2] = nb.z; }
               if (dv > 3) { sys = sysHit(sys, 'front', impactDamage(dv, 1000, 5000) * 1000); say(`Collision with ${stnDef.name}: ${dv.toFixed(1)} m/s`); } } }
         } else { stnGroup.visible = false; stnD = NaN; stnV = NaN; stnRp = null; stnRv = null; } }
-        if (crewP.repairPerS > 0 && sys.hull > 0 && sys.hull < 1) sys.hull = Math.min(1, sys.hull + crewP.repairPerS * 0.002 * dtR); if (sys.hull <= 0 && !exploded && !crashed) { exploded = true; crashed = 'Hull destroyed'; auto = false; warpI = 0; shipGroup.visible = false; boom([...s.pos] as V3, [...s.vel] as V3, shipExplosionEnergy(s.ship.dryKg, s.ship.fuelKg, 20), s.ship.dryKg + s.ship.fuelKg); }
+        if (crewP.repairPerS > 0 && sys.hull > 0 && sys.hull < 1) sys.hull = Math.min(1, sys.hull + crewP.repairPerS * 0.002 * dtR); if (sys.hull <= 0 && !exploded && !crashed) { exploded = true; rumble.crash(1); crashed = 'Hull destroyed'; auto = false; warpI = 0; shipGroup.visible = false; boom([...s.pos] as V3, [...s.vel] as V3, shipExplosionEnergy(s.ship.dryKg, s.ship.fuelKg, 20), s.ship.dryKg + s.ship.fuelKg); }
+        /* the last few hundred metres: what the pilot needs, in one line; and the engines lifting dust */
+        { const sf = s.ref !== 'Sun' ? surfaceOf(s) : null, low = !!sf && !jump && sf.agl < 600 && !s.landed && !crashed, el = landStrip.current;
+          if (low) { const up = unit(s.pos), gv = groundVelocity(s.ref, s.jd, s.pos), rel: V3 = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]], down = -dot(rel, up), side = Math.hypot(rel[0] + up[0] * down, rel[1] + up[1] * down, rel[2] + up[2] * down);
+            if (tms - stripAt > 200) { stripAt = tms; stripSlope = slopeAt(groundAround(s.ref as never, sf!.lat, sf!.lon)); }
+            { const way = new THREE.Vector3(...C(up)); ring.place(new THREE.Vector3(), way, sf!.agl + foot, Math.max(6, shipLen * 0.6), down <= 4 && side <= 4 && stripSlope <= 18); }
+            if (el) { el.style.display = 'block'; el.textContent = `HEIGHT ${sf!.agl.toFixed(0)} m · DOWN ${down.toFixed(1)} m/s · DRIFT ${side.toFixed(1)} m/s · SLOPE ${stripSlope.toFixed(0)}°${stripSlope > 10 ? ' (steep)' : ''}`; el.style.color = down > 4 || side > 4 || stripSlope > 18 ? '#ffb4a2' : '#e8f6ff'; }
+          } else { ring.hide(); if (el) el.style.display = 'none'; }
+          const gy = sf ? Math.max(0, sf.agl) : 1e9;
+          if (s.ref !== 'Sun' && gy < 40 && !crashed) { const M = bodyFrame(s.ref as BodyId, s.jd), up = unit(s.pos); void M;
+            dustFloor.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...C(up)).normalize()); dustFloor.position.set(...C(up)).multiplyScalar(-(gy + foot)); dustFloor.visible = true;
+            const inv = dustFloor.quaternion.clone().invert(); dust.update(Math.min(dtR, 0.05), new THREE.Vector3(0, gy, 0), inv.multiply(att), -foot * 0, throttle, gy, false, 0.8);
+          } else dustFloor.visible = false;
+        }
         { if (sys.hull < 0.6) cabin = { ...cabin, hole: (0.6 - sys.hull) * 0.06 }; else cabin = { ...cabin, hole: 0 }; if (cabin.hole > 0) { cabin = stepCabin(cabin, 0, dtR); } else if (cabin.pressure < 101325) cabin = { ...cabin, pressure: Math.min(101325, cabin.pressure + 4000 * dtR) };
+        { // heavy hits can start a fire or a leak; the crew fight both, and venting starves a fire
+          if (hazHull - sys.hull > 0.02) haz = damageHazards(haz, hazHull - sys.hull, Math.random());
+          const r = stepHazards(haz, dtR, Math.min(1, 0.25 + crewP.repairPerS * 0.2), venting), text = hazardText(r.h); if (text && !hazardText(haz)) say(text); haz = r.h; sys.hull = Math.max(0, sys.hull - r.hullLost); hazHull = sys.hull; }
           const win = consciousness(cabin.pressure); if (win === Infinity) crewT = Infinity; else { crewT = Number.isFinite(crewT) ? crewT - dtR * (15 / win) : win; if (crewT <= 0 && !exploded && !crashed) { crashed = 'Crew lost to decompression'; auto = false; warpI = 0; throttle = 0; } } }
-        enemyCd -= dtR; if (enemyCd <= 0) { const e = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (e) { const d = new THREE.Vector3(...C(unit(e.pos))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), 40 + 20 * e.ship.size); say(`Hit from ${e.ship.name}`); } enemyCd = 4; }
-        fireCd = Math.max(0, fireCd - dtR); { const f = toEcl(nose()); contacts = contacts.map((c) => c.id === sel ? stepLock(c, [0, 0, 0], f, dtR) : c.lock ? { ...c, lock: 0, locked: false } : c); }
-        for (const c of contacts) { let m = cmesh.get(c.id); if (!m) { m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: c.hostile ? 0xff5050 : 0x60e0ff, wireframe: true })); cgroup.add(m); cmesh.set(c.id, m); } m.visible = c.hull > 0; m.position.set(...C(c.pos)); m.scale.setScalar(8 + 14 * c.ship.size); }
+        /* a hostile ship warns first, and never fires on you while the drive or the landing computer is flying, or once you are down */
+        if (jump || s.landed || landAssist || walkOut.mode !== 'none') { enemyCd = Math.max(enemyCd, 8); warned = false; }
+        { const r = ops.frame({ s, landed: !!s.landed, crashed: !!crashed, contacts, station: stn.on && stnRp ? { name: stnDef.name, rel: stnRp, docked: stn.docked } : null, foot }, dtR, tms / 1000); contacts = r.contacts; }
+        if (ops.inHall) enemyCd = Math.max(enemyCd, 8);
+        if (isRelaxed()) { enemyCd = 8; sys.hull = crashed ? sys.hull : Math.max(sys.hull, 0.9); }
+        enemyCd -= dtR; if (enemyCd <= 0) { const e = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (e && !warned) { warned = true; say(`${e.ship.name} is closing in: F to fire back, J to jump away`); enemyCd = 12; } else if (e && Math.random() < 0.4) { ops.incoming(e.pos, e.ship.name); enemyCd = 9; } else if (e) { const d = new THREE.Vector3(...C(unit(e.pos))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), 40 + 20 * e.ship.size); say(`Hit from ${e.ship.name}`); enemyCd = 4; } else { warned = false; enemyCd = 4; } }
+        fireCd = Math.max(0, fireCd - dtR); rumble.hull(Math.max(0, Math.min(1, sys.hull / 100))); { const f = toEcl(nose()); contacts = contacts.map((c) => c.id === sel ? stepLock(c, [0, 0, 0], f, dtR) : c.lock ? { ...c, lock: 0, locked: false } : c); }
+        for (const c of contacts) { let m = cmesh.get(c.id); if (!m) { m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: c.hostile ? 0xff5050 : 0x60e0ff, wireframe: true })); cgroup.add(m); cmesh.set(c.id, m); } m.visible = c.hull > 0; m.position.set(...C(c.pos)); m.scale.setScalar(tms < pingUntil ? Math.max(8 + 14 * c.ship.size, Math.hypot(...c.pos) * 0.012) : 8 + 14 * c.ship.size); }
         // attitude: rotational dynamics (docs/fly physics): pilot stick = body-rate command, autopilot/SAS = attitude target; torque is limited by RCS authority and inertia
         wCmd[0] = wCmd[1] = wCmd[2] = 0; attTarget = null;
         const rate = 0.9 * dtR, k = keys;
         if (!auto) {
-          wCmd[0] = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0);
-          if (k.has('Shift')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('Control')) throttle = Math.max(0, throttle - dtR * 0.8);
+          if (simple) { // W more power · S less, then brake · A D turn · Space nose up · Shift nose down (near the ground: climb and sink)
+            if (landAssist && ['w', 's', 'a', 'd', 'q', 'e', ' ', 'Shift', 'z', 'x'].some((c) => k.has(c))) { landAssist = false; say('You have control'); }
+            const low = lowDown();
+            wCmd[0] = low ? 0 : (k.has('Shift') ? 1 : 0) - (k.has(' ') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0);
+            if (!low) { if (k.has('w')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('s')) throttle = Math.max(0, throttle - dtR * 0.8); }
+          } else {
+            wCmd[0] = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0);
+            if (k.has('Shift')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('Control')) throttle = Math.max(0, throttle - dtR * 0.8);
+          }
           if ('wasdqe'.split('').some((c) => k.has(c))) sas = 'free';
-          // Gamepad (standard mapping): left stick pitch/yaw, right stick X roll, triggers throttle (RT up, LT down), A autopilot, B master mode, X/Y warp.
-          { const gp = typeof navigator !== 'undefined' ? navigator.getGamepads?.().find((x) => x && x.connected) : null; if (gp) { const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v); const ax = (i: number) => dz(gp.axes[i] ?? 0);
-            wCmd[0] += -ax(1); wCmd[1] += -ax(0); wCmd[2] += -ax(2);
-            throttle = Math.max(0, Math.min(1, throttle + ((gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0)) * dtR * 0.8)); if (ax(0) || ax(1) || ax(2)) sas = 'free';
-            const pr = (i: number) => !!gp.buttons[i]?.pressed; if (pr(0) && !padA) api.engage(!auto); padA = pr(0); if (pr(1) && !padB) setMode(mode === 'NAV' ? 'SCM' : 'NAV'); padB = pr(1); if (pr(2) && !padX) api.warp(-1); padX = pr(2); if (pr(3) && !padY) api.warp(1); padY = pr(3); } }
+          // Gamepad: right stick aims, left stick rolls and trims the throttle, R2 accelerates, L2 brakes. Buttons arrive as keys (see padMap).
+          { if (touchOn.current) { const t = touchIn.current; padSt.current = { pitch: -t.pitch, yaw: -t.yaw, roll: t.roll, trim: 0, accel: t.forward }; } const st = padSt.current; if (st && walkOut.mode === 'none' && !cabin3 && !ops.inHall) { const act = Math.abs(st.pitch) + Math.abs(st.yaw) + Math.abs(st.roll) > 0.02;
+            if (simple) { wCmd[0] += lowDown() ? 0 : st.pitch; wCmd[1] += st.yaw; wCmd[2] += st.roll; } else { wCmd[0] += st.pitch; wCmd[1] += st.yaw; wCmd[2] += st.roll; }
+            const dth = st.accel + st.trim * 0.6; if (dth) throttle = Math.max(0, Math.min(1, throttle + dth * dtR * 0.8)); if (act && !simple) sas = 'free'; } }
         }
         const sf0 = s.ref === 'Sun' ? null : surfaceOf(s), rel = s.ref === 'Sun' ? s.vel : sf0 ? ((): V3 => { const gv = [s.vel[0] - 0, 0, 0]; void gv; return s.vel; })() : s.vel;
         const wantDir = (): V3 | null => { if (sas === 'prograde') return rel; if (sas === 'retro') return [-rel[0], -rel[1], -rel[2]]; if (sas === 'radial') return s.ref === 'Sun' ? null : s.pos; if (sas === 'target' && target) { const ts = targetState(s, target); return [ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]]; } return null; };
         // simulate (with time warp)
         const lim = mode === 'NAV' && spool >= 1 ? warpLimit(sf0 ? sf0.agl : null, throttle > 0 || auto) : 1; while (WARPS[warpI] > lim && warpI > 0) warpI--; const warp = WARPS[warpI];
-        if (!crashed && !landedAt || (landedAt && (throttle > 0 || auto))) {
+        if (jump) {
+          const j = jump, was = j.phase, done = stepJump(j, s, dtR);
+          if (j.phase === 'jump' && was !== 'jump') contacts = []; /* the drive leaves everyone behind */
+          if (j.phase !== 'approach') { if (j.phase !== was) setQOn(j.phase === 'spool' ? `Spooling for ${j.dest.name}` : `Quantum jump to ${j.dest.name}`);
+            const dir = unit(j.phase === 'jump' && !done && norm(s.vel) > 1 ? s.vel : jumpHeading(j, s));
+            if (j.phase !== 'jump' || !done) att.slerp(aim(dir), 1 - Math.exp(-dtR * 3));
+            throttle = 0;
+          } else { /* the flown approach: tumble to brake, burn, pitch level, legs down */
+            const p = Math.min(1, j.t / approachTo(radiusOf(j.dest.body)).seconds), f = approachFrame(j.dest, s.jd, p), pose = approachPose(p), n = approachNose(p, f.up, f.ahead);
+            const side = unit([f.ahead[1] * f.up[2] - f.ahead[2] * f.up[1], f.ahead[2] * f.up[0] - f.ahead[0] * f.up[2], f.ahead[0] * f.up[1] - f.ahead[1] * f.up[0]] as V3);
+            const z = new THREE.Vector3(...C(n)), y = new THREE.Vector3().crossVectors(z, new THREE.Vector3(...C(side)).negate()).normalize(), x = new THREE.Vector3().crossVectors(y, z);
+            att.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), 1 - Math.exp(-dtR * 6));
+            throttle = pose.burn; setQOn(pose.says);
+          }
+          if (done) arrive(j);
+        } else if (!crashed && !landedAt || (landedAt && (throttle > 0 || auto || landAssist || (simple && keys.has(' ')) || (s.ref === 'Earth' && !!s.landed && isWater('Earth', s.landed.lat, s.landed.lon)) /* afloat: it bobs and sails, so the physics keeps running */))) {
           let remaining = dtR * warp, guard = 0;
           { if (s.ref !== placedRef) { placed = placedFor(String(s.ref)); placedRef = s.ref; } satNear = null; debrisN = 0; threat = null; if (s.ref !== 'Sun') { const mu = muOf(s.ref), cand: { did?: number; dkind?: import('@/lib/fly/worlds/debris').DebrisKind; model: string; name: string; kind: string; sz: number; mass: number; rp: V3; rv: V3; d: number }[] = [];
             for (const pl of placed) { const st = stateOf(pl, s.jd, mu), rp: V3 = [st.pos[0] - s.pos[0], st.pos[1] - s.pos[1], st.pos[2] - s.pos[2]], d = Math.hypot(rp[0], rp[1], rp[2]); if (d < 2_000_000) cand.push({ model: pl.sat.id, name: pl.sat.name + (pl.sat.count && pl.sat.count > 1 ? ` #${pl.member + 1}` : ''), kind: pl.sat.kind, sz: SAT_SIZE[pl.sat.kind] ?? 5, mass: 5000, rp, rv: [st.vel[0] - s.vel[0], st.vel[1] - s.vel[1], st.vel[2] - s.vel[2]], d }); }
@@ -255,32 +640,60 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
             satPool.forEach((e, i) => { const c = cand[i]; if (!c) { e.g.visible = false; return; } const sz = Math.max(c.sz, c.d * 0.006); e.g.visible = true; if (e.key !== c.model) { for (const ch of [...e.g.children]) { e.g.remove(ch); disposeSat(ch); } e.g.add(buildSatModel(THREE, c.model)); e.key = c.model; } e.g.position.set(...C(c.rp)); e.g.scale.setScalar(sz); e.g.lookAt(e.g.position.clone().add(new THREE.Vector3(...C(c.rv)))); });
             const pa = dustPts.geometry.attributes['position'] as import('three').BufferAttribute; let np = 0; for (let i = satPool.length; i < cand.length && np < 400; i++, np++) { const c = cand[i], q = C(c.rp); pa.setXYZ(np, q[0], q[1], q[2]); } pa.needsUpdate = true; dustPts.geometry.setDrawRange(0, np); dustPts.geometry.boundingSphere = null; dustPts.visible = np > 0;
             if (cand[0]) { satNear = { name: cand[0].name, kind: cand[0].kind, rp: cand[0].rp, rv: cand[0].rv }; if (!stnRp || cand[0].d < Math.hypot(stnRp[0], stnRp[1], stnRp[2])) { stnRp = cand[0].rp; stnRv = cand[0].rv; }
-              if (cand[0].kind === 'debris' && cand[0].d < cand[0].sz / 2 + 9 && debrisCd <= 0) { const rel = Math.hypot(...cand[0].rv); debrisCd = 1; learn('strike:debris'); fx.spawn([...s.pos] as V3, [...s.vel] as V3, 2e6 + cand[0].mass * 2e5, 3, 0, ++boomSeed * 13); sys = sysHit(sys, 'front', debrisDamage(cand[0].mass, rel)); say(`Debris strike: ${cand[0].name} at ${(rel / 1000).toFixed(1)} km/s`); } } debrisCd -= dtR; } else satPool.forEach((e) => { e.g.visible = false; }); }
+              if (cand[0].kind === 'debris' && !jump && cand[0].d < cand[0].sz / 2 + 9 && debrisCd <= 0) { const rel = Math.hypot(...cand[0].rv); debrisCd = 1; learn('strike:debris'); fx.spawn([...s.pos] as V3, [...s.vel] as V3, 2e6 + cand[0].mass * 2e5, 3, 0, ++boomSeed * 13); sys = sysHit(sys, 'front', debrisDamage(cand[0].mass, rel)); say(`Debris strike: ${cand[0].name} at ${(rel / 1000).toFixed(1)} km/s`); } } debrisCd -= dtR; } else satPool.forEach((e) => { e.g.visible = false; }); }
           if (s.ref !== 'Sun' && !s.landed) { const bId = s.ref as BodyId, altM = norm(s.pos) - radiusOf(s.ref), spd = norm(s.vel), ro = rosterOf(shipId), sim = dtR * warp;
             scoopS = scoopOn && SCOOP_BODIES.includes(bId) ? scoop(bId, altM, spd, shipId, ro?.slots.cooler ?? 1) : null; if (scoopS && scoopS.kgPerS > 0) { s.ship.fuelKg = Math.min(fuelCap, s.ship.fuelKg + scoopS.kgPerS * dtR); sys.heat = Math.min(1.2, sys.heat + scoopS.heatPerS * dtR); if (s.ship.fuelKg >= fuelCap) { scoopOn = false; say('Tanks full: scoop retracted'); } } else if (scoopOn && !SCOOP_BODIES.includes(bId)) { scoopOn = false; say('Nothing to scoop here: scoop retracted'); }
             try { if (!scanCache || scanCache.key !== bId) { const g = loadGame(); scanCache = { key: bId, st: ((g.scans ??= {})[bId] ??= newScan()) }; } const st = scanCache.st, step = stepScan(st, bId, altM, ro?.slots.scanner ?? 1, Math.min(sim, 600) * crewP.scanMul); if (step.revealed.length) { say(`Scan: ${step.revealed.map((f) => `${FEATURE_NAME[f.kind]} (${f.lat.toFixed(0)}°, ${f.lon.toFixed(0)}°)`).join(', ')}`); } scanSave -= dtR; if (step.reward || step.revealed.length || scanSave <= 0) { scanSave = 5; const g = loadGame(); (g.scans ??= {})[bId] = st; if (step.reward) { g.credits += step.reward.credits; g.earned += step.reward.credits; (g.science ??= newScience()).points += step.reward.science; say(`${bodyById(bId).name} fully mapped: +${step.reward.credits.toLocaleString()} cr, +${step.reward.science} science`); learn(`scan:${bId}`); } saveGame(g); } } catch { /* no save */ } }
           { const sp = norm(s.vel); flightMax = Math.max(flightMax, sp); flightKm += sp * dtR / 1000; } if ((ctCd -= dtR) <= 0) { ctCd = 2; try { if (s.ref !== 'Sun') { const g = loadGame(); if (g.contracts?.length) { const b = bodyById(s.ref as BodyId), sf = surfaceOf(s), oi = orbitInfo(muOf(s.ref), s.pos, s.vel), sc = g.science ?? newScience(); let sb = 0; for (const [key, n] of Object.entries(sc.done)) { const [eid, bd, sit] = key.split('|'), ex = EXPERIMENTS.find((x) => x.id === eid); if (ex && bd === b.id) sb += valueOf(ex, b.id, sit as never) * (1 - 0.5 ** n); } const pr = { body: b.id, landed: !!s.landed, apoM: oi.apo, periM: oi.peri, altM: sf ? sf.agl : norm(s.pos), scienceOnBody: sb, bound: oi.bound, returned: !!s.landed, salvaged: g.salvage?.total ?? 0 }; const done = g.contracts.filter((c) => met(c, pr, airDensity(b, 100) > 0 ? 100_000 : 0)); if (done.length) { for (const c of done) { g.credits += c.credits; g.earned += c.credits; (g.science ??= newScience()).points += c.science; g.doneContracts = [...(g.doneContracts ?? []), c.id]; if (g.crew) g.crew = completeLoyalty(g.crew, c.id); learn('contract'); logEvent('contract', c.id); careerDo((cr) => { cBump(cr, 'contracts'); cr.stats.creditsEarned += c.credits; }); say(`Contract complete: ${c.title} · +${c.credits.toLocaleString()} cr · +${c.science} science`); } g.contracts = g.contracts.filter((c) => !done.includes(c)); saveGame(g); } } } } catch { /* no save */ } } while (remaining > 1e-9 && guard++ < 400 && !crashed) {
             const h = Math.min(remaining, Math.max(0.02, suggestDt(s) * (warp > 1 ? 1 : 0.5))), a = maxAccelOf(s);
             if (s.landed) landAssist = false;
-            let cmd = { dir: toEcl(nose()), throttle };
+            if (driveFrame(h)) { remaining -= h; travelDays += h / 86400; continue; }
+            let cmd: { dir: V3; throttle: number; up?: V3 } = { dir: toEcl(nose()), throttle };
             if (nd) nd.inS -= h; if (nd && ndExec && a > 0 && !s.landed) { const f = flyNode(s, nd, ndDone); cmd = { dir: f.dir, throttle: f.throttle }; throttle = f.throttle; attTarget = aim(f.dir); if (f.throttle > 0) ndDone += a * f.throttle * h; if (f.done) { nd = null; ndExec = false; throttle = 0; say('Maneuver complete'); } } else if (rdv > 0 && stnRp && stnRv && a > 0) { const bn = rdv === 1 ? matchVelocity(stnRv, a) : rendezvous(stnRp, stnRv, a); cmd = { dir: bn.dir, throttle: bn.throttle }; throttle = bn.throttle; if (bn.throttle > 0) attTarget = aim(bn.dir); if (bn.done) { say(rdv === 1 ? 'Velocity matched' : 'Rendezvous complete'); rdv = 0; throttle = 0; } } else if (circ && a > 0 && !s.landed) { const c = circularise(s, a); cmd = c.cmd; throttle = c.cmd.throttle; attTarget = aim(c.cmd.dir); if (c.done) { circ = false; throttle = 0; say('Orbit established'); } }
             else if (auto && target && a > 0) { cmd = autopilot(s, target, a); if (sys.heat > 0.92) heatEase = true; else if (sys.heat < 0.75) heatEase = false; if (heatEase) { cmd = { ...cmd, throttle: cmd.throttle * 0.45 }; if (!eased) { eased = true; say('Autopilot easing the engines: heat'); } } else eased = false; throttle = cmd.throttle; attTarget = aim(cmd.dir); }
             else if (matchOn && target && a > 0 && !s.landed) { const ts = targetState(s, target), mv = matchVel(s.vel, ts.vel, a, h); if (mv.done) { matchOn = false; throttle = 0; say('Velocity matched'); } else { const ad = unit(mv.accel as V3); attTarget = aim(ad); const nz = unit(toEcl(nose())); throttle = dot(nz, ad) > 0.95 ? Math.min(1, norm(mv.accel as V3) / a) : 0; cmd = { dir: nz, throttle }; } }
-            else if (landAssist && a > 0 && !s.landed && s.ref !== 'Sun') { const r = norm(s.pos), up = unit(s.pos), altM = r - radiusOf(s.ref), vS = dot(s.vel, up), g = muOf(s.ref) / (r * r);
-              if (altM > 30000) { landAssist = false; say('Land assist off: too high'); } else { const la = autoLand(altM, vS); attTarget = aim(up); throttle = la.cut ? 0 : Math.max(0, Math.min(1, g / a + la.thrustUp * 0.5)); cmd = { dir: toEcl(nose()), throttle }; } }
+            else if (landAssist && a > 0 && s.ref !== 'Sun') { const sf = surfaceOf(s)!;
+              if (s.landed) { landAssist = false; throttle = 0; cmd = { dir: toEcl(nose()), throttle }; }
+              else if (sf.agl > 200_000) { landAssist = false; say('Land assist off: too high'); }
+              else { /* edge over to flatter ground if what is below would not take the legs */
+                let toward: V3 | undefined;
+                if (sf.agl < 1500 && sf.agl > 12) {
+                  if (!flat || Math.hypot(sf.lat - flat.lat, sf.lon - flat.lon) * radiusOf(s.ref) * Math.PI / 180 > 600) { const clear = s.ref === 'Earth' ? clearSpotNear(sf.lat, sf.lon, shipLen * 0.7, 600) : null, f = flatSpot(groundAround(s.ref as never, sf.lat, sf.lon)), perDeg = radiusOf(s.ref) * Math.PI / 180; flat = clear ? { lat: clear.lat, lon: clear.lon } : { lat: sf.lat + f.north / perDeg, lon: sf.lon + f.east / (perDeg * Math.max(0.05, Math.cos(sf.lat * Math.PI / 180))) }; }
+                  const perDeg = radiusOf(s.ref) * Math.PI / 180, de = (flat.lon - sf.lon) * perDeg * Math.cos(sf.lat * Math.PI / 180), dn = (flat.lat - sf.lat) * perDeg, far = Math.hypot(de, dn);
+                  if (far > 8) { const up = unit(s.pos), M = bodyFrame(s.ref as BodyId, s.jd), pole: V3 = [M[2]!, M[5]!, M[8]!], east = unit([pole[1] * up[2] - pole[2] * up[1], pole[2] * up[0] - pole[0] * up[2], pole[0] * up[1] - pole[1] * up[0]] as V3), north: V3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]], v = Math.min(12, far / 8) / far; toward = [(east[0] * de + north[0] * dn) * v, (east[1] * de + north[1] * dn) * v, (east[2] * de + north[2] * dn) * v]; }
+                }
+                const c = easyLanding({ pos: s.pos, vel: s.vel, ground: groundVelocity(s.ref, s.jd, s.pos), agl: sf.agl, mu: muOf(s.ref), accel: a, toward }); throttle = c.throttle; attTarget = sf.agl < 500 ? levelled() : aim(c.dir); /* tail first to brake up high, level for the last stretch */ cmd = { dir: c.dir, throttle };
+                /* moving across town to a clear spot: go over the rooftops in the way, not through them */
+                const so = s.ref === 'Earth' && flat ? solids() : null; if (so && flat) { const per = radiusOf('Earth') * Math.PI / 180, kx = per * Math.max(0.05, Math.cos(sf.lat * Math.PI / 180)), de = (flat.lon - sf.lon) * kx, dn = (flat.lat - sf.lat) * per, L = Math.hypot(de, dn); if (L > 12) { let top = 0; for (const d of [0, 25, 50, 90, 140]) { if (d > L + 10) break; const h = so.roofAt(((sf.lat + (dn / L) * d / per) * Math.PI) / 180, ((sf.lon + (de / L) * d / kx) * Math.PI) / 180, 1e5); if (h !== null && h > top) top = h; } if (top && sf.alt < top + 25) { const up = unit(s.pos), gv = groundVelocity(s.ref, s.jd, s.pos), rv: V3 = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]], ru = dot(rv, up), tw = toward ?? ([0, 0, 0] as V3), g = muOf(s.ref) / norm(s.pos) ** 2, want = [0, 1, 2].map((i) => up[i] * (g + (10 - ru) * 0.8) + (tw[i]! - (rv[i] - up[i] * ru)) * 0.6) as V3; cmd = { dir: unit(want), throttle: Math.min(1, norm(want) / a) }; throttle = cmd.throttle; attTarget = levelled(); } } } } }
+            else if (a > 0 && s.ref !== 'Sun' && lowDown()) { // near a surface: keys ask for a speed, let go and it stops
+              const sf = surfaceOf(s)!, up = unit(s.pos), gv = groundVelocity(s.ref, s.jd, s.pos), rel = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]] as V3, g = muOf(s.ref) / norm(s.pos) ** 2;
+              const f0 = unit(toEcl(nose())), fd = dot(f0, up), flat = unit([f0[0] - up[0] * fd, f0[1] - up[1] * fd, f0[2] - up[2] * fd] as V3), go = keys.has('w') ? 120 : keys.has('s') ? -20 : 0;
+              const climb = keys.has(' ') ? 25 : keys.has('Shift') ? -Math.min(25, Math.max(1.2, Math.sqrt(1.6 * Math.max(0, sf.agl)))) : 0;
+              /* height first: the push forward is only what is left of the engine after holding (or changing) the height, or asking for speed would sink the ship */ const relU = dot(rel, up), vertAcc = g + (climb - relU) * 0.8, horiz = [0, 1, 2].map((i) => (flat[i] * go - (rel[i] - up[i] * relU)) * 0.8), hm = norm(horiz as V3), avail = Math.sqrt(Math.max(0, (0.95 * a) ** 2 - vertAcc * vertAcc)), hk = hm > avail && hm > 0 ? avail / hm : 1, want = [0, 1, 2].map((i) => up[i] * vertAcc + horiz[i]! * hk) as V3, need = norm(want);
+              /* afloat, W and S sail the ship along the water (the boat behaviour in sim/spaceflight) */ const afloat = !!s.landed && s.ref === 'Earth' && isWater('Earth', s.landed.lat, s.landed.lon); if (s.landed && climb <= 0) cmd = afloat && go ? { dir: go > 0 ? flat : [-flat[0], -flat[1], -flat[2]] as V3, throttle: go > 0 ? 0.12 : 0.05 } : { dir: up, throttle: 0 }; else cmd = { dir: unit(want), throttle: Math.min(1, need / a) };
+              throttle = 0; attTarget = sf.agl < 500 && new THREE.Vector3(0, 1, 0).applyQuaternion(att).dot(new THREE.Vector3(...C(up))) < 0.995 ? levelled() : null; }
             else { const wd = wantDir(); if (wd && norm(wd) > 0) attTarget = aim(wd); }
             if (limitV > 0 && cmd.throttle > 0) { const d = unit(cmd.dir), th: V3 = [d[0] * cmd.throttle, d[1] * cmd.throttle, d[2] * cmd.throttle], o = speedLimiter(s.vel, th, limitV), om = norm(o); cmd = { dir: om > 1e-9 ? unit(o) : cmd.dir, throttle: Math.min(1, om) }; }
-            if (landedAt && !(cmd.throttle > 0)) break;
-            onEvents(stepSpace(s, cmd, h)); remaining -= h;
+            if (landedAt && !(cmd.throttle > 0) && !(s.ref === 'Earth' && !!s.landed && isWater('Earth', s.landed.lat, s.landed.lon)) /* a boat still rides the swell */) break;
+            cmd.up = toEcl(new THREE.Vector3(0, 1, 0).applyQuaternion(att)); /* which way the roof points: a tilted arrival lands on one leg */
+            onEvents(stepSpace(s, cmd, h)); remaining -= h; travelDays += h / 86400;
+            if (s.ref !== 'Sun') { // skin heating through any atmosphere (Sutton–Graves stagnation flux)
+              const alt = norm(s.pos) - radiusOf(s.ref), rho = airDensity(bodyById(s.ref as BodyId), Math.max(0, alt)), flux = skinFlux(rho, norm(s.vel), !!jump);
+              const next = stepSkin(skin, flux, h, Math.min(0.8, 0.2 * (rosterOf(shipId)?.slots.shield ?? 0))); if (next.hull < skin.hull) sys.hull = Math.max(0, sys.hull - (skin.hull - next.hull)); skin = next;
+              const w = skinWarning(skin); if (w !== skinSaid) { skinSaid = w; if (w) say(w === 'burning' ? 'HULL BURNING: slow down or climb' : 'Skin heating'); }
+            }
             if (auto && target) { const dg = distanceToGo(s, target); if (target.kind === 'body' && dg < 2000 && norm(relState(target.id, s.ref, s.jd).vel) >= 0 && norm([s.vel[0] - relState(target.id, s.ref, s.jd).vel[0], s.vel[1] - relState(target.id, s.ref, s.jd).vel[1], s.vel[2] - relState(target.id, s.ref, s.jd).vel[2]]) < 5) { auto = false; throttle = 0; warpI = 0; say(`Arrived at ${bodyById(target.id as BodyId).name}`); nextLeg(); } }
           }
         } else if (landedAt) { s.jd += (dtR * warp) / 86400; }
+        // travel time moves the economy and cools the law's attention
+        if (travelDays > 0.04) { try { const g = loadGame(); passTime(g, travelDays); saveGame(g); } catch { /* no save */ } travelDays = 0; }
         // earth hand-back
-        if (s.ref === 'Earth') { const sf = surfaceOf(s); if (sf && sf.alt < EARTH_HANDOVER_DOWN && sf.vertical < 0 && !crashed) { const e = toEarthFixed(s); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd }); alive = false; onEarth(); return; } }
+        if (legacyEarth && s.ref === 'Earth' && !leftForEarth && !jump) { const sf = surfaceOf(s); if (sf && sf.alt < EARTH_HANDOVER_DOWN && sf.vertical < 0 && !crashed) { const e = toEarthFixed(s); carryLanding(landAssist); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd, seat: seatView, fov: camera.fov, ...attEcef() }); leftForEarth = true; onEarthRef.current(); /* keep flying until the Earth scene has drawn */ } }
 
         // ── draw ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
         const refH = s.ref === 'Sun' ? ([0, 0, 0] as V3) : helioPos(s.ref, s.jd), shipH: V3 = [refH[0] + s.pos[0], refH[1] + s.pos[1], refH[2] + s.pos[2]];
         { const L = shipLen, axial = s.ship.fuelKg > 0 ? (throttle * s.ship.thrustN) / (s.ship.dryKg + s.ship.fuelKg) : 0; crates.list = stepCrates(crates.list, [0, 0, axial], dtR); const mp = massProps([...shipMasses(L, s.ship.dryKg, s.ship.fuelKg), ...cratePoints(crates.list)]); { const sm = sloshMass(s.ship.fuelKg, TORCH_SHIP.fuelKg); const r = stepSlosh(slosh, axial, 3 * bodyW[1], sm, Math.min(dtR, 0.05)); slosh = r.s; sloshTau = r.force * 1.5; } const alpha = 1.3 / (1 + 0.7 * (rship.size ?? 1)); const mt: [number, number, number] = [mp.inertia[0] * alpha, mp.inertia[4] * alpha, mp.inertia[8] * alpha]; const gains = gainsFor(mp.inertia, mt, 2.2);
+          if (settle > 0) { settle -= dtR; wCmd[0] = wCmd[1] = wCmd[2] = 0; attTarget = null; }
           if (warp > 1 && attTarget) { att.copy(attTarget); bodyW[0] = bodyW[1] = bodyW[2] = 0; } else {
             const n = Math.max(1, Math.ceil(dtR / 0.02)), h2 = dtR / n; let bq: PQ = [att.x, att.y, att.z, att.w], b: Body = { q: bq, w: [bodyW[0], bodyW[1], bodyW[2]] };
             for (let i = 0; i < n; i++) { const tau = attTarget ? attitudeTorque(b, [attTarget.x, attTarget.y, attTarget.z, attTarget.w], mp.inertia, gains) : rateTorque(b, [wCmd[0] * 0.9, wCmd[1] * 0.9, wCmd[2] * 0.9], mp.inertia, gains); const x = allocate(rcsMain, mp.com, [0, 0, 0], [tau[0] - sloshTau * 0, tau[1], tau[2]], 24); let act = 0; rcsMain.forEach((t, k) => { spoolTo(t, x[k], h2); act += t.level; }); rcsActive = act / rcsMain.length; const ft = netForceTorque(rcsMain, mp.com); b = stepBody(b, [ft.tau[0] + sloshTau, ft.tau[1], ft.tau[2]], mp.inertia, h2); }
@@ -294,82 +707,202 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           const o = objs.get(b.id)!, R = b.radiusKm * 1000, relPos: V3 = b.id === s.ref ? [-s.pos[0], -s.pos[1], -s.pos[2]] : ((): V3 => { const h = helioPos(b.id, s.jd); return [h[0] - shipH[0], h[1] - shipH[1], h[2] - shipH[2]]; })();
           const pl = placeFar(relPos), d = norm(pl.pos), r = Math.max(R * pl.k, d * 0.0009);
           o.mesh.position.set(...C(pl.pos)); o.mesh.visible = true;
+          { const lv = lodFor(r, d, lodOf.get(b.id) ?? -1, lodBias(perfStage())); if (lv !== lodOf.get(b.id)) { lodOf.set(b.id, lv); o.mesh.geometry = sphereLod(lv); } }
           if (d < 4e9 && !o.textured && b.landable) { (o.mesh.material as import('three').MeshStandardMaterial).map = texFor(b.id); (o.mesh.material as import('three').MeshStandardMaterial).color.set(0xffffff); (o.mesh.material as import('three').MeshStandardMaterial).needsUpdate = true; o.textured = true; }
           else if (d < 4e9 && !o.textured && !b.landable) { (o.mesh.material as import('three').MeshStandardMaterial).map = texFor(b.id); (o.mesh.material as import('three').MeshStandardMaterial).color.set(0xffffff); (o.mesh.material as import('three').MeshStandardMaterial).needsUpdate = true; o.textured = true; }
           const sunk = b.id === s.ref ? 0.9996 : 1; o.mesh.scale.setScalar(r * sunk);
           if (d < 2e10 || b.id === s.ref) o.mesh.quaternion.setFromRotationMatrix(basis(bodyFrame(b.id, s.jd)));
-          if (o.atm) { const H = Math.max(b.scaleHeightKm, 8) * 1000; o.atm.position.copy(o.mesh.position); o.atm.scale.setScalar(r + H * 6 * pl.k); o.atm.visible = d < 4e9; const u = (o.atm.material as import('three').ShaderMaterial).uniforms.sunV.value as import('three').Vector3; u.copy(sunV); }
+          if (b.id === 'Earth') { if (!earthFx.group.parent) o.mesh.add(earthFx.group); earthFx.group.visible = d < 2e9 && (lodOf.get('Earth') ?? 0) <= 2; earthFx.update(tms / 1000, sunMesh.position.clone().sub(o.mesh.position)); }
+          if (o.atm) { const H = Math.max(b.scaleHeightKm, 8) * 1000; o.atm.position.copy(o.mesh.position); o.atm.scale.setScalar(r + H * 13 * pl.k); o.atm.visible = d < 4e9 && (lodOf.get(b.id) ?? 0) <= 3 && LOD_DETAIL[lodOf.get(b.id) ?? 0]! > 0; const u = (o.atm.material as import('three').ShaderMaterial).uniforms.sunV.value as import('three').Vector3; u.copy(sunV); { /* one continuous glow: the limb shell fades in between 30 and 120 km as the Earth's own sky thins out, so there is no switch of atmosphere on the way up */ const base = o.atm.userData.base as import('three').Color | undefined; if (base) { const f = b.id === 'Earth' && b.id === s.ref && sf0 ? Math.min(1, Math.max(0, (sf0.agl - 30_000) / 90_000)) : 1; (o.atm.material as import('three').ShaderMaterial).uniforms.col.value.copy(base).multiplyScalar(f); } } }
           if (b.id === s.ref) rulingAgl = sf0 ? sf0.agl : Infinity;
         }
         // terrain patch under the ship
         const sf = s.ref === 'Sun' ? null : surfaceOf(s), refB = s.ref === 'Sun' ? null : bodyById(s.ref as BodyId);
-        if (sf && refB && refB.landable && s.ref !== 'Earth' && sf.agl < 4e6) {
-          const half = patchHalf(Math.max(sf.agl, 0)), need = !patch || patch.id !== s.ref || patch.half > half * 1.6 || patch.half < half / 1.6 || Math.hypot((sf.lat - patch.lat) * Math.PI / 180 * refB.radiusKm * 1000, (sf.lon - patch.lon) * Math.PI / 180 * refB.radiusKm * 1000 * Math.cos(sf.lat * Math.PI / 180)) > patch.half * 0.3;
+        // the near-ground patch only near the ground: from high up the globe itself looks better
+        if (sf && refB && refB.landable && sf.agl < refB.radiusKm * 120 && !(s.ref === 'Earth' && !legacyEarth)) { /* on Earth the real tiles are the ground: the grey rock patch of the airless worlds would only show while they load */
+          const Rm = refB.radiusKm * 1000, h = Math.max(sf.agl, 0), half = Math.min(Rm * 0.6, Math.max(150_000, h * 6)), near = Math.max(3, h / 45), at = walkOut.centre ?? sf, need = !patch || patch.id !== s.ref || patch.near > near * 1.7 || patch.near < near / 1.7 || Math.hypot((at.lat - patch.lat) * Math.PI / 180 * Rm, (at.lon - patch.lon) * Math.PI / 180 * Rm * Math.cos(at.lat * Math.PI / 180)) > Math.max(60, h * 0.5);
           if (need && tms - patchAt > 250) {
-            patchAt = tms; const tp = terrainPatch(s.ref as BodyId, sf.lat, sf.lon, half, 65, 0.0004);
-            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tp.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(tp.uv, 2)); g.setIndex(new THREE.BufferAttribute(tp.idx, 1)); g.computeVertexNormals();
+            patchAt = tms; patchN = h < 8_000 || walkOut.mode !== 'none' ? 101 : h < 40_000 ? 85 : h < 150_000 ? 65 : h < 600_000 ? 47 : 33; const tp = terrainPatch(s.ref as BodyId, at.lat, at.lon, half, patchN, 0.0004, near);
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tp.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(tp.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(tp.col, 3)); g.setAttribute('uv1', new THREE.BufferAttribute(tp.uv1, 2)); g.setIndex(new THREE.BufferAttribute(tp.idx, 1)); g.computeVertexNormals();
             if (patch) { scene.remove(patch.mesh); patch.mesh.geometry.dispose(); }
-            patchMat.map = texFor(s.ref as BodyId); { const rb = radiusOf(s.ref), dk = s.ref === 'Mars' || s.ref === 'Mercury' ? 'rock' :  'regolith', dt = sharedTextures(THREE, dk, { size: 512, repeat: Math.round((2 * Math.PI * rb) / 400) }); patchMat.normalMap = dt.normalMap; patchMat.roughnessMap = dt.roughnessMap; patchMat.normalScale.set(0.8, 0.8); } patchMat.needsUpdate = true; const mesh = new THREE.Mesh(g, patchMat); mesh.frustumCulled = false; scene.add(mesh); patch = { mesh, id: s.ref as BodyId, lat: sf.lat, lon: sf.lon, half };
+            patchMat.map = texFor(s.ref as BodyId); { const dk = s.ref === 'Mars' || s.ref === 'Mercury' || s.ref === 'Earth' ? 'rock' : 'regolith', own = grainFor(dk); patchMat.normalMap = own.normal; patchMat.roughnessMap = own.rough; /* close-up grain goes by metres (uv1): stretched over the whole globe the numbers were too coarse and it speckled */ patchMat.normalScale.set(0.8, 0.8); } patchMat.needsUpdate = true; const mesh = new THREE.Mesh(g, patchMat); mesh.frustumCulled = false; scene.add(mesh); patch = { mesh, id: s.ref as BodyId, lat: at.lat, lon: at.lon, half, near };
             (patch as unknown as { tp: typeof tp }).tp = tp;
+          }
+          if (patch) { /* the plain globe stays under the lowest ground drawn, or it would cover you in a basin */
+            const low = (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp.floor, here = objs.get(s.ref as BodyId), Rm = radiusOf(s.ref);
+            if (here && patch.id === s.ref) here.mesh.scale.multiplyScalar((Rm + Math.min(low, 0) - Rm * 0.0004) / (Rm * 0.9996));
           }
           if (patch) {
             const tp = (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, M = bodyFrame(s.ref as BodyId, s.jd), mv = (v: V3): V3 => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
-            const R = radiusOf(s.ref) - foot, c = mv([tp.up[0] * (R + tp.centreHeight), tp.up[1] * (R + tp.centreHeight), tp.up[2] * (R + tp.centreHeight)]);
+            walkOut.ground(s, { mesh: patch.mesh, tp, half: patch.half, n: patchN });
+            const R = radiusOf(s.ref) - foot + walkOut.shift, c = mv([tp.up[0] * (R + tp.centreHeight), tp.up[1] * (R + tp.centreHeight), tp.up[2] * (R + tp.centreHeight)]);
             patch.mesh.position.set(...C([c[0] - s.pos[0], c[1] - s.pos[1], c[2] - s.pos[2]]));
             patch.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...C(mv(tp.east))), new THREE.Vector3(...C(mv(tp.north))), new THREE.Vector3(...C(mv(tp.up))))); patch.mesh.visible = true;
           }
         } else if (patch) patch.mesh.visible = false;
+        /* above 1 km the ground is the picture itself (the Blue Marble map); the procedural close-up grain fades in over the last 700 m down */
+        if (patch && sf) { const k = Math.min(1, Math.max(0, (1000 - sf.agl) / 700)) * 0.8; if (patchMat.normalScale.x !== k) patchMat.normalScale.set(k, k); }
         // sky inside an atmosphere
         let skyF = 0; if (refB && sf) { const rho = airDensity(refB, Math.max(0, sf.alt)), rho0 = airDensity(refB, 0); skyF = rho0 > 0 ? Math.min(1, rho / rho0 * 3) : 0; }
         const dayF = sf ? Math.min(1, Math.max(0, (dot(unit(s.pos), unit(sunRel)) + 0.1) * 3)) : 0, skyC = refB ? refB.sky : [0, 0, 0];
-        renderer.setClearColor(new THREE.Color(skyC[0] * skyF * dayF, skyC[1] * skyF * dayF, skyC[2] * skyF * dayF), 1); starMat.opacity = 1 - Math.min(1, skyF * dayF * 1.4);
+        renderer.setClearColor(new THREE.Color(skyC[0] * skyF * dayF, skyC[1] * skyF * dayF, skyC[2] * skyF * dayF), 1); starMat.opacity = 1 - Math.min(1, Math.max(skyF * dayF * 1.4, refB && refB.pressurePa > 1.2e5 ? skyF : 0)); // thick air hides the stars by night too
         // ship + camera
-        shipModel?.setGear(sf && sf.alt < 80 ? 1 : 0); shipGroup.quaternion.copy(att); const thr = throttle * (s.ship.fuelKg > 0 ? 1 : 0); plume.scale.set(1, 1, 0.1 + thr * 9); plume.visible = thr > 0.01;
+        shipGroup.quaternion.copy(att); const thr = (driving ? driveThrust : throttle) * (s.ship.fuelKg > 0 ? 1 : 0);
+        /* what the engines are doing, as the Earth scene worked it out: hovering they point down and lift (at least a third power), driving they swing aft; landed they idle; yaw and roll split the pods in the model */
+        const engines = (() => { const hovering = !s.landed && !driving && lowDown(), hover = s.landed || crashed ? 0 : hovering ? Math.min(1, Math.max(0.35, 0.45 + (keys.has(' ') ? 0.4 : keys.has('Shift') ? -0.15 : 0))) : 0, main = s.ship.fuelKg <= 0 || crashed ? 0 : hovering ? (keys.has('w') ? 0.6 : 0) : thr, tilt = hover > 0 || main > 0 ? Math.atan2(main, hover) : sf && sf.alt < 600 ? 0 : Math.PI / 2; return { hover, main, tilt }; })(); if (shipModel && !jets) jets = shipModel.nozzles.map((n) => { const p = createPlume(THREE, n.r); n.anchor.add(p.group); return { p, kind: n.kind }; }); { const rho = s.ref === 'Sun' ? 0 : airDensity(bodyById(s.ref as BodyId), Math.max(0, norm(s.pos) - radiusOf(s.ref))), lift = engines.hover; for (const j of jets ?? []) j.p.update(j.kind === 'main' ? engines.main : j.kind === 'lift' ? lift : Math.max(engines.main, lift), rho, tms / 1000); }
+        if (shipModel && dtR > 0) {
+          dAtt.copy(lastAtt).invert().multiply(att); lastAtt.copy(att); const rate = 2 / Math.max(1e-3, dtR), near = sf ? (gearIsDown = gearDown(gearIsDown, { agl: sf.agl, speed: sf.speed, climb: sf.vertical, landed: !!s.landed })) : false;
+          shipModel.update(Math.min(dtR, 0.1), { gear: jump?.phase === 'approach' ? approachPose(jump.t / approachTo(radiusOf(jump.dest.body)).seconds).gear : near ? 1 : 0, throttle: engines.main, lift: engines.hover, pitch: clamp1(-dAtt.x * rate), yaw: clamp1(-dAtt.y * rate), roll: clamp1(-dAtt.z * rate), radiator: !near && skyF < 0.05 ? 1 : 0, vtol: engines.tilt });
+        }
         const back = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(camDist).applyQuaternion(att);
-        camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(att); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+        const seated = seatView && !!shipModel && walkOut.mode === 'none';
+        shipModel?.setFirstPerson(seated); if (seated) plume.visible = false;
+        if (cabin3 && (walkOut.mode !== 'none' || crashed || jump || !seated)) sit();
+        if (ops.inHall && (walkOut.mode !== 'none' || crashed || jump)) toSeat();
+        if (ops.inHall) { const has = (...k: string[]) => (k.some((x) => cabinKeys.has(x)) ? 1 : 0), yaw = Math.PI + look.lookYaw; shipModel?.setFirstPerson(false); plume.visible = false; const you = ops.walk(yaw, has('w', 'arrowup') - has('s', 'arrowdown'), has('d', 'arrowright') - has('a', 'arrowleft'), dtR), off = ops.place(C(unit(s.pos))); camera.position.set(off[0] + you.x, off[1], off[2] + you.z); camera.quaternion.setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI + yaw, 0, 'YXZ')); }
+        else if (seated && cabin3) { const has = (...k: string[]) => (k.some((x) => cabinKeys.has(x)) ? 1 : 0), yaw = look.lookYaw; cabinAt = cabinStep(cabinAt, yaw, has('w', 'arrowup') - has('s', 'arrowdown'), has('d', 'arrowright') - has('a', 'arrowleft'), dtR, cabinSpec);
+          const base = new THREE.Vector3(...shipModel!.eye); cabin3.position.copy(base).applyQuaternion(att); cabin3.quaternion.copy(att);
+          camera.position.set(base.x + cabinAt.x, base.y + cabinSpec.eye, base.z + cabinAt.z).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI + yaw, 0, 'YXZ'))); }
+        else if (seated) { camera.position.set(...shipModel!.eye).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI - look.lookYaw, 0, 'YXZ'))); }
+        else { camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(att); camera.lookAt(0, 0, 0); }
+        const fovWant = photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 82 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55;
+        if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * Math.min(1, dtR * 8); camera.updateProjectionMatrix(); }
+        camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+        { const outside = walkOut.update(dtR, s, keys, att, camera, patch ? { mesh: patch.mesh, tp: (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, half: patch.half, n: patchN } : null, foot, !sf || dot(unit(s.pos), unit(sunRel)) > -0.05, heard.audioMuted || pausedRef.current ? 0 : heard.audioVolume);
+          const near = outside ? 0.1 : seated ? 0.05 : 0.5; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+          if (outside) { camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); } }
+        cone.update(0, 0); if (sf && s.ref !== 'Sun' && refB) { const calm = resolveReducedMotion(loadFlightSettings().reducedMotion); const rho = airDensity(refB, Math.max(0, sf.agl)), vr = sf.speed; cone.update(0, 0); if (rho > 0.05 && vr > 40) { const nz = unit(toEcl(nose())), gv = groundVelocity(s.ref, s.jd, s.pos), rv = unit([s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]] as V3), al = Math.acos(Math.max(-1, Math.min(1, dot(nz, rv)))), sx = sonic(vr / 340, vr / 340, rho, al, vr); if (sx.cone > 0.02) { cone.update(sx.cone, tms / 1000); cone.mesh.quaternion.copy(att); cone.mesh.position.set(0, 0, -shipLen * 0.08).applyQuaternion(att); } if (sx.buffet > 0 && !calm) { camera.position.x += (Math.random() - 0.5) * sx.buffet * 0.25; camera.position.y += (Math.random() - 0.5) * sx.buffet * 0.25; } } }
+        if (sf && refB && refB.landable && sf.agl < 50_000) { /* the camera never goes below the ground, whatever the view, the walk or a slope */ const Mx = bodyFrame(s.ref as BodyId, s.jd), cp = camera.position, p: V3 = [s.pos[0] + cp.x, s.pos[1] - cp.z, s.pos[2] + cp.y], e: V3 = [Mx[0] * p[0] + Mx[3] * p[1] + Mx[6] * p[2], Mx[1] * p[0] + Mx[4] * p[1] + Mx[7] * p[2], Mx[2] * p[0] + Mx[5] * p[1] + Mx[8] * p[2]], r = norm(e), lat = (Math.asin(Math.max(-1, Math.min(1, e[2] / r))) * 180) / Math.PI, lon = (Math.atan2(e[1], e[0]) * 180) / Math.PI, floor = radiusOf(s.ref) + heightAt(s.ref as BodyId, lat, lon) - foot + 1.2; if (r < floor) { const u = C(unit(p)), d = floor - r; camera.position.x += u[0] * d; camera.position.y += u[1] * d; camera.position.z += u[2] * d; camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); } }
+        { const foot = lifeOn() || walkOut.mode !== 'none', h = heldRef.current; if (hand || (foot && (h === 'torch' || h === 'lantern'))) { const hl = ensureHand(); if (foot && h === 'torch') { hl.intensity = 260; hl.angle = 0.42; hl.penumbra = 0.55; hl.distance = 90; } else if (foot && h === 'lantern') { hl.intensity = 34; hl.angle = 1.35; hl.penumbra = 1; hl.distance = 40; } else hl.intensity = 0; } const on = shipLightsOn && !exploded; for (const l of lampSpots) l.intensity = on ? (l.userData.full as number) : 0; for (const g of lampGlow) g.visible = on && shipGroup.visible; }
         stars.position.set(0, 0, 0); (stars.geometry as import('three').BufferGeometry).boundingSphere = null; stars.position.copy(camera.position);
+        const low = sf && s.ref !== 'Sun' && !s.landed && sf.agl < 30_000 ? Math.min(0.35, Math.max(0, sf.speed - 200) / 3000) : 0;
+        streaks.update(dtR, camera.position, new THREE.Vector3(...C(unit(norm(s.vel) > 1 ? s.vel : toEcl(nose())))), jump?.phase === 'jump' ? Math.min(1, Math.min(jump.t, jump.duration - jump.t) / 0.8) : jump?.phase === 'spool' ? 0.08 * jump.t / SPOOL_S : low);
+        { /* every other landable world: the same tiles as the Earth, built while still far up, one world at a time (the geodesy is shared) */
+          const want = s.ref !== 'Sun' && s.ref !== 'Earth' && !!sf && !!refB && refB.landable && sf.agl < refB.radiusKm * 1000 * 0.25 ? (s.ref as BodyId) : null;
+          if (bodyLayer && bodyLayer.id !== want && !(s.ref === bodyLayer.id)) { scene.remove(bodyLayer.root); bodyLayer.dispose(); bodyLayer = null; }
+          if (want && !bodyLayer && !bodyLayerLoading) { bodyLayerLoading = true; if (earthLayer && !earthLayer.life) { scene.remove(earthLayer.root); earthLayer.dispose(); earthLayer = null; earthLayerLoading = false; } void import('@/lib/fly/space/bodyLayer').then(({ BodyLayer }) => { bodyLayerLoading = false; if (dead || s.ref !== want) return; bodyLayer = new BodyLayer(want, perfStage() >= 1); scene.add(bodyLayer.root); }).catch((e) => { bodyLayerLoading = false; console.error('tile layer for ' + want, e); ((window as unknown as { __errs?: string[] }).__errs ??= []).push(String(e?.stack ?? e).slice(0, 600)); }); }
+          if (bodyLayer && want === bodyLayer.id) {
+            const M = bodyFrame(want, s.jd), u0 = unit(s.pos), eo = objs.get(want), toFixed = (p: V3): V3 => [M[0] * p[0] + M[3] * p[1] + M[6] * p[2], M[1] * p[0] + M[4] * p[1] + M[7] * p[2], M[2] * p[0] + M[5] * p[1] + M[8] * p[2]];
+            bodyLayer.update({ M: [...M], shipI: [s.pos[0] + u0[0] * foot, s.pos[1] + u0[1] * foot, s.pos[2] + u0[2] * foot], shipFixed: toFixed(s.pos), C, camera, viewportHeight: renderer.domElement.height, t: tms });
+            if (bodyLayer.stats.displayed > 3 && bodyLayer.stats.underfootReady) { if (eo) eo.mesh.visible = false; if (patch) patch.mesh.visible = false; }
+          } else if (bodyLayer) bodyLayer.hide();
+        }
+        { /* the Earth's tiles, cities, sky and clouds hang from the ship in this same scene: no scene switch on the way up or down */
+          const nearEarth = s.ref === 'Earth' && !legacyEarth && !!sf && sf.agl < 250_000;
+          if (s.ref === 'Earth' && !legacyEarth && !!sf && sf.agl < 900_000 && !earthLayer && !earthLayerLoading) { /* built on the way down, long before it is drawn, so its set-up never lands in the frame that first needs it */ earthLayerLoading = true; void import('@/lib/fly/space/earthLayer').then(({ EarthLayer }) => { if (dead) return; earthLayer = new EarthLayer({ low: perfStage() >= 2, thin: perfStage() >= 1 }); scene.add(earthLayer.root); }); }
+          if (earthLayer) {
+            if (nearEarth) {
+              const M = bodyFrame('Earth', s.jd), eo = objs.get('Earth');
+              const shipE: V3 = [M[0] * s.pos[0] + M[3] * s.pos[1] + M[6] * s.pos[2], M[1] * s.pos[0] + M[4] * s.pos[1] + M[7] * s.pos[2], M[2] * s.pos[0] + M[5] * s.pos[1] + M[8] * s.pos[2]];
+              earthLayer.update({ M: [...M], shipI: ((u0) => [s.pos[0] + u0[0] * foot, s.pos[1] + u0[1] * foot, s.pos[2] + u0[2] * foot] as V3)(unit(s.pos)), /* the ship's feet hang `foot` metres below its origin, which stands on the ground: draw the ground that much lower so the landing gear stands ON it, as the patch ground of the other worlds always did */ shipEcef: [M[0] * s.pos[0] + M[3] * s.pos[1] + M[6] * s.pos[2], M[1] * s.pos[0] + M[4] * s.pos[1] + M[7] * s.pos[2], M[2] * s.pos[0] + M[5] * s.pos[1] + M[8] * s.pos[2]], C, camera, jd: s.jd, agl: Math.max(0, sf!.agl), viewportHeight: renderer.domElement.height, t: tms });
+              if (sf!.agl < 600 && !s.landed && !crashed) { /* the city is solid: push the ship out of a building, cancel what drove it in, and a hard hit is a bounce or a crash */
+                const ecef = ((): V3 => [M[0] * s.pos[0] + M[3] * s.pos[1] + M[6] * s.pos[2], M[1] * s.pos[0] + M[4] * s.pos[1] + M[7] * s.pos[2], M[2] * s.pos[0] + M[5] * s.pos[1] + M[8] * s.pos[2]])(), hit = earthLayer.hit(ecef, 7);
+                if (hit && !(hit.roof && sf!.vertical > -14)) { /* a flat roof is ground, handled by the contact physics, not a wall */
+                  const toI = (v: V3): V3 => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]], nI = toI(hit.normal), pI = toI(hit.push), gv = groundVelocity('Earth', s.jd, s.pos), rel: V3 = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]], vn = dot(rel, nI);
+                  s.pos = [s.pos[0] + pI[0], s.pos[1] + pI[1], s.pos[2] + pI[2]];
+                  if (vn < 0) { s.vel = [s.vel[0] - nI[0] * vn * 1.25, s.vel[1] - nI[1] * vn * 1.25, s.vel[2] - nI[2] * vn * 1.25]; if (-vn >= 14) onEvents([{ type: 'crash', speed: -vn, cause: 'ground' }]); else if (-vn >= 3) onEvents([{ type: 'bounce', speed: -vn, damage: Math.min(0.5, 0.01 * -vn), why: hit.roof ? 'roof strike' : 'building strike' }]); }
+                }
+              }
+              if (vaultPending && !lifeStarted && earthLayer.stats.underfootReady && s.landed) {
+                vaultPending = false; lifeStarted = true;
+                const life = earthLayer.startLife({ shipId: loadGame().hangar.selected ?? 'kestrel', onView: (v) => setLifeView(v), onScreen: (tab) => setPanel(tab), say: (t) => { setLifeNote(t); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } });
+                lifeAct.current = () => life.interact(earthLayer!.localCam); life.startInVault(s.landed.lat, s.landed.lon, 0); lifeKeys.clear(); throttle = 0;
+              }
+              if (earthLayer.life && earthLayer.life.stage !== 'fly') {
+                const h = (...ks: string[]) => (ks.some((x) => lifeKeys.has(x)) ? 1 : 0);
+                throttle = 0; keys.clear();
+                earthLayer.life.frozen = !!panelRef.current || pausedRef.current;
+                earthLayer.driveLife(dtR, tms / 1000, { fwd: h('w') - h('s'), side: h('d') - h('a'), turn: h('ArrowRight') - h('ArrowLeft') + h('e') * 0, look: h('ArrowUp') - h('ArrowDown'), run: !!h('Shift'), jump: !!h(' ') }, camera, [shipE[0], shipE[1], shipE[2]]);
+              }
+              { /* how dark it is: with the tiles up the Earth layer's own auto-exposure says; before that (the first seconds) the Sun's height says, so the unlit globe is moonlit and never pure black */ const sdn = dot(unit(s.pos), unit(sunRel)), sunWant = Math.min(1, Math.max(0, (0.1 - sdn) * 4)), layerWant = Math.min(1, Math.max(0, Math.log2(Math.max(0.25, earthLayer.lighting.exposure) / 1.5) / 3)), want = (earthLayer.stats.displayed > 3 ? layerWant : sunWant) * Math.min(1, Math.max(0, (250_000 - sf!.agl) / 100_000)); nightLift += (want - nightLift) * Math.min(1, dtR * 1.5); ambient.intensity = 0.5 + 2.2 * nightLift; renderer.toneMappingExposure = 1.1 + 1.6 * nightLift; }
+              { /* first load: more tiles at once until the ground under you is in, then back to the gentle limits that keep frames smooth */ const o = (earthLayer as unknown as { manager: { opts: { maxConcurrent?: number; maxImageConcurrent?: number; maxBuildsPerFrame?: number; _calm?: [number, number, number] } } }).manager.opts; o._calm ??= [o.maxConcurrent ?? 6, o.maxImageConcurrent ?? 4, o.maxBuildsPerFrame ?? 2]; const boot = !earthLayer.stats.underfootReady; o.maxConcurrent = boot ? 12 : o._calm[0]; o.maxImageConcurrent = boot ? 8 : o._calm[1]; o.maxBuildsPerFrame = boot ? 5 : o._calm[2]; }
+              if (earthLayer.stats.displayed > 3) { if (eo) eo.mesh.visible = false; if (patch) patch.mesh.visible = false; starMat.opacity = 0; }
+            } else { earthLayer.hide(); if (nightLift > 0.001) { nightLift = 0; ambient.intensity = 0.5; renderer.toneMappingExposure = 1.1; } }
+          }
+        }
         boomAge += dtR; { const ts = boomAge < 8 ? 0.06 + 0.94 * Math.pow(boomAge / 8, 2) : 1; fx.update(dtR * ts, s.pos, (v) => C(v)); } renderer.render(scene, camera);
+        /* the loading screen stays until the ground you stand on has drawn (the Earth's tiles take a while to arrive), with a ceiling so a failed load never traps you behind it */
+        if (!readySent && ++drawn >= 3 && (legacyEarth || s.ref !== 'Earth' || !!(earthLayer && earthLayer.stats.underfootReady && earthLayer.stats.displayed > 3) || performance.now() - flightT0 > 90_000)) { readySent = true; window.dispatchEvent(new CustomEvent('fly:worldReady')); }
+        if (tms - savedAt > 2000) { savedAt = tms; remember(); }
         { msAcc += dtR * 1000; nAcc++; const t2 = gov.sample(dtR * 1000); if (t2 !== tierNow) { tierNow = t2; renderer.setPixelRatio(Math.max(0.5, Math.min(baseDpr, tierById(t2).pixelRatio))); } if (nAcc >= 30) { if (perfOn.current) setPerf({ fps: 1000 / (msAcc / nAcc), ms: msAcc / nAcc, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier: tierById(tierNow).name }); msAcc = 0; nAcc = 0; } }
-        { const place = (el: HTMLDivElement | null, w: V3 | null) => { if (!el) return; if (!w) { el.style.display = 'none'; return; } const v = new THREE.Vector3(...C(w)).normalize().multiplyScalar(1000).project(camera); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; el.style.display = on ? 'block' : 'none'; el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`; };
+        { const place = (el: HTMLDivElement | null, w: V3 | null) => { if (!el) return; if (!w) { el.style.display = 'none'; return; } const v = new THREE.Vector3(...C(w)).normalize().multiplyScalar(1000).project(camera); const on = walkOut.mode === 'none' && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; el.style.display = on ? 'block' : 'none'; el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`; };
           const tsb = target ? targetState(s, target) : null; place(brk.current, tsb ? [tsb.pos[0] - s.pos[0], tsb.pos[1] - s.pos[1], tsb.pos[2] - s.pos[2]] : null); const vr: V3 = sf0 ? [s.vel[0] - 0, s.vel[1], s.vel[2]] : s.vel; place(pro.current, norm(vr) > 0.5 ? vr : null); }
         // HUD
         if (tms - hudAt > 120) {
           hudAt = tms; const tgt = target, a = maxAccelOf(s), dg = tgt ? distanceToGo(s, tgt) : NaN, ts = tgt ? targetState(s, tgt) : null;
           const vc = ts ? dot([s.vel[0] - ts.vel[0], s.vel[1] - ts.vel[1], s.vel[2] - ts.vel[2]], unit([ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]])) : 0;
           const m = shipMass(s.ship), sf2 = sf;
+          setOpsView(ops.view());
+          { const pref = showRef.current; if (pref.hover !== hoverPref) { hoverPref = pref.hover; hoverOn = pref.hover; } earthLayer?.setShow(pref.buildings, pref.imagery); offlineRef.current = !!earthLayer?.stats.offline; if (onboardRef.current !== ONBOARDING_DONE && sf2) { const nowMs = performance.now(), nxt = nextOnboardingStep(onboardRef.current, { agl: sf2.agl, event: s.landed && flown ? 'landed' : '' }, viewSwitched.current, onboardShown.current, nowMs, !touchOn.current); if (sf2.agl > 50) flown = true; if (nxt !== onboardRef.current) { onboardRef.current = nxt; if (nxt === ONBOARDING_STEPS.length - 1) onboardShown.current = nowMs; setOnboard(nxt); if (nxt === ONBOARDING_DONE) { try { updateSettings({ firstFlightDone: true }); } catch { /* storage */ } } } } }
+          if (sf2 && s.ref === 'Earth') { try { recordTick(sf2.speed / 340, sf2.agl, !s.landed && sf2.agl > 100_000 && sf2.speed > 7000); } catch { /* storage */ } }
+          { if (sf2 && s.ref !== 'Sun' && sf2.agl < 250_000) { const M = bodyFrame(s.ref as BodyId, s.jd), pole: V3 = [M[2], M[5], M[8]], up = unit(s.pos), east = unit([pole[1] * up[2] - pole[2] * up[1], pole[2] * up[0] - pole[0] * up[2], pole[0] * up[1] - pole[1] * up[0]]), north: V3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]], n = toEcl(nose()); setCompass(Math.round(((Math.atan2(dot(n, east), dot(n, north)) * 180) / Math.PI + 360) % 360)); if (s.ref === 'Earth') { setWhere({ lat: sf2.lat, lon: sf2.lon, agl: sf2.agl }); const tr = trailRef.current, la = tr[tr.length - 1]; if (!la || Math.hypot(la[0] - sf2.lat, la[1] - sf2.lon) > 0.0005) { tr.push([sf2.lat, sf2.lon]); if (tr.length > 400) tr.shift(); } } else setWhere(null); } else { setCompass(null); setWhere(null); } } /* heading tape: only near a surface */
+          if (!crashed && !jump && s.ref !== 'Sun') memory.record(tms / 1000, () => ({ ref: s.ref, pos: [...s.pos] as V3, vel: [...s.vel] as V3, jd: s.jd, landed: s.landed, fuel: s.ship.fuelKg, att: [att.x, att.y, att.z, att.w], sys }));
+          if (walkOut.mode !== 'none' || ops.inHall || crashed || s.ref === 'Sun' || !sf2) setJuno(null); else { const up = unit(s.pos), n = toEcl(nose()), o = orbitView(s.pos, s.vel, muOf(s.ref), radiusOf(s.ref), 4), sunAt = helioPos(s.ref as BodyId, s.jd), here: V3 = [sunAt[0] + s.pos[0], sunAt[1] + s.pos[1], sunAt[2] + s.pos[2]];
+            const facing = BODIES.find((b) => { if (b.id === s.ref) return false; const p = helioPos(b.id, s.jd); return dot(unit([p[0] - here[0], p[1] - here[1], p[2] - here[2]]), n) > 0.996; });
+            setJuno({ landed: !!s.landed, agl: sf2.agl, speed: sf2.speed, climb: sf2.vertical, inOrbit: !s.landed && o.clear && o.high !== null && o.low > 20_000, nose: dot(n, up), body: String(s.ref), facing: facing?.id ?? null, fuel: Math.min(1, s.ship.fuelKg / fuelCap), hull: sys.hull, busy: !!jump || landAssist || auto, lat: sf2.lat, lon: sf2.lon, radius: radiusOf(s.ref), day: dot(up, unit([-sunAt[0], -sunAt[1], -sunAt[2]])) > 0 }); }
+          setGlobe(!jump && s.ref !== 'Sun' && sf2 && sf2.alt > radiusOf(s.ref) * 0.012 && sf2.alt < radiusOf(s.ref) * 6 ? { pos: [s.pos[0], s.pos[1], s.pos[2]], vel: [s.vel[0], s.vel[1], s.vel[2]], mu: muOf(s.ref), radius: radiusOf(s.ref), name: bodyById(s.ref as BodyId).name, sun: unit(helioPos(s.ref as BodyId, s.jd).map((v) => -v) as V3) } : null);
+          if (shipModel) paintReadouts(shipModel.root, { speed: sf2 ? sf2.speed : norm(s.vel), alt: sf2 ? sf2.agl : norm(s.pos), vertical: sf2 ? sf2.vertical : 0, throttle, fuel: s.ship.fuelKg / TORCH_SHIP.fuelKg, heat: sys.heat, hull: sys.hull, mode });
           const mapD = mapOn && s.ref !== 'Sun' ? (() => { try { const mu = muOf(s.ref), cur = orbitPath(mu, s.pos, s.vel); let after: MapPath | null = null, node: [number, number] | null = null; if (nd) { const pl = planNode(s, { ...nd, inS: Math.max(0, nd.inS) }); node = orbitPath(mu, s.pos, s.vel, 4, pl.at.pos, cur.frame).ship; after = orbitPath(mu, pl.at.pos, [pl.at.vel[0] + pl.dv[0], pl.at.vel[1] + pl.dv[1], pl.at.vel[2] + pl.dv[2]], 120, undefined, cur.frame); } return { cur, after, node, rBody: radiusOf(s.ref) }; } catch { return null; } })() : null; const aidsD = (() => { const bId = s.ref === 'Sun' ? null : (s.ref as BodyId), ro = rosterOf(shipId); const sc = bId && scanCache && scanCache.key === bId ? scanCache.st : null; return { threat, salv: salvNear ? (() => { const t = salvNear as NonNullable<typeof salvNear>, gr = canGrapple(t.d, t.sz, t.rel, ro?.slots.tool ?? 0, t.kind); return { name: t.name, range: t.d, rel: t.rel, ok: gr.ok, reason: gr.reason, total: 0 }; })() : null, debris: debrisN, near: satNear ? (() => { const sn = satNear as { name: string; kind: string; rp: V3; rv: V3 }; return { name: sn.name, kind: sn.kind, range: norm(sn.rp), rel: norm(sn.rv) }; })() : null, rdv: ['off', 'match velocity', 'approach'][rdv], app: stnRp && stnRv ? approach(stnRp, stnRv) : null, scoop: scoopS ? { ...scoopS, on: scoopOn, fuel: s.ship.fuelKg / fuelCap } : scoopOn ? { kgPerS: 0, heatPerS: 0, inBand: false, note: 'Scoop deployed: no flow', on: true, fuel: s.ship.fuelKg / fuelCap } : null, scan: bId && sc ? { cov: sc.coverage, probes: sc.probes, inRange: norm(s.pos) - radiusOf(s.ref) <= scanCeiling(bId, ro?.slots.scanner ?? 1), ceiling: scanCeiling(bId, ro?.slots.scanner ?? 1), found: sc.found.map((id) => { const f = featuresOf(bId).find((x) => x.id === id); return f ? `${FEATURE_NAME[f.kind]} ${f.lat.toFixed(0)}°, ${f.lon.toFixed(0)}°` : id; }) } : null }; })(); const ndp = nd ? (() => { try { const pl = planNode(s, { ...nd, inS: Math.max(0, nd.inS) }), now = orbitInfo(muOf(s.ref), s.pos, s.vel), dv = dvOf(nd); return { inS: nd.inS, dv, burn: burnTime(s, dv), pro: nd.prograde, nor: nd.normal, rad: nd.radial, apo: pl.after.apo, peri: pl.after.peri, period: pl.after.period, exec: ndExec, enough: dv <= s.ship.ispS * G0 * Math.log(shipMass(s.ship) / s.ship.dryKg), apoNow: now.apo, periNow: now.peri }; } catch { return null; } })() : null; replan(); setHud({ route: { stops: routeQ, plan: routePlan, idx: routeI, on: routeOn, names: routeQ.map((id) => { const sid = id.startsWith('site:') ? siteById(id.slice(5))?.name : null; return sid ?? bodyById(bodyOfId(id) ?? 'Earth').name; }) }, aids: aidsD, map: mapD, node: ndp, ref: s.ref === 'Sun' ? 'Interplanetary' : bodyById(s.ref as BodyId).name, alt: sf2 ? sf2.agl : norm(s.pos), speed: sf2 ? sf2.speed : norm(s.vel), vspeed: sf2 ? sf2.vertical : 0, fuel: s.ship.fuelKg / TORCH_SHIP.fuelKg, dv: s.ship.ispS * G0 * Math.log(m / s.ship.dryKg), throttle, warp, warpMax: lim, auto, sas, mode, spool, pending: pendingAuto, power: [...power] as [number, number, number], gforce: throttle * a / 9.80665, rcs: rcsActive, cabinKpa: cabin.pressure / 1000, crewTimer: crewT, cargoSecured, cargoLoose: crates.list.filter((c) => !c.secured && Math.hypot(c.vx, c.vz) > 0.05).length, heat: sys.heat, hull: sys.hull, overheated: sys.overheated, quad: sys.shieldMax > 0 ? [sys.shield.front / sys.shieldMax, sys.shield.back / sys.shieldMax, sys.shield.left / sys.shieldMax, sys.shield.right / sys.shieldMax] : [0, 0, 0, 0], shield: sys.shieldMax > 0 ? (sys.shield.front + sys.shield.back + sys.shield.left + sys.shield.right) / (4 * sys.shieldMax) : 0, fireReady: fireCd <= 0, stationName: stnDef.name, stn: Number.isFinite(stnD) ? { d: stnD, v: stnV } : null, contacts: contacts.filter((c) => c.hull > 0 && detected(c, [0, 0, 0], 1)).map((c) => ({ id: c.id, name: c.ship.name, dist: Math.hypot(...c.pos), lock: c.lock, locked: c.locked, hostile: c.hostile, hull: c.hull, sel: c.id === sel })).sort((x, y) => x.dist - y.dist).slice(0, 4), dist: dg, eta: tgt ? etaSeconds(dg, vc, a * 0.7) : NaN,
             phase: !auto ? 'Manual' : s.ref === 'Sun' ? 'Cruise' : tgt && ((tgt.kind === 'site' && siteById(tgt.siteId)!.body === s.ref) || (tgt.kind === 'body' && tgt.id === s.ref)) ? (sf2 && sf2.agl < 40_000 ? 'Descent funnel' : 'Approach') : 'Departure',
-            landed: landedAt, crashed, toast: tms < toastUntil ? toast : '', date: new Date((s.jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' '), lowFuel: s.ship.fuelKg < 0.1 * TORCH_SHIP.fuelKg });
+            pad: ((): (Guidance & { name: string }) | null => { if (!sf2 || s.ref === 'Sun' || s.landed || sf2.agl > 2000) return null; const R = radiusOf(s.ref), near = sitesOn(s.ref as BodyId).map((st) => ({ st, north: ((sf2.lat - st.lat) * Math.PI / 180) * R, east: ((((sf2.lon - st.lon + 540) % 360) - 180) * Math.PI / 180) * R * Math.cos((st.lat * Math.PI) / 180) })).sort((a, b) => Math.hypot(a.east, a.north) - Math.hypot(b.east, b.north))[0];
+              const close = !!near && Math.hypot(near.east, near.north) < 5000, g = guide({ agl: sf2.agl, vertical: sf2.vertical, east: close ? near.east : 0, north: close ? near.north : 0, throttle, airless: bodyById(s.ref as BodyId).pressurePa < 100 }); return { ...g, name: close ? near.st.name : '' }; })(),
+            hazards: hazardText(haz), landed: landedAt, crashed, toast: tms < toastUntil ? toast : '', date: new Date((s.jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' '), lowFuel: s.ship.fuelKg < 0.1 * TORCH_SHIP.fuelKg });
         }
         void rulingAgl;
       };
+      /* the shaders are built in parallel with the Earth scene still flying on top, so the first frame does not stall */
+      try { const c = (renderer as unknown as { compileAsync?: (s: unknown, c: unknown) => Promise<unknown> }).compileAsync?.(scene, camera); if (c) await Promise.race([c.catch(() => {}), new Promise((r) => window.setTimeout(r, 6000))]); } catch { /* not supported */ }
+      if (dead) return;
       raf = requestAnimationFrame(loop);
-      (window as unknown as { __space?: unknown }).__space = { debrisAt: (i: number) => { const d = debrisField()[i], st = debrisState(d, s.jd, muOf('Earth')); return { pos: st.pos, vel: st.vel }; }, get camDir() { const v = new THREE.Vector3(); camera.getWorldDirection(v); const r = new THREE.Vector3().crossVectors(v, camera.up).normalize(); return { f: [v.x, v.y, v.z], r: [r.x, r.y, r.z] }; }, get satView() { return satPool.filter((e) => e.g.visible).map((e) => [e.g.position.x, e.g.position.y, e.g.position.z, e.g.scale.x]); }, satAt: (id: string, dx = 0) => { const pl = placed.find((q) => q.sat.id === id); if (!pl) return null; const st = stateOf(pl, s.jd, muOf(s.ref)); return { pos: [st.pos[0] + dx, st.pos[1], st.pos[2]], vel: st.vel }; }, s, get auto() { return auto; }, stnAt, stn, get sys() { return sys; } };
-      dispose = () => { alive = false; fx.dispose(); phys.world?.dispose(); shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); envH?.dispose(); renderer.dispose(); canvas.remove(); act.current = null; };
+      (window as unknown as { __space?: unknown }).__space = { debrisAt: (i: number) => { const d = debrisField()[i], st = debrisState(d, s.jd, muOf('Earth')); return { pos: st.pos, vel: st.vel }; }, get camDir() { const v = new THREE.Vector3(); camera.getWorldDirection(v); const r = new THREE.Vector3().crossVectors(v, camera.up).normalize(); return { f: [v.x, v.y, v.z], r: [r.x, r.y, r.z] }; }, get satView() { return satPool.filter((e) => e.g.visible).map((e) => [e.g.position.x, e.g.position.y, e.g.position.z, e.g.scale.x]); }, satAt: (id: string, dx = 0) => { const pl = placed.find((q) => q.sat.id === id); if (!pl) return null; const st = stateOf(pl, s.jd, muOf(s.ref)); return { pos: [st.pos[0] + dx, st.pos[1], st.pos[2]], vel: st.vel }; }, s, get auto() { return auto; }, get earthLayer() { return earthLayer; }, get bodyLayer() { return bodyLayer; }, get driving() { return driving; }, get driveLock() { return driveLock; }, get throttle() { return throttle; }, stnAt, stn, get sys() { return sys; } };
+      dispose = () => { bodyLayer?.dispose(); window.removeEventListener('mousemove', onWheelMove); remember(); window.removeEventListener('pagehide', remember); window.removeEventListener('beforeunload', remember); unPad(); walkOut.dispose(); ops.dispose(); alive = false; hum.dispose(); window.removeEventListener('keydown', wake); window.removeEventListener('pointerdown', wake); fx.dispose(); phys.world?.dispose(); shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); stopLook(); envH?.dispose(); renderer.dispose(); canvas.remove(); act.current = null; };
     })();
     return () => { dead = true; dispose(); };
-  }, [onBack, onEarth]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const glass = { className: 'holo', borderRadius: 'lg', p: 2, style: { position: 'absolute' as const } };
-  const H = hud;
+  const H = out.mode === 'none' ? hud : null;
+  const pad = H?.pad ?? null;
   const hudCfg = useMemo(() => { try { const g = loadGame(), pre = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hudpreset') : null; return { layout: pre && (PRESET_IDS as readonly string[]).includes(pre) ? presetLayout(pre as (typeof PRESET_IDS)[number]) : layoutFor(g.hud ?? newProfile(), g.hangar.selected), custom: !!g.hud || (typeof location !== 'undefined' && /[?&]hud=1/.test(location.search)), credits: g.credits }; } catch { return { layout: layoutFor(newProfile(), 'kestrel'), custom: false, credits: 0 }; } }, []);
   const layoutOn = hudCfg.custom;
+  const warnings = H ? computeWarnings({ fuel: H.fuel, gForce: H.gforce, offline: offlineRef.current }) : [];
+  const goCoords = () => { const m = coords.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/); if (!m) { setCoordError('Enter latitude, longitude (e.g. 46.02, 7.75)'); return; } const la = parseFloat(m[1]!), lo = parseFloat(m[2]!); if (Math.abs(la) > 90 || Math.abs(lo) > 180) { setCoordError('Latitude within ±90, longitude within ±180'); return; } setCoordError(''); act.current?.teleport(la, lo); };
+  useEffect(() => { try { updateSettings({ minimapOn }); } catch { /* storage */ } }, [minimapOn]);
+  useEffect(() => { try { document.body.dataset.flyPhoto = photo ? '1' : '0'; } catch { /* no document */ } return () => { try { delete document.body.dataset.flyPhoto; } catch { /* gone */ } }; }, [photo]);
   const tele: Tele | null = H ? { ref: H.ref, alt: H.alt, speed: H.speed, vspeed: H.vspeed, fuel: H.fuel, dv: H.dv, throttle: H.throttle, gforce: H.gforce, warp: H.warp, hull: H.hull, shield: H.shield, quad: H.quad, heat: H.heat, overheated: H.overheated, power: H.power, cabinKpa: H.cabinKpa, cargoSecured: H.cargoSecured, cargoLoose: H.cargoLoose, date: H.date, landed: !!H.landed, crashed: !!H.crashed, lowFuel: H.lowFuel, mode: H.mode, spool: H.spool, threat: H.aids.threat, contacts: H.contacts.map((c) => ({ name: c.name, dist: c.dist, hostile: c.hostile, hull: c.hull, sel: c.sel })), target: H.contacts.find((c) => c.sel) ? { name: H.contacts.find((c) => c.sel)!.name, dist: H.contacts.find((c) => c.sel)!.dist, hull: H.contacts.find((c) => c.sel)!.hull } : null, route: H.route.names, credits: hudCfg.credits, alerts: H.toast ? [H.toast] : [] } : null;
   const hudCtx = H ? contextFrom({ inShip: true, eva: false, docking: !!H.aids.app && H.aids.app.range < 300, landing: H.ref !== 'Interplanetary' && H.alt < 20000 && !H.landed, combat: H.contacts.some((c) => c.hostile && c.dist < 10000), cruise: H.mode === 'NAV' && H.spool > 0.5, orbit: !!H.map, map: false }) : 'flight';
   return (
-    <Box position="fixed" inset={0} bg="black" data-testid="space-flight">
+    <Box position="fixed" inset={0} bg="black" data-testid="space-flight" data-photo={photo ? '1' : '0'}>
+      <style>{`[data-testid="space-flight"][data-photo="1"] > *:not([data-keep]):not(:first-child){display:none !important} body[data-fly-photo="1"] [data-testid="tutorial"], body[data-fly-photo="1"] [data-testid="character-toggle"], body[data-fly-photo="1"] [data-testid="credits-button"], body[data-fly-photo="1"] [data-testid="menu-toggle"], body[data-fly-photo="1"] [data-testid="wrist-toggle"], body[data-fly-photo="1"] [data-testid="fullscreen-button"], body[data-fly-photo="1"] [data-testid="ops-toggle"]{display:none !important}`}</style>
+      {photo && <Flex data-keep="1" position="fixed" bottom="14px" left="50%" zIndex={70} gap={3} align="center" px={3} py={2} borderRadius="lg" bg="rgba(8,10,20,0.72)" style={{ transform: 'translateX(-50%)' }} data-testid="photo-panel"><Text fontSize="xs">Field of view</Text><input type="range" min={20} max={110} step={1} value={photoFov || 55} onChange={(e) => setPhotoFov(Number(e.target.value))} aria-label="Field of view" /><Text fontSize="xs" w="32px">{photoFov || 55}°</Text><Button size="xs" onClick={() => { setPhoto(false); setPhotoFov(0); }}>Exit (P)</Button></Flex>}
+      {!photo && minimapOn && where && <Box position="fixed" left="8px" bottom="64px" zIndex={6}><Minimap lat={where.lat} lon={where.lon} heading={compass ?? 0} agl={where.agl} glass={glass} trail={trailRef.current} onSelectPlace={isImmersive() ? () => {} : (la, lo) => act.current?.teleport(la, lo)} /></Box>}
+      {warnings.length > 0 && !photo && <Flex position="fixed" top="44px" left="50%" direction="column" align="center" gap={1} pointerEvents="none" zIndex={8} style={{ transform: 'translateX(-50%)' }} data-testid="space-warnings">{warnings.map((w) => <Box key={w.id} px={3} py={1} borderRadius="full" fontSize="xs" fontWeight={700} bg={w.level === 'warning' ? 'rgba(160,30,30,.85)' : 'rgba(150,110,20,.85)'}>{w.text} · {w.action}</Box>)}</Flex>}
       <Box ref={host} position="absolute" inset={0} />
+      <ToolWheel open={wheel.open} hover={wheel.hover} held={held} />
+      <FlightExtras which={extras} onClose={() => setExtras(null)} onSettings={(st) => { showRef.current = { buildings: st.buildingsOn, imagery: st.imageryOn, hover: st.hoverAssist }; }} />
+      {onboard !== ONBOARDING_DONE && !photo && <Box position="fixed" top="76px" left="50%" zIndex={7} px={4} py={2} borderRadius="lg" bg="rgba(8,16,30,.82)" border="1px solid rgba(110,220,255,.3)" fontSize="sm" style={{ transform: 'translateX(-50%)' }} data-testid="onboarding"><Flex gap={3} align="center"><Text>{(isTouch ? ONBOARDING_STEPS_TOUCH : ONBOARDING_STEPS)[onboard]}</Text><Button size="xs" onClick={() => { setOnboard(ONBOARDING_DONE); try { updateSettings({ firstFlightDone: true }); } catch { /* storage */ } }}>Skip</Button></Flex></Box>}
+      {compass !== null && <Box position="fixed" top="8px" left="50%" zIndex={8} style={{ transform: 'translateX(-50%)', pointerEvents: 'none' }}><CompassTape heading={compass} /></Box>}
+      {compass !== null && !isTouch && !isImmersive() && !photo && <Flex position="fixed" top="10px" left="60px" zIndex={8} gap={1} align="center"><PlaceSearch glass={{ bg: 'rgba(8,10,20,0.55)', borderRadius: 'md' }} onSelect={(la, lo) => act.current?.teleport(la, lo)} /><Input size="xs" w="130px" bg="rgba(8,10,20,0.55)" placeholder="lat, lon" value={coords} onChange={(e) => setCoords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') goCoords(); e.stopPropagation(); }} aria-label="Go to latitude, longitude" aria-invalid={!!coordError} title={coordError || 'Latitude, longitude (e.g. 46.02, 7.75)'} data-testid="earth-coords" /><Button size="xs" onClick={goCoords}>Go</Button></Flex>}
+      {isTouch && <TouchControls input={touchIn} actions={() => ({ view: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' })), respawn: () => act.current?.restart() })} />}
       <Box ref={brk} display="none" position="absolute" w="26px" h="26px" ml="-13px" mt="-13px" border="2px solid rgba(110,235,255,.9)" borderRadius="4px" pointerEvents="none" data-testid="target-bracket" />
       <Box ref={pro} display="none" position="absolute" w="14px" h="14px" ml="-7px" mt="-7px" border="2px solid rgba(160,255,140,.9)" borderRadius="50%" pointerEvents="none" data-testid="prograde-marker" />
+      {pad && pad.visibility < 0.98 && <Box position="absolute" inset={0} pointerEvents="none" data-testid="dust" style={{ opacity: 1 - pad.visibility, background: 'radial-gradient(ellipse at 50% 70%, rgba(176,150,120,.95), rgba(120,100,82,.75) 55%, rgba(90,75,62,.35))' }} />}
+      {pad && pad.name && <Box {...glass} position="absolute" bottom="110px" left="50%" style={{ position: 'absolute', transform: 'translateX(-50%)' }} fontSize="xs" textAlign="center" data-testid="pad-guide"><Text className="holo-text" fontWeight={800}>{pad.name}</Text><Text color={pad.sinkCue === 'slow down' ? 'red.300' : pad.sinkCue === 'on profile' ? 'green.300' : 'yellow.300'}>Sink {pad.targetSink.toFixed(1)} m/s: {pad.sinkCue}</Text><Text>{pad.slide}</Text></Box>}
       {perfShown && perf && <Box position="absolute" bottom="2" left="2" fontSize="10px" fontFamily="mono" bg="rgba(0,0,0,.6)" px={2} py={1} borderRadius="md" data-testid="profiler" style={{ position: 'absolute', bottom: 40 }}>{perf.fps.toFixed(0)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} calls · {(perf.tris / 1000).toFixed(0)}k tris · {perf.tier}</Box>}
       {help && <Box {...glass} top="50%" left="50%" style={{ position: 'absolute', transform: 'translate(-50%,-50%)' }} fontSize="xs" maxW="min(92vw, 520px)" data-testid="help">
         <Text className="holo-text" fontWeight={800} mb={1}>CONTROLS (H to close)</Text>
-        <Text>W/S pitch · A/D yaw · Q/E roll · Shift/Ctrl throttle · Z full · X cut</Text><Text>V secure/release cargo · O circularise orbit · B hold: SCM/NAV drive · G autopilot · L land assist · Slash match velocity · Backslash speed limiter · , . time warp (NAV only) · T target · F fire</Text>
-        <Text>F5/F6/F7 power engines/systems/shields · T/R/Y/U/C attitude holds · F3 profiler · Esc back</Text><Text>Gamepad: sticks fly, RT/LT throttle, A autopilot, B mode, X/Y warp · Touch: use the on-screen buttons</Text>
+        <Text fontWeight={700}>W go · S slow · A D turn · Space nose up · Shift nose down · L land for me · J quantum jump</Text><Text>Near a surface with the throttle idle: Space climbs, Shift sinks, let go and you stop</Text><Text>Q/E roll · Z full power · X cut</Text><Text>V secure/release cargo · O circularise orbit · B hold: SCM/NAV drive · G autopilot · L land assist · Slash match velocity · Backslash speed limiter · , . time warp (NAV only) · T target · F fire</Text>
+        <Text>1 radar ping · 2 hail the nearest ship · 3 vent the cabin (puts out fires)</Text><Text>F5/F6/F7 power engines/systems/shields · T/R/Y/U/C attitude holds · F3 profiler · Esc back</Text><Text>Gamepad: {PAD_HELP}</Text><Text>Touch: use the on-screen buttons</Text>
         <Text mt={1} opacity={0.7}>Dock at the station: under 80 m and 3 m/s. Heat above 100% halves your engines.</Text></Box>}
-      {H && tele && layoutOn && <HudRoot layout={hudCfg.layout} ctx={hudCtx} tele={tele} vp={{ w: typeof window === 'undefined' ? 1280 : window.innerWidth, h: typeof window === 'undefined' ? 720 : window.innerHeight }} reduceMotion={false} t={performance.now() / 1000} />}
-      {H && <Box position="fixed" top="6px" left="50%" zIndex={9} style={{ transform: 'translateX(-50%)' }}><ArcGauges d={{ speed: H.speed, throttle: H.throttle, fuel: H.fuel, heat: H.heat, hull: H.hull, shield: H.shield, warp: H.warp, mode: H.mode }} /></Box>}
-      {H && <>
+      {H && tele && layoutOn && !opsView?.inHall && <HudRoot layout={hudCfg.layout} ctx={hudCtx} tele={tele} vp={{ w: typeof window === 'undefined' ? 1280 : window.innerWidth, h: typeof window === 'undefined' ? 720 : window.innerHeight }} reduceMotion={false} t={performance.now() / 1000} />}
+      {holo && <HoloMap ship={() => act.current!.holo()} onJump={(id) => quantum.current(id)} onOrbit={(at, r) => act.current?.plan(at, r)} onMarker={(id) => act.current?.setDest(id.startsWith('orbit:') ? 'body:' + id.slice(6) : 'site:' + id)} onClose={() => setHolo(false)} />}
+      {juno && !juno.landed && !opsView?.inHall && <Button position="fixed" left="262px" bottom="10px" zIndex={9} size="xs" className="holo-btn" onClick={() => act.current?.standUp()} data-testid="stand-up">{afoot ? 'Sit down (-)' : 'Leave seat (-)'}</Button>}
+      {opsView && !holo && <OpsPanel v={opsView} a={act.current!.ops} />}
+      <JunoBar scene="space" state={juno} onJump={(id) => quantum.current(id)} moments={() => act.current?.moments() ?? []} top="56px" />
+      {globe && H && !H.landed && !opsView?.inHall && <Box position="fixed" right="8px" bottom="170px" zIndex={8} pointerEvents="none" data-testid="orbit-globe"><OrbitGlobe d={globe} /></Box>}
+      {H && !opsView?.inHall && !H.landed && !H.crashed && <Box position="fixed" top="6px" left="50%" zIndex={9} style={{ transform: 'translateX(-50%)' }}><ArcGauges d={{ speed: H.speed, throttle: H.throttle, fuel: H.fuel, heat: H.heat, hull: H.hull, shield: H.shield, warp: H.warp, mode: H.mode }} /></Box>}
+      {H && !opsView?.inHall && <>
+        <Box ref={landStrip} {...glass} position="absolute" bottom="120px" left="50%" transform="translateX(-50%)" fontSize="sm" fontFamily="mono" whiteSpace="nowrap" display="none" data-testid="land-strip" />
         <Box {...glass} position="absolute" top={2} left={2} minW="190px" fontSize="xs" data-testid="space-hud">
           <Box display={layoutOn ? 'none' : 'block'}>
           <Text className="holo-text" fontWeight={800}>{H.ref.toUpperCase()}</Text>
@@ -377,6 +910,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           <Text>Speed {fmtSpeed(H.speed)}{H.ref !== 'Interplanetary' ? ` · vertical ${H.vspeed.toFixed(1)} m/s` : ''}</Text>
           <Text color={H.lowFuel ? 'orange.300' : undefined}>Fuel {(H.fuel * 100).toFixed(0)}% · Δv {fmtSpeed(H.dv)}</Text>
           <Text>Throttle {(H.throttle * 100).toFixed(0)}% · {(H.gforce).toFixed(1)} g · {H.date} UT</Text>
+          {H.hazards && <Text color="red.300" fontWeight={800} data-testid="hazards">{H.hazards} · 3 vents</Text>}
           <Text color={H.overheated ? 'red.300' : undefined} data-testid="systems">{H.cargoSecured ? '' : (H.cargoLoose ? 'CARGO SHIFTING · ' : 'Cargo loose · ')}RCS {(H.rcs * 100).toFixed(0)}% · Cabin {H.cabinKpa.toFixed(0)} kPa{Number.isFinite(H.crewTimer) ? ` · CREW ${Math.max(0, H.crewTimer).toFixed(0)}s` : ''} · Heat {(H.heat * 100).toFixed(0)}%{H.overheated ? ' OVERHEAT' : ''} · Shield {(H.shield * 100).toFixed(0)}% · Hull {(H.hull * 100).toFixed(0)}%</Text>
           </Box>
           <Flex gap={1} mt={1} align="center" data-testid="mode-panel">
@@ -445,23 +979,41 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           <Button size="xs" className="holo-btn" onClick={() => act.current?.warp(1)} aria-label="Faster time warp" isDisabled={H.warp >= H.warpMax}>+</Button>
           {(['free', 'prograde', 'retro', 'radial', 'target'] as Sas[]).map((m) => <Button key={m} size="xs" className="holo-btn" aria-pressed={H.sas === m && !H.auto} onClick={() => act.current?.sas(m)}>{m}</Button>)}
           {[0, 0.5, 1].map((v) => <Button key={v} size="xs" className="holo-btn" onClick={() => act.current?.throttle(v)}>{v * 100}%</Button>)}
-          <Button size="xs" className="holo-btn" onClick={onBack}>Hangar</Button>
+          {!immersive && <Button size="xs" className="holo-btn" onClick={onBack}>Hangar</Button>}
         </Flex>
-        {H.toast && <Box {...glass} position="absolute" top="64px" left="50%" transform="translateX(-50%)" fontSize="sm" role="status" data-testid="space-toast">{H.toast}</Box>}
-        {(H.landed || H.crashed) && <Box {...glass} position="absolute" top="40%" left="50%" transform="translate(-50%,-50%)" textAlign="center" p={4} data-testid="space-result">
-          {H.crashed ? <CrashPanel cause={H.crashed} onRestart={() => act.current?.restart()} /> : <><Text className="holo-text" fontSize="lg" fontWeight={800}>Touchdown</Text>{H.landed && <Text fontSize="sm">{H.landed}</Text>}
-          <Flex gap={2} mt={2} justify="center"><Text fontSize="xs">Pick a new destination, or throttle up to lift off.</Text></Flex></>}
+        {qOn && <Box position="absolute" top="30%" left="50%" transform="translateX(-50%)" color="#bff4ff" fontWeight={800} letterSpacing="0.14em" textShadow="0 0 12px #2bd8ff" data-testid="quantum-state">{qOn}</Box>}
+        {qMenu && <QuantumMenu onJump={(id) => quantum.current(id)} onClose={() => setQMenu(false)} />}
+        {H.toast && <Box {...glass} position="absolute" top={H.landed || H.crashed ? '64px' : '212px'} left="50%" transform="translateX(-50%)" fontSize="sm" role="status" data-testid="space-toast">{H.toast}</Box>}
+        {(H.landed || H.crashed) && <Box {...glass} position="absolute" top={H.crashed ? '40%' : '96px'} left="50%" transform="translate(-50%,-50%)" textAlign="center" p={H.crashed ? 4 : 2} data-testid="space-result">
+          {H.crashed ? <CrashPanel cause={H.crashed} onRestart={() => act.current?.restart()} onRewind={() => act.current?.rewind()} /> : <><Text className="holo-text" fontSize="lg" fontWeight={800}>Touchdown</Text>{H.landed && <Text fontSize="sm">{H.landed}</Text>}
+          <Flex gap={2} mt={2} justify="center"><Text fontSize="xs">O to get out, or throttle up to lift off.</Text></Flex></>}
         </Box>}
-        <Text position="absolute" bottom={1} left={2} fontSize="10px" color="whiteAlpha.600">W/S/A/D/Q/E attitude · Shift/Ctrl throttle · Z/X full/cut · T/R/Y/U hold · G autopilot · , . warp · drag to look · wheel to zoom</Text>
+        <Text position="absolute" bottom="46px" left={2} maxW="300px" fontSize="10px" color="whiteAlpha.600">W go · S slow · A D turn · Space up · Shift down · L land for me · J quantum jump · H all keys</Text>
       </>}
     
+      {out.mode !== 'none' && <>
+        {out.prompt && <Box {...glass} position="absolute" bottom="18%" left="50%" transform="translateX(-50%)" fontSize="sm" data-testid="foot-prompt">E · {out.prompt}</Box>}
+        <Text position="absolute" bottom="40px" left={3} fontSize="10px" color="whiteAlpha.600" data-testid="foot-help">{out.mode === 'walk' ? 'WASD move · drag or arrows look · Shift run · Space jump · E board' : 'WASD thrust · Space / C up and down · X brake · drag or arrows look · E board'}</Text>
+      </>}
+      {lifeView.stage !== 'fly' && <>
+        <Box position="absolute" top={2} left={2} zIndex={6}><Box className="holo" px={3} py={2} borderRadius="lg" fontSize="sm" data-testid="on-foot">
+          <Text className="holo-text" fontWeight={800}>{lifeView.stage === 'vault' ? 'The Vault' : lifeView.stage === 'lift' ? 'Going up' : 'On foot'}</Text>
+          <Text fontSize="xs" opacity={0.75}>{lifeView.stage === 'lift' ? 'Ride the lift to the surface' : 'WASD move · drag or arrows look · E use · Shift run'}</Text>
+        </Box></Box>
+        {!lifeView.ready && <Text position="absolute" top="45%" left="50%" transform="translateX(-50%)" className="holo-text">Waking up…</Text>}
+        {lifeView.prompt && !panel && <Button className="holo-btn" position="absolute" bottom="14%" left="50%" transform="translateX(-50%)" onClick={() => lifeAct.current()} data-testid="foot-prompt">E · {lifeView.prompt}</Button>}
+      </>}
+      {lifeNote && <Box position="absolute" bottom="22%" left="50%" transform="translateX(-50%)" pointerEvents="none" role="status" zIndex={6}><Box className="holo" px={3} py={1} borderRadius="full" fontSize="sm" whiteSpace="nowrap">{lifeNote}</Box></Box>}
+      {panel && <Box position="absolute" top="6%" bottom="6%" left="8%" right="8%" overflow="auto" bg="rgba(11,8,24,0.9)" borderRadius="14px" border="1px solid rgba(110,220,255,.45)" zIndex={25} data-testid="base-panel"><Terminal initialTab={panel} onBack={() => setPanel(null)} onFly={() => setPanel(null)} /></Box>}
       {paused && <Box position="fixed" inset={0} zIndex={55} bg="rgba(0,0,0,.6)" display="flex" alignItems="center" justifyContent="center" role="dialog" aria-label="Paused" data-testid="pause">
         <Box className="holo-panel" p={5} minW="260px" textAlign="center" style={{ background: 'linear-gradient(160deg, rgba(8,28,44,.95), rgba(4,14,26,.97))', border: '1px solid rgba(110,220,255,.45)', borderRadius: 14, color: '#d6f4ff' }}>
           <Text fontWeight={800} letterSpacing=".15em" mb={3}>PAUSED</Text>
           <Flex direction="column" gap={2}>
             <Button className="holo-btn" onClick={() => setPaused(false)} data-testid="pause-resume">Resume</Button>
+            <Button className="holo-btn" onClick={() => { setPaused(false); setExtras('assists'); }} data-testid="pause-assists">Assists and display</Button>
+            <Button className="holo-btn" onClick={() => { setPaused(false); setExtras('log'); }} data-testid="pause-log">Logbook</Button>
             <Button className="holo-btn" onClick={() => { setPaused(false); document.querySelector<HTMLButtonElement>('[data-testid=menu-toggle]')?.click(); }}>Settings and saves</Button>
-            <Button className="holo-btn" onClick={() => { setPaused(false); onBack(); }}>Quit to hangar</Button>
+            {!immersive && <Button className="holo-btn" onClick={() => { setPaused(false); onBack(); }}>Quit to hangar</Button>}
           </Flex>
           <Text fontSize="xs" opacity={0.7} mt={3}>Esc to resume</Text>
         </Box>

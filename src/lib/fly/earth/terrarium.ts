@@ -4,6 +4,7 @@
 // Encoding: elevation_m = R·256 + G + B/256 − 32768. Resolution is ~30 m globally (z12) and finer in places (z14–15).
 
 import { lonLatToFraction, type TileId, tileKey } from './geo';
+import { localHeightUrl } from './localData';
 
 export const TERRARIUM_URL = (t: TileId) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${t.z}/${t.x}/${t.y}.png`;
 /** The data's finest useful zoom (≈ 4.8 m/px at the equator; the true source resolution is coarser almost everywhere). */
@@ -67,7 +68,9 @@ export class TerrainField {
 
 /** Browser loader: fetch + decode through an offscreen canvas. Rejects on HTTP/decoding failure (the caller retries or falls back). */
 export async function loadTerrariumTile(id: TileId, signal?: AbortSignal): Promise<HeightTile> {
-	const res = await fetch(TERRARIUM_URL(id), { signal, mode: 'cors' });
+	// the downloaded copy first; the network only for what is not on this computer
+	let res = await fetch(localHeightUrl(id), { signal }).catch(() => null);
+	if (!res?.ok) res = await fetch(TERRARIUM_URL(id), { signal, mode: 'cors' });
 	if (!res.ok) throw new Error(`terrain tile ${tileKey(id)}: HTTP ${res.status}`);
 	const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 	try {

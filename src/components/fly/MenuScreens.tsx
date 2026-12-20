@@ -6,7 +6,7 @@ import { DEFAULTS, THEMES, applyTier, loadSettings, sanitize, saveSettings, them
 import { SLOT_IDS, deleteSlot, exportSlot, importSave, listSlots, readSlot, writeSlot } from '@/lib/fly/menu/saveslots';
 
 import { TOPICS, search as helpSearch } from '@/lib/fly/menu/help';
-import { BUTTONS, move, repeater, stickDir } from '@/lib/fly/menu/padnav';
+import ControlsCard from './ControlsCard';
 
 const SAVE_KEY = 'fly.save.v2';
 type Tab = 'settings' | 'saves' | 'help' | 'about';
@@ -16,29 +16,12 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 /** Applies the current settings to the page (theme colours, text scale, reduced motion). Mounted once. */
 export function useApplySettings(s: Settings) { useEffect(() => { const t = themeOf(s), r = document.documentElement.style; r.setProperty('--fly-bg', t.bg); r.setProperty('--fly-panel', t.panel); r.setProperty('--fly-accent', t.accent); r.setProperty('--fly-text', t.text); r.setProperty('--fly-warn', t.warn); r.setProperty('--fly-ok', t.ok); r.setProperty('--fly-text-scale', String(s.interface.textScale)); document.documentElement.dataset.flyMotion = s.accessibility.reducedMotion ? 'reduced' : 'full'; }, [s]); }
 
-export default function MenuScreens() {
+export default function MenuScreens({ mode = 'other' }: { mode?: 'earth' | 'space' | 'other' }) {
 	const [open, setOpen] = useState(false), [tab, setTab] = useState<Tab>('settings'), [s, setS] = useState<Settings>(DEFAULTS), [msg, setMsg] = useState(''), [, bump] = useState(0), file = useRef<HTMLInputElement>(null);
 	useEffect(() => { setS(loadSettings(localStorage)); }, []);
 	useApplySettings(s);
+	const tierSeen = useRef(s.graphics.tier); useEffect(() => { if (tierSeen.current !== s.graphics.tier) { tierSeen.current = s.graphics.tier; try { localStorage.removeItem('fly.perf'); } catch { /* none */ } } }, [s.graphics.tier]); // picking a quality tier clears the automatic performance mode
 	const [q, setQ] = useState('');
-	// gamepad: Start toggles, stick moves focus between visible controls, A clicks, B closes
-	const openRef = useRef(open); openRef.current = open;
-	useEffect(() => {
-		let raf = 0, was = { start: false, a: false, b: false }; const rep = repeater(380, 130);
-		const tick = () => { raf = requestAnimationFrame(tick); const gp = navigator.getGamepads?.().find((x) => x && x.connected); if (!gp) return; const now = performance.now();
-			const start = !!gp.buttons[BUTTONS.menu]?.pressed, a = !!gp.buttons[BUTTONS.confirm]?.pressed, b = !!gp.buttons[BUTTONS.back]?.pressed;
-			if (start && !was.start) setOpen((o) => !o);
-			if (openRef.current) {
-				const root = document.querySelector('[data-testid="menu"]'); if (root) {
-					const els = [...root.querySelectorAll<HTMLElement>('button,input,select')].filter((e) => e.offsetParent), items = els.map((e, i) => { const r = e.getBoundingClientRect(); return { id: String(i), x: r.left, y: r.top, w: r.width, h: r.height }; });
-					const d = stickDir(gp.axes[0] ?? 0, gp.axes[1] ?? 0) ?? (gp.buttons[12]?.pressed ? 'up' : gp.buttons[13]?.pressed ? 'down' : gp.buttons[14]?.pressed ? 'left' : gp.buttons[15]?.pressed ? 'right' : null);
-					if (rep(!!d, now) && d) { const cur = els.indexOf(document.activeElement as HTMLElement), nx = move(items, cur >= 0 ? String(cur) : null, d); if (nx !== null) els[+nx]?.focus(); }
-					if (a && !was.a) (document.activeElement as HTMLElement | null)?.click(); if (b && !was.b) setOpen(false);
-				}
-			}
-			was = { start, a, b }; };
-		raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
-	}, []);
 	// autosave: copy the live save into the rolling 'auto' slot every N minutes (keeps one backup copy)
 	useEffect(() => { const id = setInterval(() => { try { const raw = localStorage.getItem(SAVE_KEY); if (raw) writeSlot(localStorage, 'auto', 'Autosave', JSON.parse(raw), `Autosave ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`); } catch { /* skip */ } }, s.gameplay.autosaveMin * 60_000); return () => clearInterval(id); }, [s.gameplay.autosaveMin]);
 	const set = (f: (x: Settings) => Settings) => setS((p) => { const n = sanitize(f(p)); saveSettings(localStorage, n); return n; });
@@ -53,7 +36,7 @@ export default function MenuScreens() {
 	const g = s.graphics, a = s.audio, c = s.controls, ui = s.interface, x = s.accessibility, p = s.gameplay;
 	return (<>
 		<Button className="holo-btn" size="xs" position="fixed" bottom="10px" left="86px" zIndex={40} onClick={() => setOpen((o) => !o)} data-testid="menu-toggle">☰ Menu</Button>
-		{open && <Box position="fixed" inset={0} zIndex={60} bg="rgba(0,0,0,.55)" display="flex" alignItems="center" justifyContent="center" onClick={() => setOpen(false)}><Box w="min(560px, calc(100vw - 20px))" maxH="85vh" display="flex" flexDirection="column" style={holo} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Game menu" data-testid="menu">
+		{open && <Box position="fixed" inset={0} zIndex={60} bg="rgba(0,0,0,.55)" display="flex" alignItems="center" justifyContent="center" gap="14px" onClick={() => setOpen(false)}><Box w="min(560px, calc(100vw - 20px))" maxH="85vh" display="flex" flexDirection="column" style={holo} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Game menu" data-testid="menu">
 			<Flex px={3} py={2} gap={2} borderBottom="1px solid rgba(110,220,255,.25)" align="center">{(['settings', 'saves', 'help', 'about'] as Tab[]).map((t) => <Button key={t} size="xs" className="holo-btn" aria-pressed={tab === t} onClick={() => { setTab(t); setMsg(''); }} data-testid={`menu-tab-${t}`}>{t === 'saves' ? 'Save / Load' : t[0].toUpperCase() + t.slice(1)}</Button>)}<Box flex={1} /><Button size="xs" variant="ghost" color="inherit" onClick={() => setOpen(false)} aria-label="Close menu">✕</Button></Flex>
 			<Box p={3} overflowY="auto" fontSize="sm">
 				{tab === 'settings' && <>
@@ -76,6 +59,8 @@ export default function MenuScreens() {
 				{tab === 'about' && <><Text fontWeight={800}>2185</Text><Text opacity={0.85}>An offline-first spaceflight game on real Earth. Saves stay on this device; nothing is sent anywhere. Band: ` · Menu: this button · Fullscreen: F.</Text><Text mt={2} fontSize="xs" opacity={0.7}>{SLOT_IDS.length} save slots · autosave every {p.autosaveMin} min</Text></>}
 				{msg && <Text mt={2} color="#ffd27a" role="status" data-testid="menu-msg">{msg}</Text>}
 			</Box>
-		</Box></Box>}
+		</Box>
+		<ControlsCard mode={mode} />
+		</Box>}
 	</>);
 }

@@ -33,7 +33,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Profiler overlay (frame ms by system, draw calls, tris, memory, streaming queue) (stats module `profiler.ts`; F3 overlay UI still to wire)
 - [ ] Electron shell with high-performance-GPU hints **(dev)**
 - [ ] Capacitor Android shell building a debug APK **(dev)**
-- [ ] CI: typecheck, lint, unit, headless sim, bundle budget, pack validation
+- [x] CI: typecheck, lint, unit, headless sim, bundle budget, pack validation
 - [x] Update channel code present, **disabled by default** (R15)
 
 ## P2 — Offline packs and data pipeline (R3, R2)
@@ -71,16 +71,16 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [ ] **Physics grids**: ship/station local frames, player moves in the grid frame, grid hand-over on thresholds
 - [ ] Per-thruster force model (torque emerges), gimbals, RCS clusters, throttle curves
 - [x] Newtonian flight: coupled/decoupled, velocity limiter, boost/afterburner, precision mode
-- [x] Flight assists (hold heading, auto-level, auto-land, match velocity, speed limiter) (controllers + tests; not yet wired into the flight loop)
+- [x] Flight assists (hold heading, auto-level, auto-land, match velocity, speed limiter) (controllers + tests; wired: V/Backslash/L keys in both flights)
 - [x] Power triangle + power plant + heat model + radiators + signatures
 - [ ] Fuel mass-flow, CoM shift with cargo, slosh-lite
 - [ ] Shields (quadrants), armour per section, component damage, fires, leaks
 - [x] Depressurisation physics (suit timers, flung objects)
 - [ ] Patched-conic transit + lane jump (readiness-gated, interdictable) (§8)
-- [ ] Re-entry heating + damage + propulsive landing (CONTINUE: "heating does not damage yet")
+- [x] Re-entry heating + damage + propulsive landing (CONTINUE: "heating does not damage yet")
 - [ ] Supersonic effects/limits, stall, bank-to-turn tuning (CONTINUE gaps)
 - [x] Orbit/landing guidance + HUD (CONTINUE gap) (orbit elements, circularise dv, touchdown verdict + tests; HUD readout open)
-- [ ] Time warp rules with economy catch-up hook
+- [x] Time warp rules with economy catch-up hook
 - [x] Earth flight sim (WGS84, J2, ISA, RK4) — existing `sim/earthflight.ts`
 - [x] Orbit insertion test (gravity turn) — existing
 
@@ -100,32 +100,32 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Vault terminal (fleet/jobs/market/status/console), saves, career loop on landing
 - [ ] Deferred (old note): more brands, billboards/holo ads; street-level traffic; offline vector packs (Overpass is unreachable offline); planet-surface missions are possible but less cost-effective than orbit hops (gravity), tune in P13
 - [ ] Offline Earth tile path wired to packs (P2)
-- [ ] Hub framework: pad field, hangar district, market, fuel farm, skyline kit, traffic, ground vehicles
-- [ ] The 12 launch cities: Canaveral Gate, Kourou Reach, Mahia Point, Wenchang Ring, Baikonur-Tyuratam, Sriharikota, Esrange Arc, Alcântara, Nairobi Skyport, **Mbabane Hub**, Singapore Sky Dock, Dubai Spire
-- [ ] Futuristic kits: vertical farms, maglev, mass-driver ramp, solar fields, ocean platforms, wind arrays, desal towers, drone lanes, airships, holo billboards
-- [ ] **Orbital-lift tether anchor** (equatorial) + climber pods + traffic
+- [x] Hub framework: pad field, hangar district, market, fuel farm, skyline kit, traffic, ground vehicles
+- [x] The 12 launch cities: Canaveral Gate, Kourou Reach, Mahia Point, Wenchang Ring, Baikonur-Tyuratam, Sriharikota, Esrange Arc, Alcântara, Nairobi Skyport, **Mbabane Hub**, Singapore Sky Dock, Dubai Spire
+- [x] Futuristic kits: vertical farms, maglev, mass-driver ramp, solar fields, ocean platforms, wind arrays, desal towers, drone lanes, airships, holo billboards
+- [x] **Orbital-lift tether anchor** (equatorial) + climber pods + traffic
 - [ ] Real building heights where data exists; rooftop clutter; per-city palettes (Shesha lessons)
 - [ ] Trees/forests from landcover; fields, snow, desert, ice caps
 - [ ] Roads/rails from OSM at hubs; ground traffic; day/night lights
-- [ ] Aurora, city lights from orbit, lightning from orbit
+- [x] Aurora, city lights from orbit, lightning from orbit
 - [ ] Poles >85° terrain, geoid correction, building collision (CONTINUE gaps)
 - [x] Heritage/no-fly zones and airspace rules data
-- [ ] "Reality vs fiction" panel entries for every futurised element
+- [x] "Reality vs fiction" panel entries for every futurised element
 
 ## P6 — Moon world (R1)
 - [x] **All solar-system bodies modelled from the `/stars` engine data** (`src/lib/fly/worlds/`): 8 planets + Moon, Io, Europa, Ganymede, Callisto, Titan, Triton (`bodies.ts`: gravity, escape/orbit speed, day length, tilt, atmosphere density, ascent Δv), procedural terrain with the real large features and a crater population (`terrain.ts`: Moon maria and South Pole–Aitken, Mars Olympus Mons/Hellas/Valles/Tharsis/dichotomy, Venus Maxwell Montes, Mercury Caloris...), 18 landing sites/bases (`sites.ts`), sky/sun/season/dust per world (`sky.ts`, Mars storms from `astro/mars.ts`), and any-to-any trip planning (`travel.ts`). Worlds tab in the Vault terminal shows relief maps, facts, sites and the planner. **In-flight rendering of other worlds is not built yet** (EarthFlight is Earth-only): next step is to feed `heightAt`/`gravityAt`/`airDensity` into a generalised flight scene.
 - [ ] Moon quadtree from packs, crater-statistics detail synthesis below pack resolution
 - [ ] Regolith material, boulders, ejecta rays, dust ballistics, earthshine, hard shadows
-- [ ] Sites: Tranquility (heritage buffer + penalty), Shackleton rim colony, **Selene City**, Far-Side Array, Mare Mass Driver, He-3 strip mine, historic sites (⚠ verify coordinates), far-side pirate hideout, salvage fields
+- [x] Sites: Tranquility (heritage buffer + penalty), Shackleton rim colony, **Selene City**, Far-Side Array, Mare Mass Driver, He-3 strip mine, historic sites (⚠ verify coordinates), far-side pirate hideout, salvage fields
 - [ ] Lunar surface base kit + lunar tube-city kit
-- [ ] Lunar gravity/vacuum landing, pad guidance, dust-blind final descent
-- [ ] Moon in the economy (ice, He-3, regolith, manufacture)
+- [x] Lunar gravity/vacuum landing, pad guidance, dust-blind final descent
+- [x] Moon in the economy (ice, He-3, regolith, manufacture)
 
 ## P7 — The Vault: spawn, garage, ship select (R5, R6, R7)
 - [ ] Vault scene (mezzanine, underground bays, launch pad, roof iris) as streamed cell
-- [ ] First-person controller (KB/mouse, controller, touch) + interaction raycast
+- [x] First-person controller (KB/mouse, controller, touch) + interaction raycast
 - [x] Selection console: ◄ ► arrows, only selected ship streamed, previous disposed (rules + tests; UI/visual wiring open)
-- [ ] Ship cards: class, cargo, range, Δv, weapons, crew, tech family, qualifies-for-mission chips
+- [x] Ship cards: class, cargo, range, Δv, weapons, crew, tech family, qualifies-for-mission chips
 - [ ] Buy / Select / Launch, paint + loadout editor, insurance/recall rules
 - [x] **Automation sequence**: hatch warning → elevator lift → robotic arm inspection → fuel-line retract → transfer sled on rail → pad → iris → gantry release → countdown → launch (rules + tests; UI/visual wiring open)
 - [x] Reverse sequence for return / recall (rules + tests; UI/visual wiring open)
@@ -136,7 +136,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 
 ## P8 — Stations and docking (R4, R17)
 - [ ] Station kit system + generators for all types: ring habitat, hub, truss yard, tether terminal, depot, drydock, market, naval, medical, science, black-market asteroid, derelict, lunar base, spaceport tower
-- [ ] Stations v1: Aegis Ring (spin gravity), GEO Hub, L1 Gateway, Pharos, Tether Terminal, Drydock, Debris Belt, Helios Collector Yard, Fuel Depot, Grey Anchor
+- [x] Stations v1: Aegis Ring (spin gravity), GEO Hub, L1 Gateway, Pharos, Tether Terminal, Drydock, Debris Belt, Helios Collector Yard, Fuel Depot, Grey Anchor
 - [ ] Hard docking collars, landing clamps/gantries, hangar bays; docking guidance + autopilot dock
 - [x] Traffic controller NPC (queue, lanes, flight plans, requests)
 - [x] Refuel/repair/resupply services, shops, mission boards, medbay, hangar lease
@@ -159,7 +159,7 @@ Legend: `[x]` done · `[ ]` todo · **(dev)** needs Gee's laptop/GPU/phone · **
 - [x] Mission-vs-ship qualification check (cargo, Δv, hardpoints, licence)
 - [x] Drive families implemented as data + visuals (§8): ion, NTR, fusion torch, antimatter, sail, tether, lane (logic + tests done; rendering/UI wiring still open)
 - [x] Control schemes: KB/mouse, mouse-flight, DS4/gamepad (existing), joystick/HOTAS, mobile virtual sticks; full remap UI (logic + tests done; rendering/UI wiring still open)
-- [ ] Scanner/ping, target lock, comms, nav/route planner map, star-map screen
+- [x] Scanner/ping, target lock, comms, nav/route planner map, star-map screen
 - [x] Damage/repair gameplay (EVA tools, parts as cargo) (rules + tests; UI/visual wiring open)
 - [x] Weapon families: ballistic, energy, missile, turrets, point defence, EMP, flares, boarding tools (logic + tests done; rendering/UI wiring still open)
 
@@ -245,7 +245,7 @@ Each ship below gets: concept sketch, engineering checklist (§17), "How it flie
 ## P15 — UI, HUD, accessibility, localisation (R8)
 - [x] Diegetic HUD on glass, holo consoles, wrist computer; HUD hide (`I`) (rules + tests; UI/visual wiring open)
 - [x] Main menu, new game (start location, difficulty, sandbox), load/save, settings (rules + tests; UI/visual wiring open)
-- [ ] Map/nav screen (Earth–Moon, orbits, stations, routes, mission markers)
+- [x] Map/nav screen (Earth–Moon, orbits, stations, routes, mission markers)
 - [x] Inventory/cargo UI, ship loadout UI, trade UI, mission log, reputation screen (Cargo app + Log app (contracts, reputation) on the Band verified in browser; trade is in Terminal, ship slots in Hangar)
 - [x] Cheats UI (P13) (Career tab; cheats pause achievements)
 - [x] Controller-first navigation everywhere; touch layouts (landscape lock, fullscreen: existing) (rules + tests; UI/visual wiring open)
@@ -314,7 +314,7 @@ Each item lists the phase that should own it.
 - [x] ★ Dyson swarm as shared progress: launched collectors become visible in the sky and lower power prices (P13, P5) (rules + tests; UI/visual wiring open)
 - [x] ★ Lane-jump interdiction mini-game: fight, bribe, dump cargo and run, or jam the snare (P4, P14) (rules + tests; UI/visual wiring open)
 - [x] ★ Rumour-based law: NPCs gossip about crimes and heroics, stories distort as they spread, repainting matters (P12, P14) (rules + tests; UI/visual wiring open)
-- [ ] ★ A Vault that grows: shabby bay to high-tech fleet hall, more robots and automation per upgrade (P7)
+- [x] ★ A Vault that grows: shabby bay to high-tech fleet hall, more robots and automation per upgrade (P7)
 - [ ] Finish-first rule: a complete offline game playable in hours; no feature ships half-built (P18)
 - [ ] Real Earth under the fiction: fly over your own street in 2185, hometown launch hub Mbabane Hub (P5)
 - [x] Ship personality: each ship has a real quirk from its design (gamepad hauler rolls hard, wallows in pitch); light bar mirrors load (P10, P11) (rules + tests; UI/visual wiring open)
@@ -322,9 +322,9 @@ Each item lists the phase that should own it.
 - [x] Visible, fixable damage: find leaks by hiss and frost, patch on EVA (P4, P9) (rules + tests; UI/visual wiring open)
 - [x] Photo mode and replay for every launch from the Vault (P15) (rules + tests: free camera, filters, replay recorder, cut editor; UI open)
 - [ ] Dockside recurring characters per hub (fuel-depot veteran, rival hauler, a secret fence), ML tactics + authored arcs (P12, P13)
-- [ ] In-game economy newsfeed driven by the real simulation (P13, P15)
+- [x] In-game economy newsfeed driven by the real simulation (P13, P15)
 - [x] Time-capsule events on real dates (Moon landing anniversary at Tranquility, real solar storms) (P13) (rules + tests; UI/visual wiring open)
-- [ ] Hangar tool robots with endearing animations as mascots (P7)
+- [x] Hangar tool robots with endearing animations as mascots (P7)
 - [x] Tourist Mode: auto-flight, guided tours, no combat (P15) (rules + tests; UI/visual wiring open)
 - [x] Phone-first touch scheme as good as the controller scheme (P15) (layout rules + tests at 4 viewports; rendering open)
 - [ ] Second small game on UMOYA (Moon rover racer) to prove engine reuse (P20)
@@ -384,7 +384,7 @@ Each item lists the phase that should own it.
 ## Choice and cast (user: "20-50 ships, many ways to play, use Shesha's NPCs")
 - [x] 51 original ships across 10 careers (added covert, civic, frontier) with primitive models and play-style tags (`STYLE_OF`, `byStyle`)
 - [x] 13-person international NPC cast (realistic mixed names) on Shesha's V-Me bodies (`npc/cast.ts`, `public/fly/people/*.glb`), a dealer per ship shown in 3D in the ship yard with a line
-- [ ] NPCs as mission givers, crew and pilots in contracts and the Vault; walk-cycle idle animation
+- [x] NPCs as mission givers, crew and pilots in contracts and the Vault; walk-cycle idle animation
 - [x] Fuel scooping at gas giants (key 3), heat and band, scoop area by ship (`sim/scoop.ts`)
 - [x] Orbital scan: coverage, probes (key 4), features revealed, payout once (`game/scan.ts`)
 - [x] Satellite and tech catalogue + plan (`worlds/satellites.ts`, `docs/fly/19-satellites-and-tech.md`)
@@ -436,7 +436,7 @@ Each item lists the phase that should own it.
 - [x] Load game screen: slot cards, import/export, backup restore, corrupt-save messages (rules + tests; screen built: ☰ Menu → Save / Load, browser-checked)
 - [x] Settings screen: Graphics, Audio, Controls, Interface, Accessibility, Gameplay, Language, Data (schema, tiers, validation + tests; Settings screen built under ☰ Menu, browser-checked: theme applies and persists; graphics tier not yet read by the renderer)
 - [x] Pause menu in flight, save and resume mid-flight (Esc no longer leaves flight) (Esc state rules only; UI open)
-- [ ] Vault Hub left-rail navigation replacing the 11 tabs
+- [x] Vault Hub left-rail navigation replacing the 11 tabs
 - [x] First-class Map screen with route planner (route planner rules + tests, game/routeplan.ts; Route app on the Band verified in browser; full-page Map screen open)
 - [x] Arrival, result and crash screens with rescue and insurance flow (settle() rules + tests in game/arrival.ts; Arrival panel after landing verified in browser; crash panel with insurance payout wired in SpaceFlight, not yet seen in a browser)
 - [x] Contextual Help and tutorial overlay screen (help topics + tutorial model + tests; Help tab in Menu verified in browser; tutorial overlay done: TutorialOverlay, verified in browser)
@@ -447,13 +447,13 @@ Each item lists the phase that should own it.
 - [x] "Emberglass" style guide: warm, inviting, wonder and technology (palette, type, shape, motion, components, imagery, sound)
 - [x] Style tokens as code with WCAG contrast tests; CSS variables at the app root
 - [x] Panels and buttons restyled to Emberglass; default HUD theme is `ember`
-- [ ] Chakra theme tokens (buttons, tabs, inputs, modals, tooltips, toasts) from the palette
+- [x] Chakra theme tokens (buttons, tabs, inputs, modals, tooltips, toasts) from the palette
 - [ ] Self-host Sora and JetBrains Mono
-- [ ] Restyle Welcome, Terminal, Yard, Map, Pause and Arrival screens
+- [x] Restyle Welcome, Terminal, Yard, Map, Pause and Arrival screens
 - [ ] Warm 3D hub lighting, dusk sky gradient, aurora band
 - [ ] Icon set (line icons) and empty-state illustrations
 - [x] Alternate themes in Settings: Aurora, Paper-dusk, High contrast, colour-blind variants (tokens + contrast tests; not applied to the UI yet)
-- [ ] UI sound pack (clicks, chimes, panel hum)
+- [x] UI sound pack (clicks, chimes, panel hum)
 
 ## Base, elevator, PBR, wrist computer and Juno (this phase)
 - [x] Procedural PBR library: 13 surface kinds with albedo, normal and roughness maps (tests)
@@ -478,3 +478,44 @@ Each item lists the phase that should own it.
 - [x] Buildings no longer grainy up close: window cells anti-aliased with fwidth, and the interpolated per-face seed is quantised (its last-bit jitter was being amplified by the hash into per-pixel noise). Browser-verified (shots/earth-fix4.png)
 - [x] Pause overlay in flight (Esc): Resume, Settings and saves, Quit to hangar (not browser-tested); graphics settings (render scale, shadows) now read by every 3D view
 - [x] Pause overlay verified in a browser (Esc opens it, Resume closes it; the old Esc-to-hangar shortcut removed). Arc-gauge HUD cluster (throttle, fuel, heat, hull, speed) added to the flight screen with tested geometry (shots/hud-arcs.png)
+
+## Done in the 15 Dec 2026 pass
+- Holographic 3D map (Tab): worlds, cities, any ground spot, "land here", orbit handles. `HoloMap.tsx`, `hud/holo.ts`.
+- Juno co-pilot bar (F2 type, F8 "that felt wrong", F9 photo, first-flight lesson), relaxed mode (`game/ease.ts`), 10-second rewind (`game/rewind.ts`).
+- Orbit globe shows period and sunrise/sunset; touchdown ring (green/amber); orbits on other worlds carry on while away.
+- Walk your own cabin in flight (key `-`), `ship/cabin.ts`.
+- Traffic control + hangar (`game/control.ts`), contracts: delivery/bounty/salvage/mining (`game/jobs.ts`, `game/mining.ts`), station concourse with market/services/jobs/law desk (`base/hall.ts`), wanted level + patrols (`game/law.ts`), guided missiles + decoys (`sim/missiles.ts`), traffic and people. Wired by `spaceOps.ts`, `OpsPanel.tsx`, `worldLife.ts`.
+- Earth flight now has the Ops panel too (checked in game: offers, concourse, 60 fps) (`earthOps.ts`): contracts between docks, the concourse, refuel, fines. No guns/tower/mining there by design.
+- Still open: walk animation and hand landing checked only on the Moon-class worlds listed in the session; `scripts/fly-smooth.mjs` budget: parked-at-settlement frame rate was 16-38 fps before the resume-physics fix (not re-measured).
+- Made-up world (`earth/procWorld.ts`, replaces the five data packs when offline): continents, ranges, sea depth, climate colours, night lights, cities always on level ground; tiles generate in ~10 ms (ground) + picture on demand. Wired as the fallback for heights (manager) and imagery (EarthFlight). Moon surfaces were already procedural (`worlds/terrain.ts`). Roads/buildings: `future/procCity.ts`. Real packs would still look better.
+- PBR: concourse and pad now use `gfx/pbr` surfaces; terrain/sea get roughness maps.
+- Look still open: self-hosted fonts, warm hub lighting/dusk/aurora, icon set, reference HUD look, HUD hologram textures.
+
+## 2185 design brief gaps (user paste, 2026-12-15) — details in `31-spec-2185-gap.md`
+- [ ] Bioprinting respawn: clinics, body/gear left at death site, rescue timer
+- [ ] Injury and medical: per-limb health, bleeding/fracture, med-pens, med beds
+- [ ] Survival: hydration, food, temperature, oxygen with armour vs climate effects
+- [ ] Physicalised ship systems: multi-tool, pull/replace power plant, cooler, relay; fires and venting
+- [ ] Cargo centre-of-mass handling from uneven loading
+- [ ] Earth regions: Pacifica Sea-Wall, Quito tether ride, Sahara solar expanse, New Mombasa, Siberian permafrost, Atlantic sunken ruins (diving)
+- [ ] Inter-system jump-gate corridor flight
+- [ ] Stealth signature (IR/EM) and quiet coasting past scans
+- [ ] Distortion weapons, quantum snare, tractor-beam rifle
+- [ ] Diegetic-only HUD option (wrist/visor)
+
+## Stability (user: "lags and freezes", "something went wrong")
+- [ ] Install build with error logging (built, waiting for game to be closed) and read `C:\Games\2185\lag.log`
+- [ ] Work through `30-no-lag-plan.md` (measure, then fix)
+
+## Status 2026-12-15 (end of day)
+Done and installed (C:\Games\2185): de-tiled textures, orbit-jump death fix, Juno at top, pad controls, boat/ground-hold, richer sounds, Earth backdrop globe, ownable orbital station (Band > Station, title screen, Start menu "launch from my station", free fuel/repair modules), cheats count, 317 edge voice lines (public/fly/voice), lag.log recorder, error text on the error page.
+Still open: see the list in the reply of that day; the open items above in this file (2185 brief gaps, stability) remain.
+- [ ] Hostile "Halcyon" attacks at the start of a station launch (spawn grace period)
+- [ ] Station: hangar bay, med bay and trade desk modules do nothing yet; the owned station replaces the Aegis Ring
+- [ ] Add a `station` entry to the tutorial/Juno hints
+- [ ] Voices: hannah (Irish voice) lines flaked on the service; all 317 exist but listen to hannah.*
+- [ ] Verify by hand: elevators and take-off through ground, jump-to-orbit no longer kills, boat water, controller layout, sounds, interiors, offline run
+- [ ] Identify the one failing spaceflight test (Pluto landing?)
+- [ ] Commit nothing yet: the whole branch is uncommitted
+- [ ] Controller: verify on the real DualShock 4 (menus, Band, L1+□ lift down, vibration); see docs/fly/32-controller-plan.md
+- [ ] Performance everywhere: see docs/fly/33-performance-everywhere.md (shared governor, scheduler, workers, cause tags)

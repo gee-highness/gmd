@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The installed desktop copy builds into its own folder so it never collides with `next dev` (scripts/fly-desktop-build.ps1).
+  distDir: process.env.FLY_DIST || '.next',
   reactStrictMode: true, // Recommended for Next.js 15
   images: {
     remotePatterns: [

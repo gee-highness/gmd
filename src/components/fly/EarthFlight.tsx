@@ -1,6 +1,8 @@
 // src/components/fly/EarthFlight.tsx
 'use client';
 
+import { attachLook } from '@/lib/fly/viewControl';
+import { flightModel } from '@/lib/fly/ship/flightModel';
 import CompassTape from './CompassTape';
 import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,10 +10,19 @@ import dynamic from 'next/dynamic';
 import { Box, Button, Checkbox, Flex, HStack, Input, Select, Slider, SliderFilledTrack, SliderThumb, SliderTrack, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
 import { FiArrowLeft, FiPause } from 'react-icons/fi';
 import { usePadFrames } from '@/components/input/usePad';
+import { paintReadouts } from '@/lib/fly/ship/readouts';
+import ArcGauges from './ArcGauges';
+import { createStreaks } from '@/lib/fly/ship/quantumFx';
+import OrbitGlobe, { type GlobeData } from './OrbitGlobe';
+import { createLife, type LifeView } from './onFoot';
+import { clearSpot, isImmersive, saveSpot, takeResume } from '@/lib/fly/game/resume';
+import Terminal from './Terminal';
+import { takeVaultStart } from '@/lib/fly/base/walker';
 import { ExplosionFx } from '@/lib/fly/fx/ExplosionFx';
 import { shipExplosionEnergy } from '@/lib/fly/fx/explosion';
 import { buttonName } from '@/lib/input/gamepad';
-import { padHub } from '@/lib/input/hub';
+import * as rumble from '@/lib/fly/rumble';
+import { Budget } from '@/lib/fly/stream/budget';
 import { CameraRig, type ViewMode } from '@/lib/fly/camera';
 import { podTargets } from '@/lib/fly/ship/pods';
 import { KESTREL, KESTREL_FAST } from '@/lib/fly/ships/specs';
@@ -27,7 +38,24 @@ import { FlightAudio } from '@/lib/fly/audio';
 import { type FlightLogEntry, appendLogEntry, loadLog, nearestPlace } from '@/lib/fly/log';
 import { type Badge, computeBadges, loadAchievements, recordLanding, recordTick } from '@/lib/fly/achievements';
 import { setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
-import { EARTH_HANDOVER_UP } from '@/lib/fly/sim/spaceflight';
+import { easyEarth, takeLanding } from '@/lib/fly/sim/easy';
+import { destinationById } from '@/lib/fly/sim/quantum';
+import { FOOT_OFFSET } from '@/lib/fly/sim/flight';
+import QuantumMenu from './QuantumMenu';
+import JunoBar, { type JunoState } from './JunoBar';
+import OpsPanel, { type OpsActions } from './OpsPanel';
+import { createEarthOps } from './earthOps';
+import type { OpsView } from './spaceOps';
+import { SERVICES, refuel as buyFuel } from '@/lib/fly/game/stations';
+import { greatCircle, rad } from '@/lib/fly/earth/geo';
+import { createTouchRing } from './touchRing';
+import HoloMap, { type HoloShip } from './HoloMap';
+import { fromEarthFixed } from '@/lib/fly/sim/spaceflight';
+import { createMemory } from '@/lib/fly/game/rewind';
+import { isRelaxed } from '@/lib/fly/game/ease';
+import { orbitView } from '@/lib/fly/hud/orbitGlobe';
+import { EARTH_WORLD, coastOrbit, driveAccel, driveEngaged, driveStep, jumpFloor, noseOf, type Phase } from '@/lib/fly/sim/ascent';
+import { deepSpaceShip } from '@/lib/fly/sim/handoff';
 import TouchControls from './TouchControls';
 import { useTouchDevice } from './useLandscape';
 import PlaceSearch from './PlaceSearch';
@@ -45,10 +73,18 @@ const num = (v: string | null, d: number) => { const n = v === null ? NaN : pars
 
 export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; onSpace?: () => void }) {
   const onSpaceRef = useRef(onSpace); onSpaceRef.current = onSpace;
+  const immersive = isImmersive(); // the game itself: no menu exits or teleports
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ViewMode>('third');
   const [hud, setHud] = useState<Hud | null>(null);
+  const [globe, setGlobe] = useState<GlobeData | null>(null);
   const [hideUi, setHideUi] = useState(false);
+  // on foot: in the Vault, riding the lift, or walking around a landed ship (components/fly/onFoot.ts)
+  const [lifeView, setLifeView] = useState<LifeView>({ stage: 'fly', prompt: '', ready: true }), [panel, setPanel] = useState<string | null>(null), [lifeNote, setLifeNote] = useState('');
+  // the fleet screen may have changed which ship is yours: swap it where it stands
+  useEffect(() => { if (panel === null) lifeRef.current?.setShip(loadGame().hangar.selected ?? 'kestrel'); }, [panel]);
+  useEffect(() => { window.dispatchEvent(new CustomEvent('fly:onFoot', { detail: lifeView.stage !== 'fly' })); }, [lifeView.stage]);
+  const lifeRef = useRef<ReturnType<typeof createLife> | null>(null), useRefAct = useRef<() => void>(() => {}), panelRef = useRef<string | null>(null); panelRef.current = panel;
   // Initial values come from the last saved settings (docs/plan-fly-game-ux.md Phase 1); the lazy initializer runs
   // once, before paint, so there's no flash of the hard-coded defaults before a saved preference "jumps in" later.
   const [settings] = useState(loadSettings);
@@ -72,6 +108,8 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
   const [badges, setBadges] = useState<Badge[]>([]);
   const openLogbook = () => { setLogEntries(loadLog().slice().reverse()); setBadges(computeBadges(loadAchievements())); setLogbookOpen(true); };
   const [paused, setPaused] = useState(false);
+  const [juno, setJuno] = useState<JunoState | null>(null), [opsView, setOpsView] = useState<OpsView | null>(null), opsAct = useRef<OpsActions | null>(null);
+  const [holo, setHolo] = useState(false);
   const [crashInfo, setCrashInfo] = useState<{ speed: number; maxVz: number } | null>(null);
   const [trail, setTrail] = useState<[number, number][]>([]);
 
@@ -112,6 +150,9 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
   // the toolbar fades when the pointer is still, and the detailed telemetry is a toggle (T).
   const [inputKind, setInputKind] = useState<'keys' | 'pad'>('keys');
   const [helpOpen, setHelpOpen] = useState(true);
+  const [qMenu, setQMenu] = useState(false), quantum = useRef<(id: string) => void>(() => {});
+  const [guide, setGuide] = useState<{ agl: number; vUp: number; landing: boolean } | null>(null);
+  const [climb, setClimb] = useState<{ phase: Phase; alt: number; speed: number; toOrbit: number } | null>(null);
   const [details, setDetails] = useState(false);
   const [awake, setAwake] = useState(true);
   useEffect(() => { const t = window.setTimeout(() => setHelpOpen(false), 12_000); return () => window.clearTimeout(t); }, []);
@@ -130,24 +171,33 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
   const touchInput = useRef<FlightInput>({ ...NO_INPUT });
   const isTouch = useTouchDevice();
   const padActive = useRef(false);
-  const actions = useRef<{ respawn: () => void; flightMode: () => void; warp: (dir: number) => void; view: () => void; teleport: (lat: number, lon: number, hdg: number, alt?: number) => void; timeShift: (h: number | 'now') => void } | null>(null);
+  const actions = useRef<{ holo: () => HoloShip; rewind: () => boolean; moments: () => { at: number; state: unknown }[]; respawn: () => void; flightMode: () => void; warp: (dir: number) => void; view: () => void; teleport: (lat: number, lon: number, hdg: number, alt?: number) => void; timeShift: (h: number | 'now') => void } | null>(null);
 
-  usePadFrames(({ pad: p, pressed }) => {
+  const padLookFn = useRef<(dx: number, dy: number) => void>(() => {});
+  usePadFrames(({ pad: p, pressed, dt }) => {
     padActive.current = Math.abs(p.lx) + Math.abs(p.ly) + Math.abs(p.rx) + Math.abs(p.ry) + p.l2 + p.r2 > 0.05 || p.down.l1 || p.down.r1;
     if (padActive.current) setInputKind('pad');
-    pad.current = { collective: p.r2 - p.l2, forward: -p.ly, strafe: p.lx, yaw: p.rx, pitch: p.ry, roll: (p.down.r1 ? 1 : 0) - (p.down.l1 ? 1 : 0) };
+    /* left stick steers (left/right, pitch up/down), right stick looks around, R2 thrust, L2 reverse; hovering, the left stick's up/down climbs and L1/R1 strafe */
+    const walking = !!lifeRef.current?.onFoot, hov = !!hud && !hud.flight && !walking, rb = (p.down.r1 ? 1 : 0) - (p.down.l1 ? 1 : 0);
+    pad.current = walking ? { collective: 0, forward: -p.ly, strafe: p.lx, yaw: 0, pitch: 0, roll: 0 }
+      : { collective: hov ? -p.ly : 0, forward: p.r2 - p.l2, strafe: hov ? rb : 0, yaw: p.lx, pitch: hov ? 0 : p.ly, roll: hov ? 0 : rb + p.lx * 0.5 /* the aircraft banks into a turn on its own */ };
+    if (Math.abs(p.rx) + Math.abs(p.ry) > 0.12) padLookFn.current(p.rx * 700 * dt, p.ry * 500 * dt);
+    /* buttons: the keyboard's actions, so the pad can do everything the keys can */
+    const tap = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    const KEY: Partial<Record<string, string>> = { circle: 'g', square: 'l', up: 'i', down: 'c', left: ',', right: '.', l3: 'm', r3: 'p', share: 'Tab', options: 'Escape', touchpad: 'k', ps: 'r' };
+    rumble.hum(Math.abs(p.r2 - p.l2) + 0.3 * Math.hypot(p.lx, p.ly), 0);
     for (const c of pressed) {
-      if (c === 'triangle') actions.current?.view();
-      else if (c === 'circle') actions.current?.respawn();
-      else if (c === 'cross') actions.current?.flightMode();
-      else if (c === 'options') setHideUi((v) => !v);
+      if (c === 'square' && p.down.l1) tap('y'); /* L1 + □: ride the lift down to the Vault */
+      else if (c === 'triangle') actions.current?.view();
+      else if (c === 'cross') { if (lifeRef.current && lifeRef.current.stage !== 'fly') useRefAct.current(); else tap('h'); }
+      else if (KEY[c]) tap(KEY[c]!);
     }
   });
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    let disposed = false;
+    let disposed = false, noteTimer = 0;
     let cleanup = () => {};
     (async () => {
       try {
@@ -170,6 +220,11 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const { LocalFrame } = await import('@/lib/fly/earth/frame');
         const { Dust } = await import('@/lib/fly/earth/dust');
         const { SkyTraffic } = await import('@/lib/fly/earth/future/traffic');
+        const { sonic } = await import('@/lib/fly/fx/sonic');
+        const { buildHubKit, hubKitOptions } = await import('@/lib/fly/earth/future/hubkit');
+        const { nearestHub, HUBS } = await import('@/lib/fly/earth/hubs');
+        const { LIFT_CLEAR_M } = await import('@/lib/fly/earth/buildingsLayer');
+        const { geodeticToEcef, enuBasis } = await import('@/lib/fly/earth/geo');
         const { PackSource } = await import('@/lib/fly/pack/reader');
         const { makeOfflineFirstHeightLoader } = await import('@/lib/fly/pack/heights');
         const { makeOfflineFirstImageLoader } = await import('@/lib/fly/pack/imagery');
@@ -184,7 +239,9 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         canvas.setAttribute('aria-label', 'The Kestrel flying over the real Earth: terrain from elevation data, sky from atmospheric scattering, cities as 3D boxes.');
         el.prepend(canvas);
         const lowGuess = coarse || qp.get('q') === 'low';
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowGuess, powerPreference: 'high-performance', logarithmicDepthBuffer: !lowGuess });
+        /* the performance stage the last session ended in (0 full, 1 no shadows or edge smoothing, 2 plus no buildings, 3 plus plain ground): the game remembers what this machine can take */
+        let perfStage = (() => { try { const u = new URLSearchParams(window.location.search).get('perf'); if (u !== null) localStorage.setItem('fly.perf', String(+u || 0)); return Math.max(0, Math.min(3, +(localStorage.getItem('fly.perf') ?? 0) || 0)); } catch { return 0; } })(), slowChecks = 0;
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowGuess && perfStage < 1, powerPreference: 'high-performance', logarithmicDepthBuffer: !lowGuess });
         const gl = renderer.getContext();
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const soft = /swiftshader|llvmpipe|software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '');
@@ -193,7 +250,8 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const prMax = lowQ ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
         let pr = (soft ? 0.5 : lowQ ? 0.7 : prMax) * gfx().scale;
         renderer.setPixelRatio(pr);
-        renderer.shadowMap.enabled = !lowQ && gfx().shadows; renderer.shadowMap.type = THREE.PCFShadowMap;
+        renderer.shadowMap.enabled = !lowQ && gfx().shadows && perfStage < 1;
+        (window as unknown as { __flyInfo?: () => string }).__flyInfo = () => ` | calls ${renderer.info.render.calls} tris ${renderer.info.render.triangles} tex ${renderer.info.memory.textures} geo ${renderer.info.memory.geometries} pr ${pr.toFixed(2)} stage ${perfStage}`; /* what the slow frames were drawing: lag.log */ renderer.shadowMap.type = THREE.PCFShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 
         const scene = new THREE.Scene();
@@ -209,6 +267,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
 
         const sky = skyMod.createSky(lowQ ? 'low' : 'high');
         scene.add(sky.mesh);
+        const clouds = (await import('@/lib/fly/earth/clouds')).createClouds(lowQ); scene.add(clouds.mesh);
 
         const providers = imagery.DEFAULT_PROVIDERS;
         // Street/place names are a label overlay composited onto the satellite tile, live-toggled without rebuilding
@@ -222,21 +281,47 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const terrainPack = new PackSource('/packs/world-terrain.pmtiles');
         const albedoPack = new PackSource('/packs/world-albedo.pmtiles');
         const loadHeights = makeOfflineFirstHeightLoader(terrainPack, loadTerrariumTile);
-        const loadImage = makeOfflineFirstImageLoader(albedoPack, networkLoadImage);
-        const manager = new earth.EarthManager({ loadHeights, loadImage }, { tolerance: lowQ ? 5 : 3, maxTiles: lowQ ? 200 : 500, maxConcurrent: lowQ ? 4 : 6, maxBuildsPerFrame: lowQ ? 1 : 2, cheapMaterials: lowQ });
+        const packedImage = makeOfflineFirstImageLoader(albedoPack, networkLoadImage);
+        /* nothing real answered (no network, no pack): paint the tile from the made-up world, so the ground is never bare */
+        const loadImage: typeof packedImage = async (id, signal) => (await packedImage(id, signal)) ?? (await import('@/lib/fly/earth/procWorld')).procImage(id);
+        const thin = lowQ || perfStage >= 1; /* a struggling machine streams less: fewer, coarser tiles, one build a frame, a smaller memory budget */
+        const manager = new earth.EarthManager({ loadHeights, loadImage }, { tolerance: thin ? 5 : 3, maxTiles: thin ? 200 : 400, maxConcurrent: thin ? 4 : 5, maxImageConcurrent: thin ? 2 : 3, maxBuildsPerFrame: thin ? 1 : 2, cheapMaterials: thin, budget: new Budget(perfStage >= 2 ? 'low' : 'medium') });
         scene.add(manager.root);
         const hitbox = (await import('@/lib/fly/ship/kestrelHitbox')).kestrelHitbox();
-        const buildings = new bl.BuildingsLayer({ fetchJson: bl.overpassFetch as never }, manager.tracker, (la, lo) => manager.field.height(lo, la), lowQ ? 50 : 90, lowQ);
+        const buildings = new bl.BuildingsLayer({ fetchJson: bl.localBuildings(bl.overpassFetch, HUBS) as never }, manager.tracker, (la, lo) => manager.field.height(lo, la), lowQ ? 50 : 90, lowQ);
         buildings.reach = lowQ ? 3 : 4;
         scene.add(buildings.root);
         // 2185: flying cars on sky lanes over built-up ground. One draw call; the count is a fraction of the density below.
         const traffic = new SkyTraffic({ count: lowQ ? 200 : 520 }); scene.add(traffic.mesh);
 
         const dust = new Dust(); scene.add(dust.points);
+        const rush = createStreaks(THREE); scene.add(rush.object); const rushDir = new THREE.Vector3(), rushAt = new THREE.Vector3();
+        // the district around whichever hub you are near: built once the ground under it is known, dropped when you leave
+        let district: { id: string; kit: ReturnType<typeof buildHubKit>; ecef: [number, number, number]; q: import('three').Quaternion } | null = null;
+        const placeDistrict = (lat: number, lon: number, t: number) => {
+          const near = nearestHub(lat * 180 / Math.PI, lon * 180 / Math.PI);
+          if (district && (near.hub.id !== district.id || near.km > 70)) { district.kit.dispose(); district = null; }
+          if (!district && near.km < 60) {
+            const la = near.hub.lat * Math.PI / 180, lo = near.hub.lon * Math.PI / 180, ground = manager.terrain.height(la, lo);
+            if (ground === null) return;
+            const b = enuBasis(la, lo), basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(...b.east), new THREE.Vector3(...b.up), new THREE.Vector3(...b.north).negate());
+            const kit = buildHubKit(THREE, hubKitOptions(near.hub)); scene.add(kit.group);
+            district = { id: near.hub.id, kit, ecef: geodeticToEcef(la, lo, ground), q: new THREE.Quaternion().setFromRotationMatrix(basis) };
+          }
+          if (!district) return;
+          frame.toLocal(district.ecef, district.kit.group.position); district.kit.group.quaternion.copy(frame.qInv).multiply(district.q); district.kit.update(t / 1000);
+        };
+        // no building stands within 100 m of any lift platform
+        const liftSites = HUBS.map((h) => [h.lat, h.lon] as [number, number]);
+        buildings.keepOut(liftSites, LIFT_CLEAR_M);
         const audio = new FlightAudio();
-        const resumeAudio = () => audio.resume();
+        const resumeAudio = () => { audio.resume(); lifeRef.current?.sound.resume(); };
         window.addEventListener('pointerdown', resumeAudio); window.addEventListener('keydown', resumeAudio);
-        const model = buildKestrel({ glass: lowQ ? 'simple' : 'physical', detail: lowQ ? 24 : 56, cheap: lowQ });
+        const selected = loadGame().hangar.selected ?? 'kestrel';
+        const loadModel = (id: string) => flightModel(THREE, id, () => buildKestrel({ glass: lowQ ? 'simple' : 'physical', detail: lowQ ? 24 : 56, cheap: lowQ }));
+        let model = await loadModel(selected);
+        if (disposed) { model.dispose(); return; }
+        const kestrelLength = selected === 'kestrel' ? model.length : 10;
         model.root.traverse((o) => { if ((o as import('three').Mesh).isMesh) (o as import('three').Mesh).castShadow = true; });
         scene.add(model.root);
 
@@ -247,20 +332,59 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const t0Date = params.get('t') ? new Date(params.get('t')!) : new Date();
         let timeOffsetMs = Number.isNaN(t0Date.getTime()) ? 0 : t0Date.getTime() - Date.now();
 
-        const back = takeHandoff('earth');
+        const back = takeHandoff('earth'); if (back?.fov) { camera.fov = back.fov; camera.updateProjectionMatrix(); } if (back?.seat) setView('first');
+        const resumed = back ? null : takeResume('earth');
         const state = sim.spawnOnGround(start.lat, start.lon, start.hdg, 0, ship);
+        const putBack = () => { if (!resumed) return; state.pos.set(...resumed.pos); state.vel.set(...resumed.vel); state.q.set(...resumed.q); state.flightMode = resumed.flightMode; state.gear = resumed.gear; state.landed = resumed.landed; state.propellant = Math.min(resumed.propellant, state.propellant); };
+        if (resumed) { putBack(); timeOffsetMs = resumed.timeOffsetMs; setOnboardingStep(ONBOARDING_DONE);
+          /* left in orbit: it has been going round ever since */
+          if (!resumed.landed && resumed.savedAt && sim.geoOf(state.pos).h > jumpFloor(EARTH_WORLD) * 0.6) { const c = coastOrbit(resumed.pos, resumed.vel, Math.max(0, (Date.now() - resumed.savedAt) / 1000), geo.EARTH.omega); const was = state.pos.clone().normalize(), now = new THREE.Vector3(...c.pos).normalize(); state.pos.set(...c.pos); state.vel.set(...c.vel); state.q.premultiply(new THREE.Quaternion().setFromUnitVectors(was, now)); resumed.pos = c.pos; resumed.vel = c.vel; resumed.q = [state.q.x, state.q.y, state.q.z, state.q.w]; }
+        }
         if (back) { // re-entry from deep space: continue the same flight, nose along the airflow, no spawn
           state.pos.set(back.pos[0], back.pos[1], back.pos[2]); state.vel.set(back.vel[0], back.vel[1], back.vel[2]); state.landed = false; state.flightMode = true; state.gear = false;
           const up = state.pos.clone().normalize(), fw = state.vel.clone().normalize(), rt = new THREE.Vector3().crossVectors(fw, up).normalize(), upL = new THREE.Vector3().crossVectors(rt, fw).normalize();
-          state.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fw, upL, rt)).normalize(); timeOffsetMs = (back.jd - 2440587.5) * 86400000 - Date.now();
+          if (back.nose && back.up) { fw.set(...back.nose).normalize(); rt.crossVectors(fw, new THREE.Vector3(...back.up)).normalize(); upL.crossVectors(rt, fw).normalize(); } state.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fw, upL, rt)).normalize(); timeOffsetMs = (back.jd - 2440587.5) * 86400000 - Date.now();
         }
         const frame = new LocalFrame([state.pos.x, state.pos.y, state.pos.z]);
         const rig = new CameraRig('third', { reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
-        let spawnInfo = { ...start, pending: !back };
+        rig.eye = model.eye; rig.chaseScale = Math.max(1, model.length / 8);
+        const at = resumed ? sim.geoOf(state.pos) : null;
+        let spawnInfo = { ...start, ...(at ? { lat: at.lat * 180 / Math.PI, lon: at.lon * 180 / Math.PI, alt: 0 } : {}), pending: !back }, vaultReady = false;
+        const life = createLife({ THREE, scene, frame, terrain: manager.terrain, solids: buildings.solids, shipId: loadGame().hangar.selected ?? 'kestrel', kestrelLength, onShip: (id) => void loadModel(id).then((next) => { if (disposed) { next.dispose(); return; } scene.remove(model.root); model.dispose(); model = next; scene.add(model.root); rig.eye = model.eye; rig.chaseScale = Math.max(1, model.length / 8); model.setFirstPerson(rig.mode === 'first'); }), onView: (v) => { vaultReady = v.ready; setLifeView(v); }, onScreen: setPanel, onHome: (la, lo) => buildings.keepOut([...liftSites, [la, lo]], LIFT_CLEAR_M), say: (text) => { setLifeNote(text); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } });
+        lifeRef.current = life;
+        const docks = PLACES.filter((p) => p.id.endsWith('-dock')), hallKeys = new Set<string>(); const hallUp = new THREE.Vector3(0, 1, 0); let hallHid = false, hallYaw = 0, hallPitch = 0, opsCtx: { landed: boolean; place: { id: string; name: string } | null; near: boolean } = { landed: false, place: null, near: false }, fuelNow = 1;
+        const ops = createEarthOps({ THREE, scene, places: docks.map((p) => ({ id: p.id, name: p.name, body: 'Earth' })), say: (text) => { setLifeNote(text); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); }, refuel: () => { try { const g = loadGame(), cap = ship.mass.propellant, need = Math.max(0, cap - state.propellant), r = buyFuel(SERVICES.ground!, g.credits, need); if (r.kg < 1) { setLifeNote(g.credits < 2 ? 'No credits for fuel' : 'Tanks are full'); return; } g.credits -= r.cost; state.propellant += r.kg; saveGame(g); setLifeNote(`Refuelled ${Math.round(r.kg)} kg for ${r.cost} cr`); } catch { /* no save */ } } });
+        const none = () => { /* the Earth flight has no guns, tower or drill */ };
+        opsAct.current = { call: none, hangar: none, fire: none, decoy: none, mine: none, rearm: none, repair: none, accept: ops.accept, drop: ops.drop, loadCrate: ops.loadCrate, sellOre: ops.sellOre, payFine: ops.payFine, refuel: ops.refuel, enter: () => { if (ops.enter()) { hallKeys.clear(); keys.current.clear(); hallYaw = 0; hallPitch = 0; } }, leave: () => { ops.leave(); }, say: (t) => setLifeNote(t) };
+        const wantsVault = !back && !resumed && (takeVaultStart() || params.get('start') === 'vault');
+        if (resumed) life.resume(resumed);
+        useRefAct.current = () => life.interact(camera);
+        if (back) life.setHome(start.lat, start.lon, start.hdg);
+        let resumedDone = false;
+        const announcedRef = { current: false };
+        let vaultPending = wantsVault, wasLanded = resumed ? resumed.landed : true, spaceGone = false, savedAt = 0;
+        /** Keep the spot you are at, so the life carries on from here next time. */
+        const remember = () => {
+          if (spawnInfo.pending || spaceGone || !announcedRef.current) return;
+          if (flags.current.crashed) { clearSpot(); return; }
+          const snap = life.snapshot();
+          saveSpot({ scene: 'earth', ...snap, pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], q: [state.q.x, state.q.y, state.q.z, state.q.w], flightMode: state.flightMode, gear: state.gear, landed: state.landed, propellant: state.propellant, timeOffsetMs, savedAt: Date.now() });
+        };
+        window.addEventListener('pagehide', remember); window.addEventListener('beforeunload', remember);
+        /** After a crash you wake at home, below the pad. */
+        const wake = () => {
+          const home = life.snapshot().home ?? { lat: start.lat, lon: start.lon, heading: start.hdg };
+          clearSpot(); vaultPending = true; teleport(home.lat, home.lon, home.heading, 0);
+        };
+        /* drag turns the camera, wheel or pinch zooms, double-click puts it back: in the seat, outside and on foot */
+        const inside = () => life.onFoot || rig.mode === 'first';
+        const stopLook = attachLook(canvas, { drag: padLookFn.current = (dx: number, dy: number) => { if (ops.inHall) { hallYaw -= dx * 0.006; hallPitch = Math.max(-1.3, Math.min(1.3, hallPitch + dy * 0.006)); return; } if (life.onFoot) life.drag(dx, dy); else rig.view.drag(dx, dy, inside()); }, scale: (k) => rig.view.scale(k, inside()), reset: () => rig.view.reset(inside()) });
 
         const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
         fit();
         const ro = new ResizeObserver(fit); ro.observe(el);
+        for (const ms of [800, 3500, 9000]) window.setTimeout(() => { try { void (renderer as unknown as { compileAsync?: (s: unknown, c: unknown) => Promise<unknown> }).compileAsync?.(scene, camera)?.catch?.(() => {}); } catch { /* not supported */ } }, ms); // shaders are built while it loads, not on first sight
+
 
         const teleport = (lat: number, lon: number, hdg: number, alt = 0) => {
           spawnInfo = { lat, lon, hdg, alt, pending: true };
@@ -271,7 +395,12 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           flightStartMs = performance.now(); // the logbook's flight-time field (docs/plan-fly-game-ux.md §4) counts from here
         };
         actions.current = {
-          respawn: () => teleport(spawnInfo.lat, spawnInfo.lon, spawnInfo.hdg, 0),
+          moments: () => memory.all(),
+          /** For the map: where the ship is, seen from the stars. */
+          holo: () => { const e = fromEarthFixed([state.pos.x, state.pos.y, state.pos.z], [state.vel.x, state.vel.y, state.vel.z], (Date.now() + timeOffsetMs) / 86400000 + 2440587.5, deepSpaceShip('kestrel')); return { ref: 'Earth' as const, pos: e.pos, vel: e.vel, jd: e.jd, landed: state.landed }; },
+          /** Ten seconds ago, whole again. */
+          rewind: () => { const m = memory.back(performance.now() / 1000, 10); if (!m) return false; state.pos.set(...m.pos); state.vel.set(...m.vel); state.q.set(...m.q); state.propellant = m.propellant; state.landed = m.landed; state.gear = m.gear; state.flightMode = m.flightMode; timeOffsetMs = m.timeOffsetMs; landing = false; hullHeat = 0; flags.current.crashed = false; keys.current.clear(); setCrashInfo(null); return true; },
+          respawn: () => { if (!immersive) teleport(spawnInfo.lat, spawnInfo.lon, spawnInfo.hdg, 0); else if (flags.current.crashed) wake(); },
           flightMode: () => { state.flightMode = !state.flightMode; state.throttle = 0; },
           // Up steps to the next speed allowed right now and wraps to ×1; down steps back one.
           warp: (dir) => { const i = Math.max(0, WARPS.indexOf(warpNow)); if (dir > 0) { const nx = WARPS[Math.min(WARPS.length - 1, i + 1)]; warpTarget = nx <= warpMax && nx !== warpNow ? nx : 1; } else warpTarget = WARPS[Math.max(0, i - 1)]; },
@@ -280,12 +409,37 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           timeShift: (h) => { timeOffsetMs = h === 'now' ? 0 : timeOffsetMs + h * 3600_000; },
         };
 
+        const simple = settings.simpleControls;
+        /* the ascent drive: nose up and hold W takes you to orbit, in this same scene */
+        const heavy = () => { const d = deepSpaceShip(loadGame().hangar.selected ?? 'kestrel'); return d.dryKg + d.fuelKg; };
+        let driving = false, driveMass = heavy(), drivePhase: Phase = 'climb', toOrbit = 0;
+        let landing = takeLanding(), height = 0, sink = 0; // one-key landing (L), kept when it began out in space
+        /** Pick a place on the quantum map: the deep-space scene flies the jump from wherever you are. */
+        const ring = createTouchRing(THREE); scene.add(ring.mesh);
+        const memory = createMemory<{ pos: [number, number, number]; vel: [number, number, number]; q: [number, number, number, number]; propellant: number; landed: boolean; gear: boolean; flightMode: boolean; timeOffsetMs: number }>();
+        quantum.current = (id: string) => {
+          setQMenu(false); const d = destinationById(id);
+          if (!d || spawnInfo.pending || flags.current.crashed || life.stage !== 'fly' || !onSpaceRef.current) return;
+          const high = sim.geoOf(state.pos).h, floor = jumpFloor(EARTH_WORLD);
+          if (high < floor) { setLifeNote(`Quantum jump works above ${floor / 1000} km. You are at ${(high / 1000).toFixed(1)} km: point up and hold W`); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 6000); return; }
+          spaceSent = true; spaceGone = true; setHandoff({ kind: 'space', pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], jd: (Date.now() + timeOffsetMs) / 86400000 + 2440587.5, jump: id }); onSpaceRef.current();
+        };
         const onKeyDown = (e: KeyboardEvent) => {
           if (e.ctrlKey || e.metaKey || e.altKey) return;
           const target = e.target as HTMLElement | null;
           if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+          if ((e.ctrlKey || e.metaKey) && e.key.length === 1) return; // browser shortcuts (Ctrl+R, Ctrl+Shift+R...) are not game keys: Ctrl+Shift+R must only refresh the page
           const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+          if (ops.inHall) { hallKeys.add(k); return; } /* on your feet in the concourse, the keys are your legs */
+          if (panelRef.current) { if (k === 'Escape') setPanel(null); return; }
+          if (life.stage !== 'fly' && (k === 'e' || k === 'Enter')) { if (!e.repeat) life.interact(camera); e.preventDefault(); return; }
+          if (k === 'v' && life.stage !== 'fly') { if (!e.repeat) life.toggleView(); return; }
+          if (life.stage === 'fly' && k === 'y' && !e.repeat) { life.lower(state.landed); return; }
+          if (life.stage === 'fly' && (k === 'o' || k === 'g') && !e.repeat) { life.getOut(state.landed); return; }
           if (['w', 'a', 's', 'd', 'q', 'e', ' ', 'Shift', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) { keys.current.add(k); setInputKind('keys'); e.preventDefault(); }
+          else if (k === 'l') { if (life.stage === 'fly' && !state.landed && !e.repeat) { landing = !landing; setLifeNote(landing ? 'Landing for you. Any flight key takes over' : 'You have control'); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } }
+          else if (k === 'j') { if (life.stage === 'fly' && onSpaceRef.current && !e.repeat) { keys.current.clear(); setQMenu((v) => !v); } }
+          else if (k === 'Tab') { e.preventDefault(); if (life.stage === 'fly') { keys.current.clear(); setHolo(true); } }
           else if (k === 'k') setHelpOpen((v) => !v);
           else if (k === 't') setDetails((v) => !v);
           else if (k === 'v') actions.current?.view();
@@ -305,12 +459,14 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           else if (k === '{') actions.current?.timeShift(-6);
           else if (k === '}') actions.current?.timeShift(6);
         };
-        const onKeyUp = (e: KeyboardEvent) => { keys.current.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
+        const onKeyUp = (e: KeyboardEvent) => { hallKeys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); keys.current.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
         window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp);
         const onBlur = () => keys.current.clear(); window.addEventListener('blur', onBlur);
         const keyboardInput = (): FlightInput => {
           const k = keys.current, ax = (neg: string, pos: string) => (k.has(pos) ? 1 : 0) - (k.has(neg) ? 1 : 0);
-          return { collective: (k.has(' ') ? 1 : 0) - (k.has('Shift') ? 1 : 0), forward: ax('s', 'w'), strafe: ax('a', 'd'), yaw: ax('q', 'e'), pitch: ax('ArrowUp', 'ArrowDown'), roll: ax('ArrowLeft', 'ArrowRight') };
+          const collective = (k.has(' ') ? 1 : 0) - (k.has('Shift') ? 1 : 0), forward = ax('s', 'w'), pitch = ax('ArrowUp', 'ArrowDown');
+          if (simple) return { collective, forward, strafe: ax('q', 'e'), yaw: Math.max(-1, Math.min(1, ax('a', 'd') + ax('ArrowLeft', 'ArrowRight'))), pitch: -pitch /* ↑ = nose up */, roll: 0 };
+          return { collective, forward, strafe: ax('a', 'd'), yaw: ax('q', 'e'), pitch, roll: ax('ArrowLeft', 'ArrowRight') };
         };
 
         const fx = new ExplosionFx(THREE, scene); let boomAge = 99;
@@ -321,7 +477,11 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         const WARPS = [1, 2, 5, 10, 50];
         let warpTarget = 1, warpNow = 1;
         let warpMax = 1;
-        let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null, spaceSent = false, hullHeat = 0;
+        let orbitT = 0; let lastTel: ReturnType<typeof sim.earthTelemetry> | null = null, spaceSent = false, hullHeat = 0, prevMach = 0;
+        // vapour cone round the hull near Mach 1
+        const coneGeo = new THREE.ConeGeometry(1, 1, 32, 1, true); coneGeo.rotateZ(-Math.PI / 2); /* the ship's nose is +X */ const coneMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+        const vapour = new THREE.Mesh(coneGeo, coneMat); vapour.visible = false; vapour.scale.set(18, 14, 14); scene.add(vapour);
+        let announced = false;
         let emaDt = 0.02, govAt = 0, calmSince = 0, lastDown = -1e9, gearPos = 1, gearDown = true;
         let lastView: ViewMode = 'third', eventText = '', eventNote = '', eventUntil = 0, raf = 0, last = performance.now(), hudAt = 0, flightStartMs = performance.now();
         const trailBuf: [number, number][] = []; // flight trail (docs/plan-fly-map-data.md §3): bounded ring buffer, synced to React state on each HUD tick
@@ -338,11 +498,18 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           // Each change reallocates the canvas buffers (a visible hitch), so: step down at once when slow, step up only after a long calm spell, and never within 20 s of a step down.
           if (t - govAt > 1200) {
             govAt = t;
-            if (emaDt > 0.036 && pr > 0.45) { pr = Math.max(0.45, pr * 0.85); renderer.setPixelRatio(pr); fit(); calmSince = t; lastDown = t; }
+            const prFloor = perfStage >= 3 ? 0.3 : perfStage >= 2 ? 0.35 : 0.45; if (emaDt > 0.036 && pr > prFloor) { pr = Math.max(prFloor, pr * 0.85); renderer.setPixelRatio(pr); fit(); calmSince = t; lastDown = t; }
             else if (emaDt < 0.021 && pr < prMax && t - lastDown > 20000 && t - calmSince > 8000) { pr = Math.min(prMax, pr * 1.1); renderer.setPixelRatio(pr); fit(); calmSince = t; }
             else if (emaDt >= 0.021) calmSince = t;
+            /* still slow at the lowest resolution: switch the costly extras off, one stage at a time, and remember it */
+            slowChecks = emaDt > 0.05 && pr <= prFloor + 0.05 ? slowChecks + 1 : 0;
+            if (slowChecks >= 5 && perfStage < 3) {
+              slowChecks = 0; perfStage++; try { localStorage.setItem('fly.perf', String(perfStage)); } catch { /* private mode */ }
+              if (perfStage >= 1) renderer.shadowMap.enabled = false;
+              setLifeNote(['', 'Performance mode 1: shadows off', 'Performance mode 2: buildings off', 'Performance mode 3: plain ground'][perfStage] + ' (this machine is struggling; Menu > Quality High or ?perf=0 resets)'); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 7000);
+            }
           }
-          manager.imageryEnabled = f.imageryOn; buildings.enabled = f.buildingsOn; labelsOnRef.current = f.labelsOn;
+          manager.imageryEnabled = f.imageryOn && perfStage < 3; buildings.enabled = f.buildingsOn && perfStage < 2; labelsOnRef.current = f.labelsOn;
           rig.reducedMotion = resolveReducedMotion(f.reducedMotionPref);
 
           const kin = keyboardInput(), pin = pad.current;
@@ -352,8 +519,10 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
 
           // First seat on the real ground once the terrain under the spawn point has arrived.
           if (spawnInfo.pending && manager.stats.underfootReady) {
-            const gh = Math.max(0, manager.terrain.height(geo.rad(spawnInfo.lat), geo.rad(spawnInfo.lon)) ?? 0);
+            let gh = Math.max(0, manager.terrain.height(geo.rad(spawnInfo.lat), geo.rad(spawnInfo.lon)) ?? 0);
+            if (vaultPending && !(spawnInfo.alt > 0)) { vaultPending = false; gh = life.startInVault(spawnInfo.lat, spawnInfo.lon, spawnInfo.hdg); setOnboardingStep(ONBOARDING_DONE); }
             Object.assign(state, sim.spawnOnGround(spawnInfo.lat, spawnInfo.lon, spawnInfo.hdg, gh, ship));
+            if (resumed && !vaultPending && !wantsVault && !resumedDone) { resumedDone = true; putBack(); }
             if (spawnInfo.alt > 0) { const p = geo.geodeticToEcef(geo.rad(spawnInfo.lat), geo.rad(spawnInfo.lon), gh + spawnInfo.alt); state.pos.set(p[0], p[1], p[2]); state.landed = false; }
             frame.setAnchor([state.pos.x, state.pos.y, state.pos.z]); rig.snap();
             spawnInfo.pending = false;
@@ -366,11 +535,56 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
             warpMax = allowed;
             if (warpNow > 1) timeOffsetMs += dt * 1000 * (warpNow - 1); // the day and night pass at the same pace
           }
-          if (!spawnInfo.pending && !f.paused && !f.crashed && !f.photoMode) {
+          life.frozen = !!panelRef.current || f.paused;
+          if (!spawnInfo.pending && !f.paused && !f.crashed && !f.photoMode && life.stage === 'fly') {
             // Sub-steps proportional to the real frame time (never a fixed 1/60 s quantum): the ship then moves smoothly whatever the frame rate, instead of 1, 2 or 3 steps per frame.
             const n = Math.min(6, Math.max(1, Math.ceil(dt * 60 - 1e-6)));
-            for (let i = 0; i < n; i++) sim.stepEarth(state, input, (dt / n) * warpNow, manager.terrain, { hoverAssist: f.hoverAssist, levelAssist: f.levelAssist, spec: ship, hitbox, solids: buildings.solids });
+            let drive = input, rate: number | undefined;
+            {
+              const g = sim.geoOf(state.pos), foot = FOOT_OFFSET.down, roof = buildings.solids.roofAt(g.lat, g.lon, g.h - foot + 1.5);
+              height = g.h - Math.max(0, life.terrain.height(g.lat, g.lon) ?? 0, roof ?? 0) - foot;
+              const dot = (u: readonly number[]) => state.vel.x * u[0]! + state.vel.y * u[1]! + state.vel.z * u[2]!;
+              sink = dot(g.up);
+              if (simple) {
+                const fw = v3.set(1, 0, 0).applyQuaternion(state.q), vFwd = state.vel.dot(fw), vRight = state.vel.dot(v3.set(0, 0, 1).applyQuaternion(state.q));
+                const c = easyEarth(input, { agl: height, vUp: sink, vFwd, vRight, landed: state.landed, flightMode: state.flightMode, landing });
+                if (c.flightMode !== state.flightMode) { state.flightMode = c.flightMode; state.throttle = c.flightMode ? 0.6 : 0; }
+                landing = c.landing; drive = c.input; rate = c.climbRate;
+              }
+            }
+            if (simple) {
+              const g = sim.geoOf(state.pos), fw = v3.set(1, 0, 0).applyQuaternion(state.q), nose: [number, number, number] = [fw.x, fw.y, fw.z];
+              const b = geo.enuBasis(g.lat, g.lon), dot = (u: readonly number[]) => nose[0] * u[0]! + nose[1] * u[1]! + nose[2] * u[2]!;
+              const pitchNow = Math.asin(Math.max(-1, Math.min(1, dot(b.up)))), rho = atmo.airAt(g.h).density, speed = state.vel.length();
+              const want = { go: input.forward > 0.5, brake: input.forward < -0.5, pitch: Math.max(-1, Math.min(1, input.pitch + input.collective)), yaw: input.yaw };
+              const next = driveEngaged(driving, want, { pitch: pitchNow, speed, alt: g.h, agl: height, rho, landed: state.landed, landing }, EARTH_WORLD);
+              if (next && !driving) driveMass = heavy();
+              if (!next && driving) { state.flightMode = speed > 45; state.throttle = state.flightMode ? 0.6 : 0; state.w.set(0, 0, 0); }
+              driving = next;
+            } else driving = false;
+            if (driving) {
+              /* landing from high up: nose down and slow until the ordinary landing can take over */
+              let left = dt * warpNow;
+              while (left > 1e-6) {
+                const h = Math.min(0.05, left); left -= h;
+                const g = sim.geoOf(state.pos), b = geo.enuBasis(g.lat, g.lon), fw = v3.set(1, 0, 0).applyQuaternion(state.q);
+                const dot = (u: readonly number[]) => fw.x * u[0]! + fw.y * u[1]! + fw.z * u[2]!;
+                const pitch = Math.asin(Math.max(-1, Math.min(1, dot(b.up)))), heading = Math.atan2(dot(b.east), dot(b.north));
+                const stick = landing ? { go: false, brake: false, pitch: pitch > -0.35 ? -1 : 0, yaw: 0 } : { go: input.forward > 0.5, brake: input.forward < -0.5, pitch: Math.max(-1, Math.min(1, input.pitch + input.collective)), yaw: input.yaw };
+                const om = geo.EARTH.omega, env = { up: b.up, east: b.east, north: b.north, spin: [-om * state.pos.y, om * state.pos.x, 0] as [number, number, number], r: state.pos.length(), alt: g.h, agl: g.h - Math.max(0, life.terrain.height(g.lat, g.lon) ?? 0), rho: atmo.airAt(g.h).density, accel: driveAccel(driveMass, EARTH_WORLD), world: EARTH_WORLD };
+                const r = driveStep({ vel: [state.vel.x, state.vel.y, state.vel.z], pitch, heading }, stick, env, h);
+                state.vel.set(...r.vel); state.pos.addScaledVector(state.vel, h); state.time += h;
+                state.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...r.nose), new THREE.Vector3(...noseOf(r.pitch + Math.PI / 2, r.heading, env)), new THREE.Vector3().crossVectors(new THREE.Vector3(...r.nose), new THREE.Vector3(...noseOf(r.pitch + Math.PI / 2, r.heading, env)))));
+                state.gForce = r.g; drivePhase = r.phase; toOrbit = r.toOrbit;
+                /* in orbit: the Earth scene hands over to the space scene (it used to stop here, at 130 km, with no way on but the jump menu) */
+                orbitT = r.phase === 'orbit' ? orbitT + h : 0;
+                if (orbitT > 2.5 && !spaceSent && !spaceGone && life.stage === 'fly' && onSpaceRef.current && !flags.current.crashed) { spaceSent = true; spaceGone = true; setHandoff({ kind: 'space', pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], jd: (Date.now() + timeOffsetMs) / 86400000 + 2440587.5, seat: flags.current.view === 'first', fov: camera.fov, nose: (() => { const f = new THREE.Vector3(1, 0, 0).applyQuaternion(state.q); return [f.x, f.y, f.z] as [number, number, number]; })(), up: (() => { const f = new THREE.Vector3(0, 1, 0).applyQuaternion(state.q); return [f.x, f.y, f.z] as [number, number, number]; })() }); onSpaceRef.current(); }
+              }
+              state.w.set(0, 0, 0); state.landed = false; state.gear = false; state.hover = 0; state.main = input.forward > 0.5 ? ship.thrust.main : ship.thrust.main * 0.15; state.mainSigned = state.main; state.throttle = input.forward > 0.5 ? 1 : 0; state.holdAlt = null; state.pitchHold = null;
+            } else for (let i = 0; i < n; i++) sim.stepEarth(state, drive, (dt / n) * warpNow, life.terrain, { hoverAssist: simple || f.hoverAssist, levelAssist: simple || f.levelAssist, climbRate: rate, spec: ship, hitbox, solids: buildings.solids });
+            if (state.landed) landing = false;
           }
+          if (state.landed !== wasLanded) { wasLanded = state.landed; if (wasLanded && life.stage === 'fly' && !state.event?.kind.startsWith('crash')) { setLifeNote('Landed. Press O to get out'); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 5000); } }
           const pendingEvent = state.event; // read before telemetry (below) so logging has both; cleared once tel exists
 
           // Re-base the render frame near the ship.
@@ -381,12 +595,11 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           }
 
           frame.toLocal(state.pos, shipLocal); frame.quatToLocal(state.q, qLocal); frame.dirToLocal(state.vel, velLocal);
-          const tel = sim.earthTelemetry(state, manager.terrain, ship, buildings.solids); lastTel = tel;
+          const tel = sim.earthTelemetry(state, life.terrain, ship, buildings.solids); lastTel = tel;
           // Re-entry heating wears the hull above 60 W/cm2 (the HUD warns from 25); at zero the ship is lost like a crash. Landed or paused: it cools.
+          if (isRelaxed()) hullHeat = 0;
+          if (life.stage === 'fly' && !f.crashed && !state.landed && tel.altitudeAgl < 600 && tel.altitudeAgl >= 0) { const down = -tel.verticalSpeed, side = Math.sqrt(Math.max(0, state.vel.lengthSq() - tel.verticalSpeed ** 2)); ring.place(shipLocal, upLocal, tel.altitudeAgl, Math.max(6, model.length * 0.6), down <= Math.min(4, ship.landing.maxVz) && side <= 4); } else ring.hide();
           if (!f.crashed && !f.paused) { const wcm2 = tel.heatFlux / 1e4; hullHeat = wcm2 > 60 ? Math.min(1, hullHeat + (wcm2 - 60) * 0.0004 * dt) : Math.max(0, hullHeat - 0.002 * dt); if (hullHeat >= 1) { hullHeat = 0; boomHere(tel.speed, state.propellant, tel.mass, tel.air.density ?? 1.2); setCrashInfo({ speed: tel.speed, maxVz: ship.landing.maxVz }); try { const g = loadGame(); gameCareer.onCrash(g); saveGame(g); } catch { /* ignore */ } } }
-          if (onSpaceRef.current && !spaceSent && !state.landed && tel.altitudeMsl > EARTH_HANDOVER_UP && !f.crashed) { // out of the atmosphere: the continuous deep-space flight takes over, no loading
-            spaceSent = true; setHandoff({ kind: 'space', pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], jd: (Date.now() + timeOffsetMs) / 86400000 + 2440587.5 }); onSpaceRef.current(); return;
-          }
           if (pendingEvent) {
             // Logbook + badges (docs/plan-fly-game-ux.md §4): every field here is a number the sim already
             // computed for this touchdown - no separate scoring system.
@@ -404,10 +617,11 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
               // A recall card (below) explains what happened and waits for the pilot to dismiss it, instead of the
               // old silent instant respawn - the physics step is gated on f.crashed above, so the ship holds still.
               boomHere(pendingEvent.speed, state.propellant, tel.mass, tel.air.density ?? 1.2); setCrashInfo({ speed: pendingEvent.speed, maxVz: ship.landing.maxVz });
+              if (isRelaxed()) window.setTimeout(() => actions.current?.rewind(), 1200);
             } else { eventText = pendingEvent.cause === 'car' ? 'Hit a sky-lane car: keep clear of the traffic lanes.' : pendingEvent.cause === 'building' && pendingEvent.kind === 'rough' ? 'Building strike: ease off and keep clear of the towers.' : EVENT_TEXT[pendingEvent.kind]; eventText += eventNote; eventNote = ''; eventUntil = t + (eventText.length > 60 ? 7000 : 4500); }
             audio.touchdown(pendingEvent.speed, ship.landing.maxVz);
             const severity = Math.min(1, pendingEvent.speed / ship.landing.maxVz);
-            padHub.rumble({ strong: severity, weak: severity * 0.6, ms: 180 + 220 * severity });
+            rumble.crash(severity);
             navigator.vibrate?.(Math.round(100 + 150 * severity)); // the same real impact severity, for touch devices without a gamepad
             state.event = null;
           }
@@ -418,16 +632,35 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           state.gear = gearDown;
           gearPos += Math.sign((gearDown ? 1 : 0) - gearPos) * Math.min(Math.abs((gearDown ? 1 : 0) - gearPos), dt * 0.8);
           model.setGear(gearPos);
+          model.setLift(state.landed ? 0 : state.flightMode ? Math.min(1, tel.hover) : Math.max(0.35, Math.min(1, tel.hover)));
                     model.setPods(podTargets({ hoverN: tel.hoverN, mainN: tel.mainN, yaw: input.yaw, roll: input.roll }, KESTREL.thrust.hover));
+          model.setControls({ pitch: input.pitch, yaw: input.yaw, roll: input.roll, throttle: Math.max(0, Math.min(1, Math.max(input.forward, input.collective))) });
           model.update(dt);
+          { /* streaks: speed you can see, only where there is something to rush past */
+            const v = state.vel, sp = v.length(), thin = Math.max(0, 1 - (lastTel?.altitudeMsl ?? 0) / 90_000);
+            frame.toLocal(rushAt.copy(state.pos).add(v), rushDir); frame.toLocal(state.pos, rushAt); rushDir.sub(rushAt).normalize();
+            rush.update(dt, camera.position, rushDir, life.onFoot || state.landed ? 0 : Math.min(0.42, Math.max(0, sp - 220) / 3500) * thin); }
           {
             const groundY = shipLocal.y - tel.altitudeAgl - (state.gear ? 2.03 : 1.3);
             dust.update(dt, shipLocal, qLocal, groundY, Math.max(tel.hover, tel.main * 0.5), tel.altitudeAgl, tel.altitudeMsl - tel.altitudeAgl <= 1, Math.min(1, 0.25 + 0.75 * Math.max(0, Math.sin((lit.sunElevation * Math.PI) / 180))));
           }
-          if (f.view !== lastView) { rig.setMode(f.view); lastView = f.view; model.setFirstPerson(f.view === 'first'); }
+          if (f.view !== lastView) { rig.setMode(f.view); lastView = f.view; }
+          model.setFirstPerson(f.view === 'first' && life.stage === 'fly', renderer.toneMappingExposure); /* out of the seat you see the whole ship */
+          rig.floor = -Math.max(0.8, tel.altitudeAgl + 1.2);
+          rig.blocked = tel.altitudeAgl < 1200 ? (p) => { const e = frame.toEcef(p), g = sim.geoOf(e); return buildings.solids.sphere(g.lat, g.lon, g.h, 1.5) !== null; } : undefined;
           rig.update(dt, shipLocal, qLocal, velLocal, tel.q, tel.gForce);
+          {
+            const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(qLocal), alpha = tel.speed > 20 ? nose.angleTo(velLocal) : 0, sx = sonic(tel.mach, prevMach, tel.air.density ?? 0, alpha, tel.speed); prevMach = tel.mach;
+            vapour.visible = sx.cone > 0.02; if (vapour.visible) { coneMat.opacity = sx.cone * (0.22 + Math.random() * 0.1); vapour.position.copy(shipLocal); vapour.quaternion.copy(qLocal); }
+            if (sx.buffet > 0 && !loadSettings().reducedMotion) { camera.position.x += (Math.random() - 0.5) * sx.buffet * 0.25; camera.position.y += (Math.random() - 0.5) * sx.buffet * 0.25; }
+          }
           camera.position.copy(rig.pose.pos); camera.quaternion.copy(rig.pose.quat);
-          const targetFov = f.photoMode && f.photoFov > 0 ? f.photoFov : rig.fov;
+          fuelNow = tel.fuelFraction; ops.frame({ landed: state.landed, place: opsCtx.place, near: opsCtx.near && state.landed }, dt, t / 1000);
+          {
+            const walk = { fwd: input.forward, side: input.strafe, turn: input.yaw + (padActive.current ? 0 : input.roll) + (keys.current.has('q') ? -1 : 0), look: -input.pitch, run: input.collective < 0 || (padActive.current && Math.hypot(pad.current.strafe, pad.current.forward) > 0.92), jump: input.collective > 0 }; /* on foot the right stick turns you, and pushing the left stick all the way runs */
+            if (life.update(dt, t / 1000, walk, camera, state.pos, shipLocal, qLocal, model.root)) { if (camera.near !== 0.1) { camera.near = 0.1; camera.updateProjectionMatrix(); } }
+          }
+          const targetFov = f.photoMode && f.photoFov > 0 ? f.photoFov : life.onFoot ? 70 * rig.view.lens : rig.fov;
           if (Math.abs(camera.fov - targetFov) > 0.01) { camera.fov = targetFov; camera.near = f.view === 'first' ? 0.05 : 0.3; camera.updateProjectionMatrix(); }
           if (!renderer.capabilities.logarithmicDepthBuffer) {
             // Standard depth buffer (phones): fit near/far to the altitude so the precision goes where the eye is looking.
@@ -455,8 +688,10 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           sunLight.castShadow = !lowQ && sunElev > 1;
           sunLight.position.copy(shipLocal).addScaledVector(sunLocal, 150); sunLight.target.position.copy(shipLocal);
           hemi.color.setRGB(lit.skyColor[0], lit.skyColor[1], lit.skyColor[2]); hemi.groundColor.setRGB(lit.groundColor[0], lit.groundColor[1], lit.groundColor[2]); hemi.intensity = Math.PI;
+          const under = life.under; // inside the Vault the Sun and haze stay outside
+          if (under > 0) { sunLight.intensity *= 1 - under; sunLight.castShadow = false; hemi.intensity = Math.PI * (1 - under) + 1.1 * under; renderer.toneMappingExposure = renderer.toneMappingExposure * (1 - under) + 1.1 * under; }
           const fog = scene.fog as import('three').FogExp2;
-          fog.color.setRGB(lit.fogColor[0], lit.fogColor[1], lit.fogColor[2]); fog.density = lit.fogDensity;
+          fog.color.setRGB(lit.fogColor[0], lit.fogColor[1], lit.fogColor[2]); fog.density = lit.fogDensity * (1 - under);
           sky.mesh.position.copy(camera.position);
           sky.uniforms.uCamUp.value.copy(upLocal); sky.uniforms.uAlt.value = camAlt; sky.uniforms.uSun.value.copy(sunLocal); sky.uniforms.uStars.value = lit.starVisibility;
           mEcef3.setFromMatrix4(frame.basis);
@@ -467,7 +702,10 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           // Terrain and cities around the camera / ship.
           manager.pinUnderfoot(tel.lat, tel.lon, tel.altitudeMsl);
           manager.update(frame, camera, [camEcef.x, camEcef.y, camEcef.z], renderer.domElement.height, t);
-          buildings.update(frame, tel.lat, tel.lon, tel.altitudeAgl, t, manager.stats.underfootReady);
+          clouds.update(camera.position, [camEcef.x, camEcef.y, camEcef.z], frame.basis, Math.sin((lit.sunElevation * Math.PI) / 180), Date.now() / 1000);
+          { const w = life.walkerGeo; buildings.update(frame, w ? w.lat * 180 / Math.PI : tel.lat, w ? w.lon * 180 / Math.PI : tel.lon, w ? 2 : tel.altitudeAgl, t, manager.stats.underfootReady); }
+          if (t - savedAt > 2000) { savedAt = t; remember(); }
+          placeDistrict(tel.lat, tel.lon, t);
           {
             const bst = buildings.stats;
             traffic.update(t / 1000, shipLocal, shipLocal.y - tel.altitudeAgl, tel.lat, tel.lon, tel.altitudeAgl, bst.cells > 0 ? bst.buildings / bst.cells / 220 : 0);
@@ -486,13 +724,26 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
             }
           }
 
+          if (ops.inHall) { const h = (...ks: string[]) => (ks.some((x) => hallKeys.has(x)) ? 1 : 0), you = ops.walk(Math.PI + hallYaw, h('w', 'ArrowUp') - h('s', 'ArrowDown'), h('d', 'ArrowRight') - h('a', 'ArrowLeft'), dt), off = ops.place(shipLocal, hallUp); hallHid = true; model.root.visible = false; camera.position.set(off[0] + you.x, off[1], off[2] + you.z); camera.quaternion.setFromEuler(new THREE.Euler(-hallPitch, hallYaw, 0, 'YXZ')); } else if (hallHid) { hallHid = false; model.root.visible = true; }
           renderer.render(scene, camera);
+          if (!announced && !spawnInfo.pending && (!back || manager.stats.underfootReady) && (life.stage !== 'vault' || vaultReady)) { announced = true; announcedRef.current = true; window.dispatchEvent(new CustomEvent('fly:worldReady')); }
           if (t - hudAt > (lowQ ? 300 : 120)) {
             hudAt = t;
+            if (state.landed && life.stage === 'fly') { const np = nearestPlace(tel.lat, tel.lon, docks), pl = docks.find((p) => p.id === np); opsCtx = { landed: true, place: pl ? { id: pl.id, name: pl.name } : null, near: !!pl && greatCircle(rad(tel.lat), rad(tel.lon), rad(pl.lat), rad(pl.lon)) < 2500 }; } else opsCtx = { landed: false, place: null, near: false };
+            setOpsView(life.stage === 'fly' ? ops.view() : null);
+            setGuide(life.stage === 'fly' && !state.landed && !driving && (landing || height < 600) ? { agl: height, vUp: sink, landing } : null);
+            if (life.stage !== 'fly' || f.crashed) setJuno(null); else {
+              memory.record(t / 1000, () => ({ pos: [state.pos.x, state.pos.y, state.pos.z], vel: [state.vel.x, state.vel.y, state.vel.z], q: [state.q.x, state.q.y, state.q.z, state.q.w], propellant: state.propellant, landed: state.landed, gear: state.gear, flightMode: state.flightMode, timeOffsetMs }));
+              const om = geo.EARTH.omega, o = orbitView([state.pos.x, state.pos.y, state.pos.z], [state.vel.x - om * state.pos.y, state.vel.y + om * state.pos.x, state.vel.z], geo.EARTH.mu, geo.EARTH.R, 4), up = state.pos.clone().normalize();
+              setJuno({ landed: state.landed, agl: tel.altitudeAgl, speed: state.vel.length(), climb: tel.verticalSpeed, inOrbit: !state.landed && o.clear && o.high !== null && o.low > 90_000, nose: new THREE.Vector3(1, 0, 0).applyQuaternion(state.q).dot(up), body: 'Earth', facing: null, fuel: tel.fuelFraction, hull: 1 - hullHeat, busy: landing, lat: tel.lat, lon: tel.lon, radius: geo.EARTH.R, day: sunElev > 0 });
+            }
+            if (life.stage === 'fly' && !state.landed) { const rho = tel.air.density ?? 0, q = 0.5 * rho * tel.speed * tel.speed, trans = rho > 0.01 && Math.abs(tel.mach - 1) < 0.15 ? 0.4 : 0; rumble.turbulence(Math.min(1, q / 60000 * 0.7 + trans + Math.max(0, state.gForce - 2) * 0.15)); } /* rough air, the sound barrier and hard turns: the only flying you feel in the pad */
+            setClimb(driving && life.stage === 'fly' ? { phase: drivePhase, alt: tel.altitudeMsl, speed: state.vel.length(), toOrbit } : null);
             const bs = buildings.stats;
             if (!spawnInfo.pending) {
               recordTick(tel.mach, tel.altitudeAgl, tel.orbit.inOrbit);
-              audio.update({ thrustFraction: Math.max(tel.hover, tel.main), speedMs: tel.speed, muted: f.audioMuted, master: f.audioVolume });
+              audio.update({ thrustFraction: Math.max(tel.hover, tel.main), speedMs: tel.speed, muted: f.audioMuted, master: f.audioVolume, density: tel.air.density ?? 1.225, presence: life.stage === 'fly' ? 1 : life.stage === 'surface' ? 0.25 : 0 });
+              life.sound.level(f.audioMuted ? 0 : f.audioVolume);
               const last2 = trailBuf[trailBuf.length - 1];
               if (!last2 || Math.hypot(tel.lat - last2[0], tel.lon - last2[1]) > 1e-5) { // skip near-duplicate points (parked on the ground)
                 trailBuf.push([tel.lat, tel.lon]);
@@ -500,6 +751,8 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
                 setTrail(trailBuf.slice());
               }
             }
+            paintReadouts(model.root, { speed: tel.speed, alt: tel.altitudeAgl, vertical: tel.verticalSpeed, throttle: tel.throttle, fuel: tel.fuelFraction, heat: Math.min(1, tel.heatFlux / 6e5), hull: 1 - Math.min(1, hullHeat), mode: life.stage !== 'fly' ? 'parked' : landing ? 'landing' : driving ? 'ascent' : 'flight' });
+            if (tel.altitudeMsl > 80_000 && life.stage === 'fly') { const om = geo.EARTH.omega, p = state.pos, v = state.vel; setGlobe({ pos: [p.x, p.y, p.z], vel: [v.x - om * p.y, v.y + om * p.x, v.z], mu: geo.EARTH.mu, radius: geo.EARTH.R, name: 'Earth', sun: [...sunE] }); } else setGlobe(null);
             setHud({ hullHeat,
               lat: rd(tel.lat, 4), lon: rd(tel.lon, 4), msl: tel.altitudeMsl, agl: tel.altitudeAgl, speed: tel.speed, vs: tel.verticalSpeed, heading: tel.heading, mach: tel.mach,
               fuel: tel.fuelFraction, mass: tel.mass, pressure: tel.air.pressure / 1000, temperature: tel.air.temperature - 273.15, q: tel.q / 1000, heat: tel.heatFlux / 1e4, sunElev,
@@ -514,10 +767,11 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
         setReady(true);
         (window as unknown as { __earth?: unknown }).__earth = { state, manager, buildings, traffic, model, teleport, get lit() { return lit; } };
         cleanup = () => {
+          remember(); window.removeEventListener('pagehide', remember); window.removeEventListener('beforeunload', remember);
           cancelAnimationFrame(raf); fx.dispose(); ro.disconnect(); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur);
           window.removeEventListener('pointerdown', resumeAudio); window.removeEventListener('keydown', resumeAudio);
           actions.current = null; delete (window as unknown as { __earth?: unknown }).__earth;
-          model.dispose(); dust.dispose(); traffic.dispose(); buildings.dispose(); manager.dispose(); sky.dispose(); renderer.dispose(); canvas.remove(); audio.dispose();
+          stopLook(); opsAct.current = null; ops.dispose(); window.clearTimeout(noteTimer); life.dispose(); lifeRef.current = null; model.dispose(); coneGeo.dispose(); coneMat.dispose(); district?.kit.dispose(); dust.dispose(); traffic.dispose(); buildings.dispose(); manager.dispose(); sky.dispose(); renderer.dispose(); canvas.remove(); audio.dispose();
         };
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Earth could not start on this device.');
@@ -566,7 +820,23 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
       {!ready && !error && <Flex position="absolute" inset={0} align="center" justify="center" pointerEvents="none" bg="#0a0d14"><Text color="content.muted">Spinning up the planet…</Text></Flex>}
       {view === 'first' && <Box position="absolute" inset={0} pointerEvents="none" boxShadow="inset 0 0 160px 40px rgba(0,0,0,0.35)" />}
 
-      {!hideUi && !photoMode && ready && (
+      {lifeView.stage !== 'fly' && <>
+        <Box position="absolute" top={2} left={2} zIndex={6}><Box className="holo" px={3} py={2} borderRadius="lg" fontSize="sm" data-testid="on-foot">
+          <Text className="holo-text" fontWeight={800}>{lifeView.stage === 'vault' ? 'The Vault' : lifeView.stage === 'lift' ? 'Going up' : 'On foot'}</Text>
+          <Text fontSize="xs" opacity={0.75}>{lifeView.stage === 'lift' ? 'Ride the lift to the surface' : 'WASD move · drag or arrows look · E use · Shift run'}</Text>
+        </Box></Box>
+        {!lifeView.ready && <Text position="absolute" top="45%" left="50%" transform="translateX(-50%)" className="holo-text">Waking up…</Text>}
+        {lifeView.prompt && !panel && <Button className="holo-btn" position="absolute" bottom="14%" left="50%" transform="translateX(-50%)" onClick={() => useRefAct.current()} data-testid="foot-prompt">E · {lifeView.prompt}</Button>}
+      </>}
+      {guide && <Box position="absolute" bottom="15%" left="50%" transform="translateX(-50%)" pointerEvents="none" zIndex={6} data-testid="landing-guide"><Box className="holo" px={3} py={1} borderRadius="full" fontSize="sm" whiteSpace="nowrap" color={guide.vUp < -Math.max(4, guide.agl * 0.2) ? 'orange.300' : 'green.200'}>{guide.landing ? 'AUTO LAND · ' : ''}height {Math.max(0, guide.agl).toFixed(0)} m · {guide.vUp < -0.3 ? `down ${(-guide.vUp).toFixed(1)}` : guide.vUp > 0.3 ? `up ${guide.vUp.toFixed(1)}` : 'holding'} m/s{guide.landing ? '' : ' · L lands for you'}</Box></Box>}
+      {climb && <Box position="absolute" bottom="15%" left="50%" transform="translateX(-50%)" pointerEvents="none" zIndex={6} data-testid="climb-strip"><Box className="holo" px={3} py={1} borderRadius="full" fontSize="sm" whiteSpace="nowrap">{climb.phase === 'orbit' ? 'IN ORBIT' : climb.phase === 'climb' ? 'CLIMBING' : climb.phase === 'insertion' ? 'TURNING INTO ORBIT' : climb.phase === 'braking' ? 'SLOWING' : 'CRUISING'} · {(climb.alt / 1000).toFixed(1)} km · {(climb.speed / 1000).toFixed(2)} km/s{climb.toOrbit > 0 && climb.phase !== 'braking' && climb.phase !== 'cruise' ? ` · orbit in ${Math.floor(climb.toOrbit / 60)}:${String(Math.floor(climb.toOrbit % 60)).padStart(2, '0')}` : climb.phase === 'orbit' ? ' · J to jump · hold ↓ to head down' : ''}</Box></Box>}
+      {holo && <HoloMap ship={() => actions.current!.holo()} onJump={(id) => quantum.current(id)} onClose={() => setHolo(false)} />}
+      {ready && !photoMode && <JunoBar scene="earth" state={juno} onJump={(id) => quantum.current(id)} moments={() => actions.current?.moments() ?? []} top="56px" />}
+      {opsView && !holo && !photoMode && opsAct.current && <OpsPanel v={opsView} a={opsAct.current} />}
+      {qMenu && <QuantumMenu onJump={(id) => quantum.current(id)} onClose={() => setQMenu(false)} />}
+      {lifeNote && <Box position="absolute" bottom="22%" left="50%" transform="translateX(-50%)" pointerEvents="none" role="status" zIndex={6}><Box className="holo" px={3} py={1} borderRadius="full" fontSize="sm" whiteSpace="nowrap">{lifeNote}</Box></Box>}
+      {panel && <Box position="absolute" top="6%" bottom="6%" left="8%" right="8%" overflow="auto" bg="rgba(11,8,24,0.9)" borderRadius="14px" border="1px solid rgba(110,220,255,.45)" zIndex={25} data-testid="base-panel"><Terminal initialTab={panel} onBack={() => setPanel(null)} onFly={() => setPanel(null)} /></Box>}
+      {!hideUi && !photoMode && ready && lifeView.stage === 'fly' && (
         <>
           {warnings.length > 0 && (
             <Flex position="absolute" top={3} left="50%" transform="translateX(-50%)" direction="column" align="center" gap={1} pointerEvents="none" zIndex={5} data-testid="earth-warnings">
@@ -581,7 +851,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
           )}
           <Flex position="absolute" top={3} left={3} direction="column" align="start" gap={2} maxW="calc(100% - 64px)" pointerEvents="none">
             <HStack spacing={2} wrap="wrap" align="start" opacity={awake ? 1 : 0} pointerEvents={awake ? 'auto' : 'none'} transition="opacity 0.4s" _focusWithin={{ opacity: 1, pointerEvents: 'auto' }} data-testid="earth-toolbar">
-            <Button size="sm" variant="glass" leftIcon={<FiArrowLeft aria-hidden="true" />} onClick={onBack}>Hangar</Button>
+            {!immersive && <Button size="sm" variant="glass" leftIcon={<FiArrowLeft aria-hidden="true" />} onClick={onBack}>Hangar</Button>}
             <Button size="sm" variant="glass" leftIcon={<FiPause aria-hidden="true" />} onClick={() => setPaused(true)} aria-label="Pause">{isTouch ? '' : 'Pause (Esc)'}</Button>
             {!isTouch && <Button size="xs" variant={packUpdate === 'available' ? 'solid' : 'glass'} colorScheme={packUpdate === 'available' ? 'green' : undefined} isLoading={packUpdate === 'checking'} onClick={() => (packUpdate === 'available' ? window.location.reload() : void checkForUpdates())} data-testid="pack-update-button">
               {packUpdate === 'available' ? 'Offline world updated – reload' : packUpdate === 'current' ? 'Offline world up to date' : 'Check for offline updates'}
@@ -592,14 +862,14 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
             </Flex>}
             <Button size="sm" variant={hud?.flight ? 'solid' : 'glass'} colorScheme={hud?.flight ? 'orange' : undefined} aria-pressed={!!hud?.flight} onClick={() => actions.current?.flightMode()} data-testid="mode-button">{hud?.flight ? 'Flight mode' : 'Hover mode'}{isTouch ? '' : ' (C)'}</Button>
             {hud && (hud.warpMax > 1 || hud.warp > 1) && <Button size="sm" variant={hud.warp > 1 ? 'solid' : 'glass'} colorScheme={hud.warp > 1 ? 'purple' : undefined} onClick={() => actions.current?.warp(1)} aria-label={`Time warp, now ×${hud.warp}`} data-testid="warp-button">Warp ×{hud.warp}{isTouch ? '' : ' (. ,)'}</Button>}
-            <Flex {...glass} px={2} py={1} gap={2} align="center">
+            {!immersive && <Flex {...glass} px={2} py={1} gap={2} align="center">
               <Select size="xs" w="210px" value={placeId} onChange={(e) => goPlace(e.target.value)} aria-label="Start from a place" data-testid="earth-place">
                 {PLACES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
               {!isTouch && <Input size="xs" w="150px" placeholder="lat, lon" value={coords} onChange={(e) => setCoords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') goCoords(); }} aria-label="Go to latitude, longitude" aria-invalid={!!coordError} data-testid="earth-coords" />}
               {!isTouch && <Button size="xs" onClick={goCoords}>Go</Button>}
               {!isTouch && <PlaceSearch glass={glass} onSelect={(la, lo) => actions.current?.teleport(la, lo, 0)} />}
-            </Flex>
+            </Flex>}
           </HStack>
             {coordError && <Text fontSize="xs" color="red.300" role="alert">{coordError}</Text>}
             <Flex direction="column" gap={1} pointerEvents="none" maxW={isTouch ? '240px' : '320px'} fontSize={isTouch ? '10px' : undefined}>
@@ -620,11 +890,18 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
 
           {!isTouch && helpOpen && inputKind === 'keys' && <Box {...glass} position="absolute" top={{ base: '130px', md: '56px' }} right={3} p={3} maxW="260px" fontSize="xs" color="content.secondary" data-testid="earth-help">
             <Text fontWeight={700} color="content.primary" mb={1}>Controls</Text>
+            {settings.simpleControls ? <>
+              <Text><b>W</b> go · <b>S</b> slow and stop · <b>A D</b> turn</Text>
+              <Text><b>Space</b> up · <b>Shift</b> down (gentle near the ground)</Text>
+              <Text><b>L</b> land for me · <b>J</b> quantum jump anywhere</Text>
+              <Text>Let go and the ship stops and holds its height.</Text>
+              <Text mt={1} opacity={0.7}><b>Q E</b> sidestep · <b>↑ ↓</b> tilt · <b>V</b> view · <b>R</b> back to takeoff · <b>I</b> hide</Text>
+            </> : <>
             <Text><b>Space / Shift</b> climb / descend (airbrake in flight) · <b>W S</b> thrust / retro (throttle lever in flight) · <b>A D</b> strafe</Text>
-            <Text><b>Q E</b> yaw · <b>↑ ↓</b> pitch · <b>← →</b> roll</Text>
-            <Text><b>C</b> hover ⇄ flight mode · <b>V</b> view · <b>H</b> assist · <b>R</b> back to takeoff · <b>I</b> hide</Text>
+            <Text><b>Q E</b> yaw · <b>↑ ↓</b> pitch · <b>← →</b> roll · <b>L</b> land · <b>J</b> quantum jump</Text>
+            <Text><b>C</b> hover ⇄ flight mode · <b>V</b> view · <b>H</b> assist · <b>R</b> back to takeoff · <b>I</b> hide</Text></>}
             <Text><b>. ,</b> time warp (out of the thick air) · <b>[ ]</b> time of day ∓1 h (<b>Shift</b> ∓6 h)</Text>
-            <Text mt={1}>Controller: sticks fly, R2/L2 climb/descend, {buttonName('triangle', 'playstation')} view, {buttonName('cross', 'playstation')} flight mode, {buttonName('circle', 'playstation')} back.</Text>
+            <Text mt={1}>Controller: left stick steers (hover: up/down climbs), right stick looks around, R2 thrust, L2 reverse, L1/R1 roll (strafe in hover) · D-pad down hover ⇄ flight mode, up hide HUD, left/right time warp · {buttonName('cross', 'playstation')} use / hover assist · {buttonName('circle', 'playstation')} autopilot / get out · {buttonName('square', 'playstation')} land for me · {buttonName('triangle', 'playstation')} view · L1+{buttonName('square', 'playstation')} lift down to the Vault · Share map · Options pause · L3 minimap · R3 photo · L1+Options Band.</Text>
             <Flex gap={3} mt={2} wrap="wrap">
               <Checkbox size="sm" isChecked={hoverAssist} onChange={(e) => setHoverAssist(e.target.checked)}>Hover assist</Checkbox>
               <Checkbox size="sm" isChecked={levelAssist} onChange={(e) => setLevelAssist(e.target.checked)}>Level assist</Checkbox>
@@ -645,7 +922,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
             </Flex>
           )}
           <Flex position="absolute" left={3} right={3} bottom={isTouch ? 'auto' : 3} top={isTouch ? '54px' : 'auto'} direction="column" align="center" gap={2} pointerEvents="none" fontSize={isTouch ? 'xs' : undefined}>
-            {hud && hud.msl > 20_000 && (
+            {hud && hud.msl > 20_000 && !climb && (
               <Flex {...glass} px={4} py={1} gap={4} wrap="wrap" justify="center" fontFamily="mono" fontSize="sm" data-testid="earth-orbit">
                 <Text>V <b>{fmt(hud.vOrb / 1000, 2)}</b> km/s <Text as="span" color="content.muted">(orbital {fmt(hud.vCirc / 1000, 2)})</Text></Text>
                 <Text>AP <b>{hud.ap === null ? 'escape' : fmt(hud.ap / 1000)}</b>{hud.ap === null ? '' : ' km'}</Text>
@@ -696,8 +973,10 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
               </Flex>
             )}
           </Flex>
+          {globe && !photoMode && <Box position="fixed" right="8px" bottom="72px" zIndex={5} pointerEvents="none" data-testid="orbit-globe"><OrbitGlobe d={globe} /></Box>}
+          {hud && lifeView.stage === 'fly' && hud.flight && !photoMode && <Box position="fixed" bottom="44px" left="8px" zIndex={5} style={{ transform: 'scale(0.72)', transformOrigin: 'bottom left', pointerEvents: 'none' }}><ArcGauges d={{ speed: hud.speed, throttle: hud.throttle, fuel: hud.fuel, heat: Math.min(1, hud.heat / 60), hull: 1 - Math.min(1, hud.hullHeat), shield: 1, warp: hud.warp, mode: climb ? 'ascent' : 'flight' }} /></Box>}
           {hud && <Box position="fixed" top="8px" left="50%" zIndex={8} style={{ transform: 'translateX(-50%)', pointerEvents: 'none' }}><CompassTape heading={hud.heading} /></Box>}
-          {minimapOn && hud && <Minimap lat={hud.lat} lon={hud.lon} heading={hud.heading} agl={hud.agl} glass={glass} trail={trail} onSelectPlace={(la, lo) => actions.current?.teleport(la, lo, 0)} />}
+          {minimapOn && hud && <Minimap lat={hud.lat} lon={hud.lon} heading={hud.heading} agl={hud.agl} glass={glass} trail={trail} onSelectPlace={immersive ? () => {} : (la, lo) => actions.current?.teleport(la, lo, 0)} />}
         </>
       )}
       {crashInfo && ready && (
@@ -708,6 +987,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
               Touchdown at {fmt(crashInfo.speed, 1)} m/s exceeded the gear&apos;s rated {fmt(crashInfo.maxVz, 1)} m/s sink rate.
             </Text>
             <Button onClick={dismissCrash} autoFocus>Back to takeoff</Button>
+            <Button ml={2} variant="ghost" onClick={() => actions.current?.rewind()} data-testid="earth-rewind">Go back 10 seconds</Button>
           </Box>
         </Flex>
       )}
@@ -773,7 +1053,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
               </Box>
               <Button variant="outline" onClick={() => { setPaused(false); setPhotoMode(true); setPhotoFov(0); }}>Photo mode</Button>
               <Button variant="outline" onClick={openLogbook}>Logbook</Button>
-              <Button variant="outline" onClick={onBack}>Exit to hangar</Button>
+              {!immersive && <Button variant="outline" onClick={onBack}>Exit to hangar</Button>}
             </Stack>
             <Text fontSize="xs" color="content.muted">Esc to resume · the ship holds its position while paused</Text>
           </Box>

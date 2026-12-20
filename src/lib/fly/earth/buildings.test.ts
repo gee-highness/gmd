@@ -87,3 +87,28 @@ describe('extrusion', () => {
 	});
 	it('empty input gives an empty mesh', () => { const e = extrudeBuildings([], cell, () => 0); expect(e.triangles).toBe(0); });
 });
+
+describe('a clear zone round every lift', () => {
+	const square = (lat: number, lon: number, half: number): [number, number][] => { const dy = half / 110574, dx = half / (111320 * Math.cos((lat * Math.PI) / 180)); return [[lon - dx, lat - dy], [lon + dx, lat - dy], [lon + dx, lat + dy], [lon - dx, lat + dy]]; };
+	it('catches outlines that come close, cross or surround the lift, and leaves distant ones', async () => {
+		const { footprintWithin, LIFT_CLEAR_M } = await import('./buildingsLayer');
+		const at = (east: number, half: number) => square(47, 8 + east / (111320 * Math.cos((47 * Math.PI) / 180)), half);
+		expect(footprintWithin(at(0, 1000), 47, 8, LIFT_CLEAR_M)).toBe(true); // surrounds the lift
+		expect(footprintWithin(at(300, 80), 47, 8, LIFT_CLEAR_M)).toBe(true); // its near wall is 220 m out
+		expect(footprintWithin(at(400, 80), 47, 8, LIFT_CLEAR_M)).toBe(false);
+	});
+	it('builds nothing solid inside the zone', async () => {
+		const { BuildingsLayer, footprintWithin } = await import('./buildingsLayer');
+		const { ResourceTracker } = await import('../stream');
+		const { cellOf } = await import('./buildings');
+		const { proceduralFootprints } = await import('./future/procCity');
+		const cell = cellOf(47.37, 8.54), all = proceduralFootprints(cell, { fill: true, isLand: () => true });
+		const near = all.filter((f) => footprintWithin(f.ring, 47.37, 8.54, 245)).length;
+		expect(near).toBeGreaterThan(0);
+		const layer = new BuildingsLayer({ fetchJson: () => new Promise(() => {}) }, new ResourceTracker(), () => 100, 16);
+		layer.keepOut([[47.37, 8.54]], 245);
+		const rec = { cell, key: 'k', state: 'idle', retryAt: 0, lastUsed: 0, buildings: 0, estimated: 0 };
+		(layer as unknown as { build(r: unknown, m: unknown[]): void }).build(rec, []);
+		expect(rec.estimated).toBeLessThanOrEqual(all.length - near);
+	});
+});

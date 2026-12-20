@@ -17,6 +17,8 @@ export interface SelectOptions {
 	viewportHeight: number;
 	/** Pixel tolerance τ: 2 (high), 4 (low). */
 	tolerance?: number;
+	/** Five distance bands (under 2 km, 10 km, 40 km, 150 km, beyond) loosen the tolerance by 1, 1.3, 1.8, 2.6, 4: far ground is drawn with fewer, coarser tiles. */
+	distanceLod?: boolean;
 	minZoom?: number;
 	maxZoom?: number;
 	/** Safety cap on the selected set; τ is raised until it fits. */
@@ -65,6 +67,11 @@ function aboveHorizon(cam: Vec3, center: Vec3, radius: number): boolean {
 	return theta <= horizon + mountains + ang;
 }
 
+const LOD_TAU = [1, 1.3, 1.8, 2.6, 4] as const;
+/** How far above the reference surface a world's ground is drawn (space/bodyLayer.ts raises it to keep heights positive): the selector must test
+ *  visibility and distance where the ground really is, or it drops the tiles under the ship. 0 for the Earth. */
+let groundLift = 0;
+export const setGroundLift = (metres: number) => { groundLift = metres; };
 export function selectTiles(opts: SelectOptions): SelectedTile[] {
 	const { camera, fov, viewportHeight } = opts;
 	const minZ = opts.minZoom ?? 3, maxZ = opts.maxZoom ?? 14, maxTiles = opts.maxTiles ?? 700;
@@ -73,13 +80,13 @@ export function selectTiles(opts: SelectOptions): SelectedTile[] {
 	for (let attempt = 0; attempt < 8; attempt++) {
 		const out: SelectedTile[] = [];
 		const visit = (id: TileId) => {
-			const { center, radius } = tileSphere(id);
+			const ts = tileSphere(id), radius = ts.radius, k0 = groundLift ? 1 + groundLift / Math.hypot(ts.center[0], ts.center[1], ts.center[2]) : 1, center: Vec3 = groundLift ? [ts.center[0] * k0, ts.center[1] * k0, ts.center[2] * k0] : ts.center;
 			if (!opts.noHorizonCull && !aboveHorizon(camera, center, radius)) return;
 			if (opts.inView && !opts.inView(center, radius)) return;
 			const dist = Math.max(1, Math.hypot(center[0] - camera[0], center[1] - camera[1], center[2] - camera[2]) - radius);
 			const err = (ERROR_FACTOR * tileSpanEquator(id.z)) / GRID;
 			const px = (err * k) / dist;
-			if (id.z < minZ || (id.z < maxZ && px > tau)) {
+			if (id.z < minZ || (id.z < maxZ && px > (opts.distanceLod ? tau * LOD_TAU[dist < 2e3 ? 0 : dist < 1e4 ? 1 : dist < 4e4 ? 2 : dist < 1.5e5 ? 3 : 4]! : tau))) {
 				for (const c of childrenOf(id)) visit(c);
 			} else out.push({ id, center, radius, distance: dist });
 			if (out.length > maxTiles * 4) return; // runaway guard; the retry raises τ

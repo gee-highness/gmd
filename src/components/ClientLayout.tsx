@@ -20,7 +20,7 @@ export default function ClientLayout({
   footerProjects?: FooterProject[];
 }) {
   const pathname = usePathname();
-  const bare = BARE_ROUTES.includes(pathname);
+  const bare = BARE_ROUTES.includes(pathname) || pathname === '/fly/designs';
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 

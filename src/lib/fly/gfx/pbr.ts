@@ -150,12 +150,14 @@ export function sharedTextures(THREE: typeof T, kind: SurfaceKind, o: SurfaceOpt
 	const key = `${kind}:${o.size ?? 256}:${o.seed ?? 1}:${o.tint ?? ''}:${o.repeat ?? 1}`; let t = m.get(key);
 	if (!t) { t = toTextures(THREE, makeSurface(kind, o), o.repeat ?? 1); m.set(key, t); } return t;
 }
+import { deTile } from './detile';
 type PbrOpts = SurfaceOpts & { repeat?: number; color?: number; normalScale?: number; envMapIntensity?: number; params?: T.MeshStandardMaterialParameters };
 /** A ready MeshStandardMaterial for a surface kind (textures are shared; disposing the handle frees only the material). */
 export function pbrMaterial(THREE: typeof T, kind: SurfaceKind, o: PbrOpts = {}): { material: T.MeshStandardMaterial; dispose(): void } {
 	const tx = sharedTextures(THREE, kind, o);
 	const material = new THREE.MeshStandardMaterial({ map: tx.map, normalMap: tx.normalMap, roughnessMap: tx.roughnessMap, roughness: 1, metalness: tx.metalness, color: o.color ?? 0xffffff, envMapIntensity: o.envMapIntensity ?? 1, ...o.params });
 	material.normalScale.setScalar(o.normalScale ?? 1);
+	if (!o.params?.transparent) deTile(THREE, material, { macro: kind !== 'hazard' && kind !== 'hullPanel' }); /* no visible grid: every tile is offset and flipped, and blended with its neighbours */
 	return { material, dispose() { material.dispose(); } };
 }
 

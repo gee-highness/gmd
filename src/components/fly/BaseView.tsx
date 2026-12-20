@@ -2,11 +2,13 @@
 // src/components/fly/BaseView.tsx
 // First-person walk through the Vault base (docs/fly/23): WASD/arrows + drag to look (touch: left half moves, right half looks),
 // collision from base/layout.ts, E / tap prompt to use a screen (opens the Terminal at that tab), launch console starts the yard sequence.
+import { createGovernor, perfStage } from '@/lib/fly/perf/governor';
 import { gfx } from '@/lib/fly/menu/settings';
 import { Box, Button, Text } from '@chakra-ui/react';
 import { useEffect, useRef, useState } from 'react';
 import { EYE, GANTRY, SPAWN, moveWithCollision, roomAt, roomById, screenAt, type Screen } from '@/lib/fly/base/layout';
 import { loadGame } from '@/lib/fly/game/store';
+import { usePadFrames } from '@/components/input/usePad';
 import { setupLook, type EnvHandle } from '@/lib/fly/gfx/env';
 import { buildBase, type BaseScene } from './baseScene';
 import Terminal from './Terminal';
@@ -14,6 +16,8 @@ import Terminal from './Terminal';
 export default function BaseView({ onBack, onLaunch }: { onBack: () => void; onLaunch: () => void }) {
   const host = useRef<HTMLDivElement>(null), use = useRef<() => void>(() => {});
   const [prompt, setPrompt] = useState<Screen | null>(null), [room, setRoom] = useState('Bay gallery'), [panel, setPanel] = useState<string | null>(null), [ready, setReady] = useState(false);
+  const pad = useRef({ fwd: 0, side: 0, turn: 0, look: 0 });
+  usePadFrames(({ pad: p, pressed }) => { pad.current = { fwd: -p.ly, side: p.lx, turn: p.rx, look: -p.ry }; for (const b of pressed) { if (b === 'cross') use.current(); else if (b === 'circle') { setPanel(null); } } });
   const panelRef = useRef<string | null>(null); panelRef.current = panel;
   const [rev, setRev] = useState(0); // bumps when the chosen ship changes (Band: Launch with this / a called ship arrives), rebuilding the scene with the new ship on the elevator
   useEffect(() => { const h = () => setRev((n) => n + 1); window.addEventListener('fly:shipChanged', h); return () => window.removeEventListener('fly:shipChanged', h); }, []);
@@ -21,7 +25,7 @@ export default function BaseView({ onBack, onLaunch }: { onBack: () => void; onL
     const el = host.current!; let alive = true, dispose = () => {};
     (async () => {
       const THREE = await import('three'); if (!alive) return;
-      const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(gfx(window.devicePixelRatio).pr); el.appendChild(renderer.domElement);
+      const renderer = new THREE.WebGLRenderer({ antialias: perfStage() < 1 }); renderer.setPixelRatio(gfx(window.devicePixelRatio).pr); el.appendChild(renderer.domElement);
       const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0818); scene.fog = new THREE.Fog(0x0b0818, 40, 400);
       const cam = new THREE.PerspectiveCamera(72, 1, 0.05, 1500); let envH: EnvHandle | null = null;
       void setupLook(THREE, renderer, scene, { intensity: 0.35, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
@@ -36,14 +40,17 @@ export default function BaseView({ onBack, onLaunch }: { onBack: () => void; onL
       const pu = (e: PointerEvent) => { if (stick?.id === e.pointerId) stick = null; if (drag?.id === e.pointerId) drag = null; };
       cv.addEventListener('pointerdown', pd); cv.addEventListener('pointermove', pm); cv.addEventListener('pointerup', pu); cv.addEventListener('pointercancel', pu);
       use.current = () => { if (!cur) return; if (cur.opens === 'launch') onLaunch(); else setPanel(cur.opens); };
-      const resize = () => { renderer.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix(); }; const ro = new ResizeObserver(resize); ro.observe(el); resize();
+      const gov = createGovernor(renderer, { fit: () => resize(), name: 'hall' }); const resize = () => { renderer.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix(); }; const ro = new ResizeObserver(resize); ro.observe(el); resize();
+      // footsteps: a short filtered thud, duller in carpeted quarters, ringing on the gantry plate
+      let audio: AudioContext | null = null; const step = () => { try { audio ??= new AudioContext(); const where = roomAt(x, z), o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(where === 'gantry' || where === 'bay' ? 150 : 90, audio.currentTime); o.frequency.exponentialRampToValueAtTime(40, audio.currentTime + 0.09); g.gain.setValueAtTime(0.05, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.0008, audio.currentTime + 0.1); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.11); } catch { /* no audio */ } };
       let raf = 0; const loop = (now: number) => {
-        raf = requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+        raf = requestAnimationFrame(loop); gov.frame(now); const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
         if (!panelRef.current) {
-          const turn = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0); yaw += turn * 1.8 * dt; pitch = Math.max(-1.1, Math.min(1.1, pitch + ((keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0)) * 1.2 * dt));
-          let fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), side = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0); if (stick) { fwd -= Math.max(-1, Math.min(1, stick.dy)); side += Math.max(-1, Math.min(1, stick.dx)); }
+          const gp = pad.current, dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v); pitch = Math.max(-1.1, Math.min(1.1, pitch + dz(gp.look) * 1.6 * dt));
+          const turn = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0) + dz(gp.turn) * 1.3; yaw += turn * 1.8 * dt; pitch = Math.max(-1.1, Math.min(1.1, pitch + ((keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0)) * 1.2 * dt));
+          let fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), side = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0); fwd += dz(gp.fwd); side += dz(gp.side); if (stick) { fwd -= Math.max(-1, Math.min(1, stick.dy)); side += Math.max(-1, Math.min(1, stick.dx)); }
           const len = Math.hypot(fwd, side); if (len > 1) { fwd /= len; side /= len; } const sp = (keys.has('shift') ? 4.2 : 2.4) * dt, fx = Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = Math.sin(yaw);
-          if (len > 0.05) { [x, z] = moveWithCollision(x, z, (fx * fwd + rx * side) * sp, (fz * fwd + rz * side) * sp); bob += dt * 8 * Math.min(1, len); }
+          if (len > 0.05) { [x, z] = moveWithCollision(x, z, (fx * fwd + rx * side) * sp, (fz * fwd + rz * side) * sp); const was = Math.floor(bob / Math.PI); bob += dt * 8 * Math.min(1, len); if (Math.floor(bob / Math.PI) !== was) step(); }
         }
         const s = screenAt(x, z, yaw); if (s?.id !== cur?.id) { cur = s; setPrompt(s); } const rm = roomAt(x, z), nm = rm === 'gantry' ? 'Lift gantry' : rm ? roomById(rm).name : ''; if (nm && nm !== curRoom) { curRoom = nm; setRoom(nm); }
         base.update({ t, x, z, bay: 1, near: cur?.id ?? null });

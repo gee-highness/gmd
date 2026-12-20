@@ -16,7 +16,7 @@ export const DEFAULT_AP: AutopilotOptions = { brake: 0.7, vMax: 3e7, vFloor: 1.5
 /** Target position/velocity in the ship's current reference frame at its time. */
 export function targetState(s: SpaceState, t: Target): { pos: V3; vel: V3; bodyId: RefId } {
 	if (t.kind === 'site') {
-		const site = siteById(t.siteId)!, rel = relState(site.body, s.ref, s.jd), h = site.body === 'Earth' ? 0 : heightAt(site.body, site.lat, site.lon);
+		const site = siteById(t.siteId)!, rel = relState(site.body, s.ref, s.jd), h = heightAt(site.body, site.lat, site.lon);
 		const local = surfacePoint(site.body, s.jd, site.lat, site.lon, h);
 		return { pos: add(rel.pos, local), vel: add(rel.vel, groundVelocityOf(site.body, s.jd, local)), bodyId: site.body };
 	}

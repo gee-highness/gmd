@@ -9,6 +9,7 @@
 // All Web-Mercator XYZ, the same grid as the elevation tiles, so imagery tile (z, x, y) lines up with terrain tile (z, x, y).
 
 import { type TileId, parentOf } from './geo';
+import { LOCAL_CITY_ZOOM, LOCAL_WORLD_ZOOM, localColourUrl, localPhotoUrl } from './localData';
 
 export interface ImageryProvider {
 	id: string;
@@ -16,6 +17,8 @@ export interface ImageryProvider {
 	maxZoom: number;
 	url: (t: TileId) => string;
 	attribution: string;
+	/** most tiles are expected to be missing (a local store of a few places): a miss never switches it off */
+	optional?: boolean;
 }
 
 export const EOX_S2: ImageryProvider = {
@@ -30,7 +33,11 @@ export const GIBS_BLUE_MARBLE: ImageryProvider = {
 	attribution: 'Imagery courtesy NASA EOSDIS Global Imagery Browse Services (GIBS), public domain',
 };
 
-export const DEFAULT_PROVIDERS = [EOX_S2, GIBS_BLUE_MARBLE];
+/** Downloaded tiles on this computer: close-up satellite colour round the home cities, and the whole world from far up. */
+export const LOCAL_PHOTO: ImageryProvider = { id: 'local-photo', name: 'Downloaded city imagery', maxZoom: LOCAL_CITY_ZOOM.photo, url: localPhotoUrl, attribution: EOX_S2.attribution, optional: true };
+export const LOCAL_COLOUR: ImageryProvider = { id: 'local-colour', name: 'Downloaded world imagery', maxZoom: LOCAL_WORLD_ZOOM, url: localColourUrl, attribution: GIBS_BLUE_MARBLE.attribution, optional: true };
+
+export const DEFAULT_PROVIDERS = [LOCAL_PHOTO, EOX_S2, GIBS_BLUE_MARBLE, LOCAL_COLOUR];
 
 /**
  * Place and street names only (transparent background, no basemap underneath): a label *overlay* composited onto the

@@ -86,6 +86,8 @@ export function makeMarket(id: string, opts: { blackMarket?: boolean } = {}): Ma
 		const f = r < 0.2 ? 2 + r * 5 : r > 0.75 ? 0.3 + (r - 0.75) * 0.8 : 1;
 		eq[c.id] = BASE_STOCK * f; stock[c.id] = BASE_STOCK * f;
 	});
+	// the Moon digs ice, helium-3 and regolith and buys in what it cannot grow
+	if (id.startsWith('moon')) for (const [ids, f] of [[['ice', 'helium3', 'regolith', 'glass', 'ceramics'], 4], [['food', 'grain', 'meat', 'produce', 'textiles'], 0.35]] as const) for (const c of ids) if (c in eq) eq[c] = stock[c] = BASE_STOCK * f;
 	return { id, stock, eq, day: 0 };
 }
 

@@ -7,16 +7,18 @@ import { airDensity, bodyById } from '../worlds/bodies';
 import { type RefId, type V3, AU, SUN_MU, add, bodyFrame, childrenOf, cross, dot, groundVelocityOf, helioPos, mulMTV, mulMV, muOf, norm, parentOf, radiusOf, relState, scale, soiRadius, sub, unit } from '../worlds/frames';
 import { J2, j2Accel, srpAccel } from '../physics/forces';
 import { heightAt } from '../worlds/terrain';
+import { earthSample } from '../worlds/earthMap';
 import { EARTH } from '../earth/geo';
+import { type Grade, type Ground, slopeAt, touchdown } from './touchdown';
 
 export const G0 = 9.80665;
 export interface SpaceShip { dryKg: number; fuelKg: number; thrustN: number; ispS: number; /** drag area × coefficient, m² */ cdA: number }
 export interface SpaceState {
 	/** Julian date (UT) of this state */ jd: number; ref: RefId; pos: V3; vel: V3; ship: SpaceShip;
-	/** set while resting on the ground: body-fixed latitude/longitude, degrees */ landed: { lat: number; lon: number } | null;
+	/** set while resting on the ground: body-fixed latitude/longitude, degrees; h is the roof's height when resting on a building */ landed: { lat: number; lon: number; h?: number } | null;
 }
-export type SpaceEvent = { type: 'soi'; from: RefId; to: RefId } | { type: 'landed'; speed: number } | { type: 'crash'; speed: number; cause: 'ground' | 'atmosphere' | 'sun' } | { type: 'liftoff' } | { type: 'out-of-fuel' };
-export interface Command { /** unit thrust direction, ecliptic axes */ dir: V3; throttle: number }
+export type SpaceEvent = { type: 'soi'; from: RefId; to: RefId } | { type: 'landed'; speed: number; grade: Grade; down: number; side: number; slope: number; damage: number; why: string } | { type: 'bounce'; speed: number; damage: number; why: string } | { type: 'crash'; speed: number; cause: 'ground' | 'atmosphere' | 'sun' } | { type: 'liftoff' } | { type: 'out-of-fuel' };
+export interface Command { /** unit thrust direction, ecliptic axes */ dir: V3; throttle: number; /** which way the ship's roof points, for judging a touchdown */ up?: V3 }
 export const NO_COMMAND: Command = { dir: [1, 0, 0], throttle: 0 };
 /** Touchdown faster than this (m/s) destroys the ship. */
 export const CRASH_SPEED = 12;
@@ -45,10 +47,15 @@ export function kepler(mu: number, r0: V3, v0: V3, dt: number): { r: V3; v: V3 }
 export const groundVelocity = (ref: RefId, jd: number, pos: V3): V3 => (ref === 'Sun' ? [0, 0, 0] : groundVelocityOf(ref, jd, pos));
 export interface Surface { lat: number; lon: number; radius: number; terrain: number; alt: number; agl: number; /** velocity relative to the ground, body-fixed axes */ vRel: V3; speed: number; vertical: number }
 /** Where the ship is relative to the surface of its reference body. */
+/** Flat roofs are ground too (the Earth scene's rule): the scene registers the drawn buildings here. Takes degrees and the highest roof to consider
+ *  (metres above the mean radius), so a ship beside a tower is not lifted onto it. */
+let roofQuery: ((latDeg: number, lonDeg: number, maxH: number) => number | null) | null = null;
+export const setRoofQuery = (f: typeof roofQuery) => { roofQuery = f; };
 export function surfaceOf(s: SpaceState): Surface | null {
 	if (s.ref === 'Sun') return null;
 	const m = bodyFrame(s.ref, s.jd), p = mulMTV(m, s.pos), r = norm(p), lat = Math.asin(p[2] / r) * 180 / Math.PI, lon = Math.atan2(p[1], p[0]) * 180 / Math.PI;
-	const R = radiusOf(s.ref), t = s.ref === 'Earth' ? 0 : heightAt(s.ref, lat, lon);
+	const R = radiusOf(s.ref); let t = heightAt(s.ref, lat, lon);
+	if (roofQuery && s.ref === 'Earth') { const roof = roofQuery(lat, lon, r - R + 2); if (roof !== null && roof > t) t = roof; }
 	const vr = sub(s.vel, groundVelocity(s.ref, s.jd, s.pos)), vb = mulMTV(m, vr);
 	return { lat, lon, radius: r, terrain: t, alt: r - R, agl: r - R - t, vRel: vb, speed: norm(vr), vertical: dot(vr, unit(s.pos)) };
 }
@@ -85,6 +92,8 @@ const accelAt = (s: SpaceState, pos: V3, vel: V3, cmd: Command): V3 => {
 	const tmp: SpaceState = { ...s, pos, vel }, m = shipMass(s.ship);
 	let a = add(add(add(gravity(s.ref, pos), oblateAccel(s, pos)), perturbAccel(s, pos, m)), dragAccel(tmp, m));
 	if (cmd.throttle > 0 && s.ship.fuelKg > 0) a = add(a, scale(unit(cmd.dir), (cmd.throttle * s.ship.thrustN) / m));
+	/* Hovering low the ship holds its spot over the ground (the ground itself turns at hundreds of m/s, which would otherwise slide away under you): the sideways drift against the ground is trimmed out by the landing thrusters. */
+	if (s.ref !== 'Sun' && norm(pos) - radiusOf(s.ref) < 12_000) { const sf = surfaceOf(tmp); if (sf && sf.agl < 200 && sf.speed < 60 && sf.agl > 0) { const up = unit(pos), vr = sub(vel, groundVelocity(s.ref, s.jd, pos)), side = sub(vr, scale(up, dot(vr, up))), k = Math.min(1, (200 - sf.agl) / 100); a = sub(a, scale(side, 0.8 * k)); } }
 	return a;
 };
 
@@ -108,13 +117,44 @@ function checkSoi(s: SpaceState): SpaceEvent | null {
 	return null;
 }
 
+/** The ground round a spot, as heights at metres east and north of it (for slopes and finding flat places). */
+export function groundAround(ref: Exclude<RefId, 'Sun'>, lat: number, lon: number): Ground {
+	const perDeg = (radiusOf(ref) * Math.PI) / 180;
+	return (east, north) => (heightAt(ref, lat + north / perDeg, lon + east / (perDeg * Math.max(0.05, Math.cos((lat * Math.PI) / 180)))));
+}
+
+/** The swell's height (m) at a place and time, the same as the Earth scene's (sim/earthflight waveAt); lat and lon in radians. */
+const waveAt = (t: number, lat: number, lon: number): number => 0.28 * Math.sin(t * 0.9 + lon * 9000) + 0.16 * Math.sin(t * 1.7 + lat * 12000 + 1.3) + 0.05 * Math.sin(t * 3.1 + lon * 30000);
+/** Open water on the Earth: the picture says sea and the physics ground is sea level there. */
+export function isWater(ref: RefId, lat: number, lon: number): boolean {
+	if (ref !== 'Earth') return false;
+	const m = earthSample(lat, lon); return !!m && m.land < 0.45 && heightAt('Earth', lat, lon) <= 0.01;
+}
+/** The boat behaviour the Earth scene had: a ship resting on water rides the swell, is pushed by the flat part of its thrust, keeps its keel straight
+ *  (sideways slip dies quickly) and glides on. Returns false when the thrust lifts it clear. Mutates `s` by one step of at most 0.1 s. */
+function boatStep(s: SpaceState, cmd: Command, h: number): boolean {
+	const up = unit(s.pos), mass = shipMass(s.ship), acc = s.ship.fuelKg > 0 ? (cmd.throttle * s.ship.thrustN) / mass : 0, dir = unit(cmd.dir), lift = acc * dot(dir, up), g = norm(gravity('Earth', s.pos));
+	if (lift > g * 1.02) return false;
+	const gv = groundVelocity('Earth', s.jd, s.pos); let rel = sub(s.vel, gv); rel = sub(rel, scale(up, dot(rel, up)));
+	const flat = sub(dir, scale(up, dot(dir, up))), fl = norm(flat);
+	if (acc > 0) { rel = add(rel, scale(flat, acc * h)); const used = ((cmd.throttle * s.ship.thrustN) / (s.ship.ispS * G0)) * h; s.ship.fuelKg = Math.max(0, s.ship.fuelKg - used); }
+	const keel = fl > 0.2 ? scale(flat, 1 / fl) : norm(rel) > 1e-6 ? unit(rel) : [1, 0, 0] as V3, along = dot(rel, keel), across = sub(rel, scale(keel, along));
+	rel = add(scale(keel, along * Math.exp(-0.12 * h)), scale(across, Math.exp(-1.6 * h)));
+	/* the new spot is read in the ground's frame BEFORE time moves on, or the planet's spin would carry the boat ~400 m every second */ const next = add(s.pos, scale(rel, h));
+	const m = bodyFrame('Earth', s.jd), p = mulMTV(m, next), r = norm(p); s.jd += h / 86400; const lat = (Math.asin(p[2] / r) * 180) / Math.PI, lon = (Math.atan2(p[1], p[0]) * 180) / Math.PI;
+	s.pos = surfacePoint('Earth', s.jd, lat, lon, isWater('Earth', lat, lon) ? waveAt(s.jd * 86400, (lat * Math.PI) / 180, (lon * Math.PI) / 180) : heightAt('Earth', lat, lon));
+	s.vel = add(groundVelocity('Earth', s.jd, s.pos), rel); s.landed = { lat, lon };
+	return true;
+}
+
 /** Advance the ship by `dt` seconds (any size: it sub-steps for accuracy, coasts analytically when it can). Returns the events that happened. Mutates `s`. */
 export function stepSpace(s: SpaceState, cmd: Command, dt: number): SpaceEvent[] {
 	const ev: SpaceEvent[] = []; let left = dt;
 	while (left > 1e-9) {
 		if (s.landed && s.ref !== 'Sun') { // resting: ride the rotating ground unless thrust can lift us
+			if (s.ref === 'Earth' && isWater('Earth', s.landed.lat, s.landed.lon)) { const h = Math.min(left, 0.1); if (boatStep(s, cmd, h)) { left -= h; continue; } s.landed = null; ev.push({ type: 'liftoff' }); continue; }
 			const b = s.ref, step = Math.min(left, 30), g = norm(gravity(b, s.pos)), thrusting = cmd.throttle > 0 && s.ship.fuelKg > 0 && (cmd.throttle * s.ship.thrustN) / shipMass(s.ship) > g * 1.02;
-			if (!thrusting) { s.jd += step / 86400; left -= step; const t = heightAt(b, s.landed.lat, s.landed.lon); const h = b === 'Earth' ? 0 : t; s.pos = surfacePoint(b, s.jd, s.landed.lat, s.landed.lon, h); s.vel = groundVelocity(b, s.jd, s.pos); continue; }
+			if (!thrusting) { s.jd += step / 86400; left -= step; const h = s.landed.h ?? heightAt(b, s.landed.lat, s.landed.lon); s.pos = surfacePoint(b, s.jd, s.landed.lat, s.landed.lon, h); s.vel = groundVelocity(b, s.jd, s.pos); continue; }
 			s.landed = null; ev.push({ type: 'liftoff' });
 		}
 		const mass = shipMass(s.ship), burning = cmd.throttle > 0 && s.ship.fuelKg > 0, r = norm(s.pos), sf = s.ref === 'Sun' ? Infinity : r - radiusOf(s.ref);
@@ -142,9 +182,15 @@ export function stepSpace(s: SpaceState, cmd: Command, dt: number): SpaceEvent[]
 			const b = bodyById(s.ref as never);
 			if (!b.landable) { if (airDensity(b, sf2.alt) > 40) { ev.push({ type: 'crash', speed: sf2.speed, cause: 'atmosphere' }); break; } }
 			else if (sf2.agl <= 0) {
-				const v = sf2.speed;
-				if (v > CRASH_SPEED) { ev.push({ type: 'crash', speed: v, cause: 'ground' }); break; }
-				s.landed = { lat: sf2.lat, lon: sf2.lon }; s.pos = surfacePoint(s.ref, s.jd, sf2.lat, sf2.lon, sf2.terrain); s.vel = groundVelocity(s.ref, s.jd, s.pos); ev.push({ type: 'landed', speed: v });
+				const v = sf2.speed, upHere = unit(s.pos), down = Math.max(0, -sf2.vertical), side = Math.sqrt(Math.max(0, v * v - sf2.vertical * sf2.vertical));
+				const onRoof = sf2.terrain > heightAt(s.ref as never, sf2.lat, sf2.lon) + 0.5, slope = onRoof ? 0 : slopeAt(groundAround(s.ref as never, sf2.lat, sf2.lon));
+				const tilt = cmd.up ? (Math.acos(Math.min(1, Math.max(-1, dot(unit(cmd.up), upHere)))) * 180) / Math.PI : 0;
+				const t = touchdown({ down, side, tilt, slope });
+				if (v > CRASH_SPEED || t.grade === 'crash') { ev.push({ type: 'crash', speed: v, cause: 'ground' }); break; }
+				if (t.bounce > 0.4 && down > 2.5) { /* a hard arrival comes back off the ground before it settles */
+					s.pos = surfacePoint(s.ref, s.jd, sf2.lat, sf2.lon, sf2.terrain + 0.05); s.vel = add(groundVelocity(s.ref, s.jd, s.pos), scale(unit(s.pos), t.bounce)); ev.push({ type: 'bounce', speed: v, damage: t.damage, why: t.why }); continue;
+				}
+				s.landed = onRoof ? { lat: sf2.lat, lon: sf2.lon, h: sf2.terrain } : { lat: sf2.lat, lon: sf2.lon }; s.pos = surfacePoint(s.ref, s.jd, sf2.lat, sf2.lon, sf2.terrain); s.vel = groundVelocity(s.ref, s.jd, s.pos); ev.push({ type: 'landed', speed: v, grade: t.grade, down, side, slope, damage: t.damage, why: t.why });
 			}
 		}
 	}

@@ -1,0 +1,13 @@
+{
+  "name": "2185",
+  "short_name": "2185",
+  "description": "2185: fly from your Vault to the Moon, Mars and Pluto without a loading screen.",
+  "start_url": "/fly",
+  "display": "standalone",
+  "background_color": "#05070d",
+  "theme_color": "#05070d",
+  "icons": [
+    { "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

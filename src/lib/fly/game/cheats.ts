@@ -1,5 +1,5 @@
 // src/lib/fly/game/cheats.ts
-// The cheats panel/console: commands mutate a save and flag it `sandbox` so cheated saves never count toward achievements or leaderboards.
+// The cheats panel/console: commands mutate a save. Cheated saves still count (owner's choice): the save is not flagged.
 import { type Reputation, type Wanted, type FactionId, addRep } from './factions';
 
 export interface GameState { credits: number; fuel: number; sandbox: boolean; owned: string[]; rep: Reputation; wanted: Wanted; flags: { godMode: boolean; unlimitedFuel: boolean; unlimitedAmmo: boolean; noHeat: boolean }; day: number; paint: string[] }
@@ -9,7 +9,7 @@ export interface CheatResult { ok: boolean; message: string }
 /** Run a console command like `credits 50000`, `unlock all`, `fuel inf`, `wanted 0`, `rep authority 100`, `day +30`, `god`, `ammo`, `heat`, `paint free`. */
 export function runCheat(s: GameState, line: string): CheatResult {
 	const [cmd, a, b] = line.trim().split(/\s+/); const n = (x?: string) => (x === undefined ? NaN : Number(x));
-	const ok = (message: string): CheatResult => { s.sandbox = true; return { ok: true, message }; };
+	const ok = (message: string): CheatResult => ({ ok: true, message });
 	switch (cmd) {
 		case 'credits': if (!Number.isFinite(n(a))) break; s.credits += n(a); return ok(`Credits ${s.credits}`);
 		case 'unlock': if (a !== 'all') break; s.owned = [...new Set([...s.owned, ...ALL_SHIPS])]; return ok('All ships unlocked');

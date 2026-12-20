@@ -42,6 +42,8 @@ export interface EarthState {
 	throttle: number;
 	/** Horizon-hold: the pitch angle above the local horizon (rad) the nose is held at, or null when the pilot is steering. */
 	pitchHold: number | null;
+	/** The height the wing-borne autopilot is holding, once level. */
+	holdAlt?: number | null;
 	/** What an accelerometer in the cockpit reads, in g: proper acceleration (total acceleration minus true gravity; the
 	 *  tiny Coriolis/centrifugal terms are left in rather than separated out, since they are ≤0.003 g at any speed this
 	 *  ship flies - negligible next to a real 1-5 g maneuver). 1 g at rest on the ground. */
@@ -68,6 +70,8 @@ export interface EarthOptions {
 	spec?: ShipSpec;
 	hoverAssist?: boolean;
 	levelAssist?: boolean;
+	/** Speed the up/down input asks for at full deflection, m/s (default 8). */
+	climbRate?: number;
 	/** Override the air density (kg/m³) — tests only. */
 	rho?: number;
 	/** Switch the rotating-frame terms off — tests only. */
@@ -241,15 +245,19 @@ function substep(s: EarthState, input: import('./flight').FlightInput, dt: numbe
 		if (inp.pitch === 0 && !flight) cmdPitch += -fwd.dot(n) * 1.6;
 	}
 	if (flightAssist) {
-		// Hold the flight path: aim the nose at (flight-path angle + the angle of attack that makes lift equal weight), correcting climb rate.
-		const q = Math.max(1, 0.5 * rho0 * vx * vx);
-		const gamma = Math.asin(Math.max(-1, Math.min(1, vUp0 / Math.max(1, sp))));
-		const alphaTrim = Math.min(0.28, Math.max(0, (m * gLocal * Math.cos(gamma)) / (q * AERO.S * AERO.slope)));
-		// shallow flight returns to level and holds altitude; a deliberate steep climb or dive (> ~17°) holds its flight-path angle
-		const gammaCmd = Math.abs(gamma) < 0.3 ? Math.max(-0.12, Math.min(0.12, -0.04 * vUp0)) : gamma;
+		// Hold the flight path: nose = flight-path angle + the angle of attack that gives the lift wanted. The correction is asked for as a gentle
+		// vertical acceleration (vUp fades over ~3 s) and turned into angle using the real lift slope, so it is as calm at 500 m/s as at 60. A stronger,
+		// speed-blind correction used to overshoot and left the ship bobbing up and down for ever.
+		const q = Math.max(1, 0.5 * rho0 * sp * sp), gamma = gamma0, share = Math.min(1, Math.max(0, 1 - (vx - 25) / 60)); // what the lift engines still carry
+		const level = Math.abs(gamma) < 0.3; // shallow flight returns to level; a deliberate steep climb or dive holds its angle
+		const vh = sp * Math.cos(gamma), radius = s.pos.length(); // at speed the ground curves away: less lift is needed, and the nose must follow it round
+		const lift = (gLocal * Math.cos(gamma) - (vh * vh) / radius) * (1 - share) - (level ? ((vUp0 - (s.holdAlt == null ? 0 : Math.max(-8, Math.min(8, 0.04 * (s.holdAlt - geo.h))))) * (1 - share)) / 3 : 0);
+		if (!level) s.holdAlt = null; else if (s.holdAlt == null && Math.abs(vUp0) < 3) s.holdAlt = geo.h;
+		const alpha = Math.min(0.28, Math.max(-0.1, (m * lift) / (q * (AERO.S * AERO.slope + spec.cdA))));
 		const theta = Math.asin(Math.max(-1, Math.min(1, fwd.dot(n))));
-		cmdPitch = Math.max(-MAX_RATE.pitch, Math.min(MAX_RATE.pitch, 2.5 * (gamma + alphaTrim + 1.5 * (gammaCmd - gamma) - theta)));
+		cmdPitch = Math.max(-MAX_RATE.pitch, Math.min(MAX_RATE.pitch, 2.5 * (gamma + alpha - theta) - vh / radius));
 	}
+	if (!flightAssist) s.holdAlt = null;
 	if (flight && !flightAssist && (opts.levelAssist ?? true)) {
 		// Horizon hold: out of the air (or in a steep climb) the nose keeps the pitch angle it had when the pilot let go, measured from the LOCAL horizon.
 		// Without it the nose, fixed in space, drifts up as the Earth curves away beneath a fast ship and an orbit insertion burn climbs instead of circularising.
@@ -274,12 +282,12 @@ function substep(s: EarthState, input: import('./flight').FlightInput, dt: numbe
 	if (flight && !(opts.hoverAssist ?? true)) {
 		hover = 0; // pure aircraft: no lift engines
 	} else if (flight) {
-		const vzCmd = inp.collective * 8, aCmd = gLocal + 2.2 * (vzCmd - vUp);
+		const vzCmd = inp.collective * (opts.climbRate ?? 8), aCmd = gLocal + 2.2 * (vzCmd - vUp);
 		hover = (blend * (m * aCmd)) / Math.max(0.25, up.dot(n));
 	} else if ((opts.hoverAssist ?? true) && s.landed && inp.collective <= 0.05) {
 		hover = 0; // engines idle on the ground: the weight rests on the gear and no propellant is burned
 	} else if (opts.hoverAssist ?? true) {
-		const vzCmd = inp.collective * 8;
+		const vzCmd = inp.collective * (opts.climbRate ?? 8);
 		const aCmd = gLocal + 2.2 * (vzCmd - vUp);
 		hover = (m * aCmd) / Math.max(0.25, up.dot(n));
 	} else hover = spec.thrust.hover * (0.5 + 0.5 * inp.collective);
@@ -337,6 +345,9 @@ export function groundNormal(lat: number, lon: number, terrain: TerrainQuery, d 
 	return [0, 1, 2].map((i) => (b.east[i] * nx + b.north[i] * ny + b.up[i] * nz) / l) as Vec3;
 }
 
+/** Swell height (m) at a place and time: a gentle roll of a few tenths of a metre. */
+export function waveAt(t: number, lat: number, lon: number): number { return 0.28 * Math.sin(t * 0.9 + lon * 9000) + 0.16 * Math.sin(t * 1.7 + lat * 12000 + 1.3) + 0.05 * Math.sin(t * 3.1 + lon * 30000); }
+
 function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery, spec: ShipSpec, dt: number, m: number, gLocal: number, hover: number, opts: EarthOptions = {}) {
 	const g2 = geoOf(s.pos);
 	let gh = Math.max(0, terrain.height(g2.lat, g2.lon) ?? ground); // the sea surface is solid ground here
@@ -345,6 +356,9 @@ function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery,
 	const roof = opts.solids?.roofAt(g2.lat, g2.lon, g2.h - foot + 1.5) ?? null;
 	const onRoof = roof !== null && roof > gh;
 	if (onRoof) gh = roof!;
+	/* Open water: the ship floats like a boat, riding the swell, with the keel biting sideways and the hull sliding forward. */
+	const water = !onRoof && (terrain.height(g2.lat, g2.lon) ?? ground) < -0.5; /* the sea floor lies below zero */
+	if (water) gh = waveAt(s.time, g2.lat, g2.lon);
 	const clearance = g2.h - (gh + foot);
 	const nUp = new THREE.Vector3(...g2.up);
 	const { up } = axes(s.q);
@@ -356,13 +370,19 @@ function contact(s: EarthState, geo: Geo, ground: number, terrain: TerrainQuery,
 			const vt = s.vel.clone().addScaledVector(nGround, -vn).length();
 			const tilt = (Math.acos(Math.min(1, Math.max(-1, up.dot(nGround)))) * 180) / Math.PI;
 			const bad = Math.max(impact / spec.landing.maxVz, vt / 2.5, tilt / (spec.landing.maxSlopeDeg * 1.2));
-			const kind = !s.gear ? (impact > 1.5 ? 'crash' : 'rough') : bad > 2 ? 'crash' : bad > 1 ? 'rough' : 'landed';
+			const kind = water ? (impact > 30 ? 'crash' : impact > 9 ? 'rough' : 'landed') : !s.gear ? (impact > 1.5 ? 'crash' : 'rough') : bad > 2 ? 'crash' : bad > 1 ? 'rough' : 'landed';
 			const rank = { landed: 0, rough: 1, crash: 2 } as const;
 			if (!s.event || rank[kind] > rank[s.event.kind]) s.event = { kind, speed: impact, time: s.time, cause: onRoof ? 'building' : 'ground' };
 		}
 		s.pos.addScaledVector(nUp, -clearance); // seat the feet on the ground along the vertical
 		if (vn < 0) s.vel.addScaledVector(nGround, -vn * (impact > 2 ? 1.12 : 1)); // remove the normal component (small bounce when hard)
 		// Friction: Coulomb μ ≈ 0.6 (rubber/skid on rock); on steeper slopes the ship slides.
+		if (water) { /* a boat: no sticking, no sliding to a halt on rubber */
+			const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(s.q); fwd.addScaledVector(nUp, -fwd.dot(nUp)); if (fwd.lengthSq() > 1e-6) fwd.normalize();
+			const vh = s.vel.clone().addScaledVector(nUp, -s.vel.dot(nUp)), along = vh.dot(fwd), across = vh.clone().addScaledVector(fwd, -along);
+			s.vel.addScaledVector(across, -Math.min(1, 1.6 * dt)); s.vel.addScaledVector(fwd, -along * Math.min(1, 0.12 * dt)); s.vel.addScaledVector(vh, -Math.min(1, 0.02 * dt) * 0); // keel, hull drag
+			s.landed = s.vel.dot(nUp) <= 0.5 && up.dot(nUp) > 0.5; return;
+		}
 		const mu = 0.6, slopeCos = Math.min(1, Math.max(-1, nGround.dot(nUp)));
 		const vt = s.vel.clone().addScaledVector(nGround, -s.vel.dot(nGround));
 		const sp = vt.length();

@@ -16,6 +16,8 @@ import * as THREE from 'three';
 import { sharedTextures } from '../gfx/pbr';
 import { loft, wingSlab, triangles, type Section } from './loft';
 import { slew, type PodTarget } from './pods';
+import { buildCockpit, buildHullDetail, buildPodDetail, type Detail } from './kestrelDetail';
+import type { ShipControls } from './kit/mech';
 
 export interface KestrelOptions {
 	/** 'physical' uses a transmissive glass bubble (best looking); 'simple' uses cheap transparency for weak GPUs and tests. */
@@ -39,6 +41,8 @@ export interface KestrelModel {
 	/** 1 = legs deployed, 0 = folded. */
 	setGear(e: number): void;
 	setLights(on: boolean): void;
+	/** Stick, rudder and throttle positions for the cockpit's controls; they ease there in `update`. */
+	setControls(c: Partial<ShipControls>): void;
 	/** Hide the pilot's own body and head so they don't block the first-person view. */
 	setFirstPerson(on: boolean): void;
 	update(dt: number): void;
@@ -68,7 +72,7 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		? own(phys({ color: 0xbfe6ff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }, { clearcoat: 1 }))
 		: own(new THREE.MeshPhysicalMaterial({ color: 0xd8f0ff, roughness: 0.02, metalness: 0, transmission: 0.95, thickness: 0.05, ior: 1.45, transparent: true, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
 	const lightMat = (c: number) => own(new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
-	const amberGlow = lightMat(AMBER), screenMat = lightMat(0x2fb6e8);
+	const amberGlow = lightMat(AMBER);
 	const addMesh = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, name: string) => { own(g); const mesh = new THREE.Mesh(g, m); mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
 
 	// Proportions are measured from the Bubbleship reference sheet scaled to 9.5 m nose to tail (1 px ≈ 1.04 cm). Origin: under the gear ball,
@@ -120,6 +124,7 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 	const curtainMats = [makeCurtain(), makeCurtain()]; // [left, right]
 	const podGroups: THREE.Group[] = []; // [left, right]
 	const lifts: { plume: THREE.Mesh }[] = []; // [left, right]
+	const details: Detail[] = [];
 	for (const side of [-1, 1]) {
 		const pod = new THREE.Group(); pod.name = side === 1 ? 'engine-pod-r' : 'engine-pod-l'; podGroups.push(pod); pod.position.set(POD.x, POD.y, side * POD.z); root.add(pod);
 		// The thruster face (honeycomb grille) is the pod's local +X axis; `orient` turns it to point straight DOWN at rest. The pod then pivots about the span axis,
@@ -131,6 +136,7 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		addMesh(body, new THREE.SphereGeometry(POD.r * 1.008, seg, Math.round(seg * 0.35), 0, Math.PI * 2, 0, Math.PI * 0.3), graphite, 'intake-bowl'); // big black front bowl
 		const lipR = POD.r * Math.sin(Math.PI * 0.3);
 		const lip = addMesh(body, new THREE.TorusGeometry(lipR, 0.035, 8, seg * 2), steel, 'intake-ring'); lip.position.y = POD.r * Math.cos(Math.PI * 0.3); lip.rotation.x = Math.PI / 2; lip.castShadow = false;
+		const podDetail = buildPodDetail(THREE, POD.r * 1.004, side); body.add(podDetail.group); details.push(podDetail);
 		// round honeycomb grille on the front pole
 		const grille = addMesh(orient, new THREE.CircleGeometry(0.5, seg), grilleMat, 'intake-grille'); grille.position.set(POD.r * 0.93, 0, 0); grille.rotation.y = Math.PI / 2; grille.castShadow = false;
 		const gring = addMesh(orient, new THREE.TorusGeometry(0.5, 0.03, 8, seg), steel, 'grille-ring'); gring.position.set(POD.r * 0.935, 0, 0); gring.rotation.y = Math.PI / 2; gring.castShadow = false;
@@ -138,6 +144,8 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		const vent = new THREE.Group(); vent.position.set(-POD.r * 0.8, 0, 0); vent.rotation.y = -Math.PI / 2; orient.add(vent);
 		addMesh(vent, new THREE.CircleGeometry(0.58, seg), steel, 'vent-bowl').position.z = -0.01;
 		addMesh(vent, new THREE.ShapeGeometry(star), graphite, 'vent-star').position.z = 0.012;
+		// the exhaust anchor: the thruster face (the honeycomb grille, local +X) of each pod; streams out along the pod's own axis, so it follows the pod's tilt: down to hover, aft to drive
+		const nz = new THREE.Object3D(); nz.name = 'nozzle-main'; nz.position.set(POD.r * 0.98, 0, 0); nz.rotation.y = -Math.PI / 2; orient.add(nz); ((root.userData.nozzles ??= []) as { anchor: THREE.Object3D; r: number; kind: 'main' | 'lift' | 'pod' }[]).push({ anchor: nz, r: 0.45, kind: 'pod' });
 		// the thick neck from the fuselage out to the pod
 		const neck = addMesh(root, new THREE.CylinderGeometry(0.3, 0.3, POD.z - 0.45, 20), ceramic, 'pod-strut'); neck.rotation.x = Math.PI / 2; neck.position.set(POD.x, POD.y, side * (0.45 + (POD.z - 0.45) / 2));
 		// hover downwash: a wide blue-white curtain falling from the thruster face
@@ -174,12 +182,13 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		const back = addMesh(s, new THREE.BoxGeometry(0.12, 0.65, 0.45), graphite, 'seat-back'); back.position.set(-0.23, 0.33, 0); back.rotation.z = -0.15;
 		const body = addMesh(s, new THREE.CapsuleGeometry(0.16, 0.36, 4, 10), own(new THREE.MeshStandardMaterial({ color: 0x3a4658, roughness: 0.9 })), 'crew-body'); body.position.set(0.0, 0.4, 0);
 		const head = addMesh(s, new THREE.SphereGeometry(0.14, 14, 10), own(new THREE.MeshStandardMaterial({ color: 0x4b566a, roughness: 0.6 })), 'crew-head'); head.position.set(0.02, 0.82, 0);
-		if (z > 0) pilotParts.push(body, head);
+		pilotParts.push(body, head); /* from the seat, the stand-in crew are only dark shapes in the way */
 		cockpit.add(s);
 	};
 	seat(0.36); seat(-0.36);
-	const consoleBox = addMesh(cockpit, new THREE.BoxGeometry(0.45, 0.28, 1.3), graphite, 'console'); consoleBox.position.set(0.62, -0.42, 0); consoleBox.rotation.z = 0.35;
-	for (const z of [-0.4, 0, 0.4]) { const scr = addMesh(cockpit, new THREE.PlaneGeometry(0.26, 0.18), screenMat, 'screen'); scr.position.set(0.62 - 0.07, -0.32, z); scr.rotation.set(0, -Math.PI / 2, 0.35); scr.castShadow = false; }
+	const controls = buildCockpit(THREE); cockpit.add(controls.group); details.push(controls);
+	const hull = buildHullDetail(THREE, spineSections, POD); root.add(hull.group); details.push(hull);
+	let held: Partial<ShipControls> = {};
 
 	// ---- tail: a short ring duct (a band 0.36 m deep, ø 1.7 m) at the end of the spine, with a tab above and below ---------------------
 	const ringR = 0.85;
@@ -204,7 +213,7 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
 		return m;
 	};
-	interface Leg { hip: THREE.Group; axis: THREE.Vector3 }
+	interface Leg { hip: THREE.Group; knee: THREE.Group; axis: THREE.Vector3; anchor: THREE.Vector3; pin: THREE.Vector3; barrel: THREE.Mesh; rod: THREE.Mesh }
 	const legHolder = new THREE.Group(); legHolder.name = 'gear'; root.add(legHolder); // the four legs; hidden entirely when retracted
 	const legs: Leg[] = [];
 	const footY = -2.0 - (-0.76); // foot height relative to the hip (hip sits at the ball)
@@ -214,10 +223,14 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		const knee = foot.clone().multiplyScalar(0.46).add(V(fa * 0.1, 0.22, side * 0.25)); // the knee bows up and out
 		strutBetween(hip, V(0, 0, 0), knee, 0.09, ceramic, 'leg-upper');
 		const kg = new THREE.Group(); kg.position.copy(knee); hip.add(kg); addMesh(kg, new THREE.SphereGeometry(0.11, 12, 8), graphite, 'leg-knee');
-		strutBetween(hip, knee, foot, 0.07, steel, 'leg-lower');
-		const pad = addMesh(hip, new THREE.BoxGeometry(0.95, 0.06, 0.26), ceramic, 'leg-pad'); pad.position.set(foot.x, foot.y + 0.03, foot.z);
-		const toe = addMesh(hip, new THREE.BoxGeometry(0.3, 0.06, 0.26), ceramic, 'leg-toe'); toe.position.set(foot.x + fa * 0.55, foot.y + 0.1, foot.z); toe.rotation.z = fa * 0.5; // upturned end
-		legs.push({ hip, axis: foot.clone().normalize().cross(V(0, 1, 0)).normalize() });
+		const shin = foot.clone().sub(knee); // everything below the knee hangs from it and folds with it
+		strutBetween(kg, V(0, 0, 0), shin, 0.07, steel, 'leg-lower');
+		strutBetween(kg, shin.clone().multiplyScalar(0.12).add(V(0, 0.1, 0)), shin.clone().multiplyScalar(0.6).add(V(0, 0.04, 0)), 0.028, graphite, 'leg-hose');
+		const pad = addMesh(kg, new THREE.BoxGeometry(0.95, 0.06, 0.26), ceramic, 'leg-pad'); pad.position.set(shin.x, shin.y + 0.03, shin.z);
+		const toe = addMesh(kg, new THREE.BoxGeometry(0.3, 0.06, 0.26), ceramic, 'leg-toe'); toe.position.set(shin.x + fa * 0.55, shin.y + 0.1, shin.z); toe.rotation.z = fa * 0.5; // upturned end
+		const anchor = V(fa * 0.42, -0.42, side * 0.3), pin = knee.clone().multiplyScalar(0.62), len = hip.position.clone().add(pin).distanceTo(anchor) * 0.66;
+		const ram = (r: number, sign: number, mat: THREE.Material, name: string) => { const g = new THREE.CylinderGeometry(r, r, len, 10); g.translate(0, (sign * len) / 2, 0); return addMesh(legHolder, g, mat, name); };
+		legs.push({ hip, knee: kg, axis: foot.clone().normalize().cross(V(0, 1, 0)).normalize(), anchor, pin, barrel: ram(0.05, 1, graphite, 'leg-ram'), rod: ram(0.028, 1, steel, 'leg-rod') });
 	});
 
 	// ---- running lights -----------------------------------------------------------------------------
@@ -229,6 +242,7 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 	// ---- animation state ------------------------------------------------------------------------------
 	let gear = 1;
 	const tilt = [0, 0], tiltTarget = [0, 0], power = [0, 0], powerTarget = [0, 0]; // [left, right]
+	const tip = new THREE.Vector3(), aim = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 	const apply = () => {
 		for (let i = 0; i < 2; i++) {
 			podGroups[i].rotation.z = -tilt[i]; // positive tilt swings the exhaust (and the downwash curtain) aft
@@ -239,7 +253,13 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		const t = (power[0] + power[1]) / 2;
 		const glow = 0.12 + 2.4 * t; grilleMat.color.setHex(t > 0.02 ? GRILLE_HEX : 0x2a2f36); if (t > 0.02) grilleMat.color.multiplyScalar(glow);
 		// Legs swing up and out of the way as `gear` goes 1 → 0.
-		legs.forEach((l) => l.hip.quaternion.setFromAxisAngle(l.axis, 1.25 * (1 - gear)));
+		legs.forEach((l) => {
+			l.hip.quaternion.setFromAxisAngle(l.axis, 1.25 * (1 - gear)); l.knee.quaternion.setFromAxisAngle(l.axis, -0.9 * (1 - gear));
+			// the ram's barrel is pinned to the fuselage and its rod to the leg, each always pointing at the other's pin
+			tip.copy(l.pin).applyQuaternion(l.hip.quaternion).add(l.hip.position); aim.copy(tip).sub(l.anchor).normalize();
+			l.barrel.position.copy(l.anchor); l.barrel.quaternion.setFromUnitVectors(UP, aim);
+			l.rod.position.copy(tip); l.rod.quaternion.setFromUnitVectors(UP, aim.negate());
+		});
 		legHolder.visible = gear > 0.02; // fully retracted: the legs are tucked away and not drawn
 	};
 	apply();
@@ -252,11 +272,13 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 		setPods(t) { tiltTarget[0] = t.left; tiltTarget[1] = t.right; powerTarget[0] = Math.min(1, Math.max(0, t.thrustLeft)); powerTarget[1] = Math.min(1, Math.max(0, t.thrustRight)); },
 		setGear(e) { gear = Math.min(1, Math.max(0, e)); apply(); },
 		setLights(on) { lightsGroup.visible = on; },
+		setControls(c) { held = c; },
 		setFirstPerson(on) { pilotParts.forEach((o) => { o.visible = !on; }); },
 		update(dt) {
 			// the pods slew toward their targets (about 3 rad/s) and the glow follows a little faster
 			for (let i = 0; i < 2; i++) { tilt[i] = slew(tilt[i], tiltTarget[i], 3.2, dt); power[i] = slew(power[i], powerTarget[i], 5, dt); }
 			apply();
+			details.forEach((d) => d.update(dt, held));
 		},
 		stats() {
 			let tri = 0, meshes = 0; const mats = new Set<THREE.Material>();
@@ -267,6 +289,6 @@ export function buildKestrel(opts: KestrelOptions = {}): KestrelModel {
 			root.traverse((o) => { if (!shown(o)) return; const m = o as THREE.Mesh; if (m.isMesh && m.geometry.type !== 'ConeGeometry' && m.parent?.name !== 'lift-plume') box.expandByObject(m); });
 			return { triangles: tri, meshes, size: box.getSize(new THREE.Vector3()), materials: mats.size };
 		},
-		dispose() { owned.forEach((o) => o.dispose()); },
+		dispose() { owned.forEach((o) => o.dispose()); details.forEach((d) => d.dispose()); },
 	};
 }

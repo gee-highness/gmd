@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('/fly hangar: the Kestrel', () => {
   test('opens without the site header or footer and shows the ship card', async ({ page }) => {
-    await page.goto('/fly');
+    await page.goto('/fly?mode=hangar');
     await expect(page.getByTestId('ship-card')).toContainText('Kestrel', { timeout: 60_000 });
     await expect(page.getByTestId('ship-card')).toContainText('Δv 14.9 km/s');
     await expect(page.getByTestId('ship-card')).toContainText('original bubble-canopy');
@@ -11,7 +11,7 @@ test.describe('/fly hangar: the Kestrel', () => {
   });
 
   test('controls respond and views switch', async ({ page }) => {
-    await page.goto('/fly');
+    await page.goto('/fly?mode=hangar');
     await expect(page.getByTestId('hangar-canvas').locator('canvas')).toBeVisible({ timeout: 60_000 });
     const gear = page.getByRole('checkbox', { name: 'Landing gear' });
     await expect(gear).toBeChecked();
@@ -25,7 +25,7 @@ test.describe('/fly hangar: the Kestrel', () => {
   });
 
   test('Save image downloads kestrel.png', async ({ page }) => {
-    await page.goto('/fly');
+    await page.goto('/fly?mode=hangar');
     await expect(page.getByTestId('hangar-canvas').locator('canvas')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(2500);
     const download = page.waitForEvent('download', { timeout: 30_000 });
@@ -38,7 +38,7 @@ test.describe('/fly arena: first and third person', () => {
   const key = async (page: import('@playwright/test').Page, k: string, ms: number) => { await page.keyboard.down(k); await page.waitForTimeout(ms); await page.keyboard.up(k); };
 
   test('Take it flying opens the arena in third person with the controls and HUD', async ({ page }) => {
-    await page.goto('/fly');
+    await page.goto('/fly?mode=hangar');
     await page.getByTestId('fly-button').click({ timeout: 60_000 });
     await expect(page.getByTestId('arena')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Third person' })).toHaveAttribute('aria-pressed', 'true');

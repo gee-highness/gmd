@@ -4,15 +4,20 @@
 // ground under the ship for physics, evicts through the ResourceTracker, and survives network failure by substituting flat sea-level tiles
 // (flagged, so the HUD can say terrain data is offline instead of silently lying).
 
+import { timed } from '../perf/trace';
 import * as THREE from 'three';
 import { sharedTextures } from '../gfx/pbr';
-import { type TileId, deg, geodeticToEcef, lonLatToTile, rad, tileKey, type Vec3, parentOf } from './geo';
+import { deTile } from '../gfx/detile';
+import { type TileId, WGS84, deg, geodeticToEcef, lonLatToTile, rad, tileKey, type Vec3, parentOf } from './geo';
 import { type SelectedTile, selectTiles } from './quadtree';
 import { type HeightTile, TerrainField } from './terrarium';
 import { buildTileGeometry, type TileGeometry } from './tileMesh';
 import { ancestors, imageryFor } from './imagery';
+import { groundDetail } from './groundDetail';
 import type { LocalFrame } from './frame';
 import { Budget, ResourceTracker, geometryBytes } from '../stream';
+import { bodyTextureJob, latLonSphere, type TextureJob } from '../worlds/render';
+import { loadRealMap } from '../worlds/realMaps';
 
 export const MAX_TERRAIN_ZOOM = 13;
 const UNDERFOOT_ZOOM = 13;
@@ -42,13 +47,14 @@ interface Rec {
 	id: TileId; key: string; state: State; attempts: number;
 	heights?: HeightTile; geo?: TileGeometry; mesh?: THREE.Mesh;
 	abort?: AbortController; wantedAt: number; lastUsed: number; priority: number;
-	img: 'none' | 'loading' | 'done' | 'failed'; imgAbort?: AbortController;
+	img: 'none' | 'loading' | 'done' | 'failed'; imgAbort?: AbortController; /** when the picture last failed: it is asked for again a little later */ imgFailedAt?: number;
 	synthetic: boolean; fallback: boolean; sea: boolean; failedAt: number;
 }
 
 export interface ManagerStats { resident: number; displayed: number; loading: number; queued: number; failed: number; offline: boolean; ready: number; underfootReady: boolean; imagery: number }
 
-const flatTile = (id: TileId): HeightTile => ({ id, size: 256, heights: new Float32Array(256 * 256) });
+import { procHeightTile } from './procWorld';
+const flatTile = (id: TileId): HeightTile => procHeightTile(id); /* no map data: a whole planet made from noise, not a flat plate */
 
 export class EarthManager {
 	readonly root = new THREE.Group();
@@ -58,7 +64,22 @@ export class EarthManager {
 	private recs = new Map<string, Rec>();
 	private active = 0;
 	private clock = 0;
-	private buildQueue: { r: Rec; h: HeightTile; synthetic: boolean }[] = [];
+	private buildQueue: { r: Rec; h: HeightTile; synthetic: boolean; g?: TileGeometry; sent?: boolean }[] = [];
+	private worker: Worker | null | undefined; private workJobs = new Map<number, { r: Rec; h: HeightTile; synthetic: boolean; g?: TileGeometry; sent?: boolean }>(); private workN = 0;
+	/** The tile-geometry worker, made on first use; null where workers do not exist (tests, old browsers) or after it failed once: then everything is built here. */
+	private tileWorker(): Worker | null {
+		if (this.worker !== undefined) return this.worker;
+		this.worker = null;
+		if (typeof Worker === 'undefined' || typeof window === 'undefined') return null;
+		try {
+			const w = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' });
+			w.onmessage = (e: MessageEvent<{ n: number; g?: TileGeometry; err?: string }>) => { const j = this.workJobs.get(e.data.n); this.workJobs.delete(e.data.n); if (!j) return; if (e.data.g) j.g = e.data.g; else j.sent = false; /* failed: build it here */ };
+			w.onerror = () => { this.worker = null; for (const j of this.workJobs.values()) j.sent = false; this.workJobs.clear(); w.terminate(); };
+			if (WGS84.a !== 6378137) w.postMessage({ kind: 'datum', datum: WGS84.a }); /* the worker builds geometry on the same datum as this thread */
+			this.worker = w;
+		} catch { this.worker = null; }
+		return this.worker;
+	}
 	private activeImages = 0;
 	private lastSelect = -1e9;
 	private lastPump = -1e9;
@@ -76,6 +97,8 @@ export class EarthManager {
 	private mats!: { land: THREE.Material; sea: THREE.Material; landBack: THREE.Material; seaBack: THREE.Material };
 	private textures = new Map<string, THREE.Texture>();
 	imageryEnabled = true;
+	/** A whole-Earth globe just under the tiles, shown from high up, so unloaded tiles show the planet instead of black space. */
+	private globe: { mesh: THREE.Mesh; job: TextureJob; tex: THREE.DataTexture; done: boolean } | null = null;
 
 	constructor(private deps: ManagerDeps, private opts: ManagerOptions = {}) {
 		this.mats = (() => {
@@ -84,9 +107,9 @@ export class EarthManager {
 			const common = { vertexColors: true, side: THREE.FrontSide, polygonOffset: back, polygonOffsetFactor: back ? 3 : 0, polygonOffsetUnits: back ? 3 : 0 };
 			if (cheap) return new THREE.MeshLambertMaterial(common);
 			const m = new THREE.MeshStandardMaterial({ ...common, roughness, metalness: 0 });
-			if (roughness <= 0.5) { const wt = sharedTextures(THREE, 'water', { size: 256, repeat: 160 }); m.normalMap = wt.normalMap; m.normalScale.set(0.35, 0.35); } // sea ripples
-			if (roughness > 0.5) { const dt = sharedTextures(THREE, 'soil', { size: 256, repeat: 48 }); m.normalMap = dt.normalMap; m.normalScale.set(0.6, 0.6); } // fine ground relief under the imagery
-			return m;
+			if (roughness <= 0.5) { const wt = sharedTextures(THREE, 'water', { size: 256, repeat: 160 }); m.normalMap = wt.normalMap; m.roughnessMap = wt.roughnessMap; m.normalScale.set(0.35, 0.35); } // sea ripples
+			if (roughness > 0.5) { const dt = sharedTextures(THREE, 'soil', { size: 256, repeat: 48 }); m.normalMap = dt.normalMap; m.roughnessMap = dt.roughnessMap; m.normalScale.set(0.6, 0.6); } // fine ground relief under the imagery
+			return deTile(THREE, m, { macro: false });
 		};
 		// "back" variants are used for coarse ancestors shown in place of a tile that is still loading: pushed behind the finer neighbours.
 		return { land: make(0.96, false), sea: make(0.12, false), landBack: make(0.96, true), seaBack: make(0.12, true) };
@@ -99,6 +122,21 @@ export class EarthManager {
 	}
 
 	get stats(): ManagerStats { return this.stats_; }
+
+	private updateGlobe(frame: LocalFrame, camEcef: Vec3) {
+		const alt = Math.hypot(camEcef[0], camEcef[1], camEcef[2]) - 6_371_000;
+		if (alt < 8000) { if (this.globe) this.globe.mesh.visible = false; return; }
+		if (!this.globe) {
+			const W = 512, H = 256, px = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) { px[i * 4] = 24; px[i * 4 + 1] = 58; px[i * 4 + 2] = 96; px[i * 4 + 3] = 255; } /* ocean blue until painted */
+			const job = bodyTextureJob('Earth', W, H, px), tex = new THREE.DataTexture(new Uint8Array(px.buffer), W, H, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = true; tex.wrapS = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+			const sph = latLonSphere(128, 64), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(sph.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(sph.uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(sph.pos, 3)); g.setIndex(new THREE.BufferAttribute(sph.idx, 1));
+			const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
+			const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.scale.set(6_378_137 - 3500, 6_378_137 - 3500, 6_356_752 - 3500); /* just under the tiles' chords */
+			this.root.add(mesh); this.tracker.track(g, 'earth', 'geometry'); this.tracker.track(mat, 'earth', 'material'); const gl0 = { mesh, job, tex, done: false }; this.globe = gl0; /* the real Blue Marble replaces the painted stand-in as soon as it has loaded (the same map the space view uses) */ void loadRealMap('Earth').then((map) => { if (!map || this.globe !== gl0) return; gl0.done = true; tex.image = map as never; tex.needsUpdate = true; });
+		}
+		const gl = this.globe; gl.mesh.visible = true; frame.toLocal([0, 0, 0], gl.mesh.position); gl.mesh.quaternion.copy(frame.qInv);
+		if (!gl.done) { gl.done = gl.job.step(2.5); (gl.tex.image.data as unknown as Uint8Array).set(new Uint8Array(gl.job.pixels.buffer)); gl.tex.needsUpdate = true; }
+	}
 
 	/** Ground height query for physics (radians in, metres out). Null = "not loaded yet, hold": never a silently wrong value near the ground. */
 	readonly terrain = {
@@ -124,14 +162,18 @@ export class EarthManager {
 
 	/** Call once per frame with the camera in local coordinates. */
 	update(frame: LocalFrame, camera: THREE.PerspectiveCamera, camEcef: Vec3, viewportHeight: number, now: number) {
+		// the sea moves: the ripple map drifts about 4 m a second
+		const ripples = (this.mats.sea as import('three').MeshStandardMaterial).normalMap;
+		if (ripples) { const s = performance.now() / 1000; ripples.offset.set((s * 0.13) % 1, (s * 0.08) % 1); }
 		if (this.disposed) return;
 		this.clock = now;
+		this.updateGlobe(frame, camEcef);
 		if (now - this.lastSelect > 120) {
 			this.lastSelect = now;
 			this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 			this.frustum.setFromProjectionMatrix(this.pv);
 			this.selected = selectTiles({
-				camera: camEcef, fov: (camera.fov * Math.PI) / 180, viewportHeight, tolerance: this.opts.tolerance ?? 3, maxTiles: this.opts.maxTiles ?? 500, maxZoom: MAX_TERRAIN_ZOOM,
+				camera: camEcef, fov: (camera.fov * Math.PI) / 180, viewportHeight, tolerance: this.opts.tolerance ?? 3, distanceLod: true, maxTiles: this.opts.maxTiles ?? 500, maxZoom: MAX_TERRAIN_ZOOM,
 				inView: (c, r) => { frame.toLocal(c, this.tmp); this.sphere.set(this.tmp, r); return this.frustum.intersectsSphere(this.sphere); },
 			});
 			this.plan(now);
@@ -189,7 +231,7 @@ export class EarthManager {
 		if (this.imageryEnabled && this.deps.loadImage) {
 			for (const r of this.recs.values()) {
 				if (this.activeImages >= (this.opts.maxImageConcurrent ?? 4)) break;
-				if (r.mesh?.visible && r.img === 'none') this.startImage(r);
+				if (r.mesh?.visible && (r.img === 'none' || (r.img === 'failed' && now - (r.imgFailedAt ?? 0) > 4000))) this.startImage(r);
 			}
 		}
 		this.evict(now);
@@ -211,16 +253,21 @@ export class EarthManager {
 	}
 
 	private drainBuilds() {
+		const t0 = performance.now(), w = this.tileWorker();
+		if (w) for (const b of this.buildQueue) if (!b.g && !b.sent && this.workJobs.size < 8) { b.sent = true; const n = ++this.workN; this.workJobs.set(n, b); w.postMessage({ n, h: { id: b.h.id, size: b.h.size, heights: b.h.heights } }); }
 		for (let n = 0; n < (this.opts.maxBuildsPerFrame ?? 2) && this.buildQueue.length; n++) {
-			const b = this.buildQueue.shift()!;
-			if (this.recs.get(b.r.key) === b.r) this.accept(b.r, b.h, b.synthetic);
+			const i = w ? this.buildQueue.findIndex((q) => q.g || !q.sent) : 0; /* with a worker: take what is finished (or could not be sent) */
+			if (i < 0) break;
+			const b = this.buildQueue.splice(i, 1)[0];
+			if (this.recs.get(b.r.key) === b.r) timed('tile-build', () => this.accept(b.r, b.h, b.synthetic, b.g), 8);
+			if (performance.now() - t0 > 14) break; // spent this frame's share
 		}
 	}
 
-	private accept(r: Rec, h: HeightTile, synthetic: boolean) {
+	private accept(r: Rec, h: HeightTile, synthetic: boolean, pre?: TileGeometry) {
 		r.synthetic = synthetic; r.abort = undefined;
 		if (!r.mesh) {
-			const g = buildTileGeometry(h);
+			const g = pre ?? buildTileGeometry(h);
 			r.geo = g;
 			const geom = new THREE.BufferGeometry();
 			geom.setAttribute('position', new THREE.BufferAttribute(g.positions, 3));
@@ -249,9 +296,9 @@ export class EarthManager {
 		this.deps.loadImage(want, ac.signal).then((res) => {
 			this.activeImages = Math.max(0, this.activeImages - 1);
 			if (this.disposed || ac.signal.aborted) { if (res && 'close' in res.image) res.image.close(); return; }
-			if (!res || !r.mesh) { r.img = 'failed'; return; }
-			this.applyQueue.push(() => this.applyImage(r, res));
-		}).catch(() => { this.activeImages = Math.max(0, this.activeImages - 1); r.img = 'failed'; });
+			if (!res || !r.mesh) { r.img = 'failed'; r.imgFailedAt = performance.now(); return; }
+			this.applyQueue.push(() => timed('tile-image', () => this.applyImage(r, res), 8));
+		}).catch(() => { this.activeImages = Math.max(0, this.activeImages - 1); r.img = 'failed'; r.imgFailedAt = performance.now(); });
 	}
 
 	/** Texture creation and the GPU upload that follows are applied one tile per frame, so a burst of arrivals cannot stall a frame. */
@@ -267,10 +314,12 @@ export class EarthManager {
 			}
 			const map = imageryFor(r.id, res.tile.z);
 			const tex = base.clone(); tex.needsUpdate = true;
-			tex.repeat.set(map.repeat, map.repeat); tex.offset.set(map.offsetX, map.offsetY);
+			// an ImageBitmap is never flipped on upload, so a crop of a parent tile is counted from the top, not the bottom
+			const bitmap = typeof ImageBitmap !== 'undefined' && res.image instanceof ImageBitmap;
+			tex.repeat.set(map.repeat, map.repeat); tex.offset.set(map.offsetX, bitmap ? 1 - map.offsetY - map.repeat : map.offsetY);
 			tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-			const mat = (r.mesh.material as THREE.MeshStandardMaterial).clone();
-			mat.vertexColors = false; mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
+			const mat = (r.mesh.material as THREE.MeshStandardMaterial).clone(); // a satellite picture is one picture: no de-tiling shader, which shuffles it into a repeating pattern and moves places around
+			mat.vertexColors = false; mat.map = tex; mat.color.set(0xffffff); groundDetail(mat, r.id); mat.needsUpdate = true;
 			this.tracker.track(mat, 'earth', 'material'); this.tracker.track(tex, 'earth', 'texture');
 			r.mesh.material = mat; r.img = 'done';
 		}
@@ -338,7 +387,7 @@ export class EarthManager {
 		if (this.disposed) return;
 		this.disposed = true;
 		for (const r of this.recs.values()) { r.abort?.abort(); r.imgAbort?.abort(); }
-		this.recs.clear(); this.textures.clear(); this.buildQueue.length = 0; this.applyQueue.length = 0;
+		this.globe = null; this.recs.clear(); this.textures.clear(); this.buildQueue.length = 0; this.applyQueue.length = 0; this.workJobs.clear(); this.worker?.terminate(); this.worker = null;
 		this.tracker.disposeAll();
 		this.root.clear();
 	}

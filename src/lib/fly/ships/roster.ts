@@ -60,6 +60,7 @@ export const ROSTER: RosterShip[] = [
 	S('pioneer', 'Pioneer', 'frontier', 'settler', 3, 20, 60, { plant: 2, shield: 2, cooler: 2, drive: 1, weapon: 1, scanner: 2, comms: 2, tool: 2 }),
 	S('carrier', 'Rampart', 'military', 'carrier', 4, 80, 300, { plant: 4, shield: 5, cooler: 6, drive: 3, weapon: 10, missile: 16, scanner: 4, comms: 4, tool: 2 }),
 	S('gunboat', 'Gunboat', 'military', 'gunship', 2, 4, 2, { plant: 2, shield: 3, cooler: 3, drive: 1, weapon: 6, missile: 4, scanner: 2, comms: 1 }),
+	S('halcyon', 'Halcyon', 'transport', 'luxury space yacht', 3, 5, 4, { plant: 2, shield: 2, cooler: 2, drive: 2, scanner: 1, comms: 3 }),
 	S('envoy', 'Envoy', 'transport', 'diplomatic yacht', 2, 4, 1, { plant: 1, shield: 2, cooler: 1, drive: 1, weapon: 1, scanner: 1, comms: 4 }),
 	S('ferry', 'Ferry', 'transport', 'passenger ferry', 3, 20, 20, { plant: 2, shield: 2, cooler: 2, drive: 1, weapon: 1, scanner: 1, comms: 2 }),
 	S('barge', 'Barge', 'transport', 'ore barge', 3, 4, 800, { plant: 2, shield: 1, cooler: 2, drive: 1, scanner: 1, comms: 1, tool: 1 }),
@@ -99,6 +100,6 @@ export const STYLE_OF: Record<string, Playstyle[]> = {
 	streak: ['racing'], pup: ['combat'], rover: ['explore', 'science'], hopper: ['trade'],
 	hush: ['stealth', 'trade'], veil: ['stealth', 'explore'], cutpurse: ['combat', 'stealth'], tracer: ['combat', 'stealth'], ember: ['rescue'], beacon: ['rescue', 'explore'], ward: ['combat', 'social'], taxi: ['social'],
 	tug: ['industry', 'rescue'], smelter: ['industry'], gleaner: ['industry', 'explore'], forge: ['build'], swarm: ['industry', 'build'], lab: ['science'], chart: ['explore', 'science'], sail: ['explore', 'racing'],
-	ark: ['build', 'social'], pioneer: ['build', 'explore'], carrier: ['combat', 'build'], gunboat: ['combat'], envoy: ['social', 'stealth'], ferry: ['social', 'trade'], barge: ['trade', 'industry'],
+	ark: ['build', 'social'], pioneer: ['build', 'explore'], carrier: ['combat', 'build'], gunboat: ['combat'], envoy: ['social', 'stealth'], halcyon: ['social', 'explore'], ferry: ['social', 'trade'], barge: ['trade', 'industry'],
 };
 export const byStyle = (st: Playstyle) => ROSTER.filter((s) => (STYLE_OF[s.id] ?? []).includes(st));

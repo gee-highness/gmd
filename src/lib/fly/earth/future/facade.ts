@@ -99,7 +99,7 @@ float bWin = 0.0;
 }`)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, bWin);')
 			.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.55, bWin);')
-			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// night auto-exposure runs up to x14: scale the glow against it so lit windows stay lights, not blown-out white\ntotalEmissiveRadiance += bGlow * min(1.0, 0.7 / max(toneMappingExposure, 0.001));');
+			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// night auto-exposure runs up to x14: scale the glow against it so lit windows stay lights, not blown-out white\n#ifdef TONE_MAPPING\ntotalEmissiveRadiance += bGlow * min(1.0, 0.7 / max(toneMappingExposure, 0.001));\n#else\ntotalEmissiveRadiance += bGlow;\n#endif');
 	};
 	mat.customProgramCacheKey = () => 'facade-v6';
 	mat.needsUpdate = true;

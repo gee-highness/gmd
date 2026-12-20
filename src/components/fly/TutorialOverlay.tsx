@@ -15,7 +15,7 @@ export default function TutorialOverlay({ landed }: { landed?: boolean }) {
 	useEffect(() => { if (!st) return; const k = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return; const s = KEYS[e.key]; if (s && nextStep(st.done) === s) save({ ...st, done: [...st.done, s] }); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [st]);
 	useEffect(() => { if (st && landed && nextStep(st.done) === 'land') save({ ...st, done: [...st.done, 'land'] }); }, [landed, st]);
 	if (!st || st.off || !hints) return null; const step = nextStep(st.done); if (!step) return null;
-	return (<Box position="fixed" bottom="64px" left="50%" zIndex={30} px={4} py={2} textAlign="center" role="status" data-testid="tutorial" style={{ transform: 'translateX(-50%)', background: 'rgba(8,28,44,.92)', border: '1px solid rgba(110,220,255,.45)', borderRadius: 12, color: '#d6f4ff', maxWidth: 'calc(100vw - 24px)' }}>
+	return (<Box position="fixed" top="48%" left="8px" zIndex={30} px={4} py={2} textAlign="center" role="status" data-testid="tutorial" style={{ background: 'rgba(8,28,44,.92)', border: '1px solid rgba(110,220,255,.45)', borderRadius: 12, color: '#d6f4ff', maxWidth: 'min(240px, calc(100vw - 16px))' }}>
 		<Text fontSize="xs" opacity={0.7}>Tutorial {progress(st.done)}%</Text><Text fontSize="sm" fontWeight={700}>{TEXT[step]}</Text>
 		<Button size="xs" mt={1} variant="ghost" onClick={() => save({ ...st, off: true })} data-testid="tutorial-off">Hide tutorial</Button>
 	</Box>);

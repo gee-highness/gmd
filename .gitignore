@@ -51,3 +51,18 @@ next-env.d.ts
 /tools/offline-world-prototype/exp/
 __pycache__/
 *.pyc
+
+# character pack built from the owner's private models (scripts/fly-people-build.mjs): never committed
+/public/fly/people/private/
+# browser profile of the installed desktop copy (saves live here)
+/.fly-profile/
+/.next-desktop/
+
+# downloaded map data and recordings (not committed)
+/.fly-data/
+/public/fly/data/
+
+# Blender working files (large) and local lag logs
+/art/*.blend
+/art/*.blend1
+/lag.log

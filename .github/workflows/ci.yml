@@ -27,7 +27,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: node tools/headless/run.mjs 8 100
       - run: npm run build
+      - run: npm run check:bundle
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:

@@ -24,7 +24,12 @@ import HudEditor from './HudEditor';
 import CareerPanel from './CareerPanel';
 import { evaluate, newCareer } from '@/lib/fly/game/progress';
 import { newMemory, remember } from '@/lib/fly/npc/memory';
+import { REALITY } from '@/lib/fly/game/reality';
+import { useBreakpointValue } from '@chakra-ui/react';
+import { Empty, TabIcon } from './FlyIcons';
+import { VAULT, buyVault, vaultTier } from '@/lib/fly/game/vault';
 import { loadSettings } from '@/lib/fly/settings';
+import ShipThumb from './ShipThumb';
 
 const cr = (n: number) => Math.round(n).toLocaleString() + ' cr';
 const dockOf = () => { const h = hubById(loadSettings().homeHub); const c = h ? [...CITIES].sort((a, b) => distanceKm(h.lat, h.lon, a.lat, a.lon) - distanceKm(h.lat, h.lon, b.lat, b.lon))[0] : CITIES.find((x) => x.name === 'Zürich')!; return `${c.id}-dock`; };
@@ -41,8 +46,9 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard, initialTab }:
   const market = marketOf(structuredClone(s), dock);
   const here = CITIES.find((c) => `${c.id}-dock` === dock);
 
+  const rail = useBreakpointValue<'horizontal' | 'vertical'>({ base: 'horizontal', md: 'vertical' });
   return (
-    <Flex position="fixed" inset={0} zIndex={20} direction="column" bg="radial-gradient(ellipse at 50% 0%, rgba(6,40,60,0.92), rgba(2,6,14,0.97))" p={{ base: 2, md: 4 }} overflowY="auto" data-testid="terminal">
+    <Flex position="fixed" inset={0} zIndex={20} direction="column" bg="radial-gradient(ellipse at 50% 0%, rgba(6,40,60,0.92), rgba(2,6,14,0.97))" p={{ base: 2, md: 4 }} overflowY="auto" data-padnav="1" data-testid="terminal">
       <Flex align="center" gap={3} mb={2} wrap="wrap" pr="48px">
         <Button size="sm" variant="ghost" onClick={onBack}>← Back</Button>
         <Button size="sm" variant="outline" onClick={() => { const blob = new Blob([exportSave(loadGame())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'umoya-save.json'; a.click(); URL.revokeObjectURL(a.href); }} data-testid="export-save">Export save</Button>
@@ -53,13 +59,14 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard, initialTab }:
         <Button className="holo-btn" size="sm" onClick={() => onFly(dock)} data-testid="terminal-fly">Launch from {here?.name} Dock</Button>
       </Flex>
       {msg && <Text fontSize="sm" color="orange.200" mb={2} role="status">{msg}</Text>}
-      <Tabs className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg" defaultIndex={Math.max(0, TAB_NAMES.indexOf(initialTab ?? ''))}>
+      <Tabs orientation={rail ?? 'horizontal'} className="holo" variant="enclosed" size="sm" isLazy p={2} borderRadius="lg" defaultIndex={Math.max(0, TAB_NAMES.indexOf(initialTab ?? ''))}>
         <Box className="holo-corners" aria-hidden="true" />
-        <TabList><Tab>Fleet</Tab><Tab>Jobs</Tab><Tab>Market</Tab><Tab>Worlds</Tab><Tab>Science</Tab><Tab>Codex</Tab><Tab>Crew</Tab><Tab>People</Tab><Tab>HUD</Tab><Tab>Career</Tab><Tab>Status</Tab><Tab>Console</Tab></TabList>
-        <TabPanels>
+        <TabList flexShrink={0} flexWrap={rail === 'vertical' ? 'nowrap' : 'wrap'} data-testid="terminal-rail">{['Fleet', 'Jobs', 'Market', 'Worlds', 'Science', 'Codex', 'Crew', 'People', 'HUD', 'Career', 'Status', 'Console'].map((n) => <Tab key={n} justifyContent="flex-start"><TabIcon name={n} />{n}</Tab>)}</TabList>
+        <TabPanels minW={0}>
           <TabPanel>
             {FLEET.map((f) => { const own = s.hangar.owned.includes(f.id); return (
               <Flex key={f.id} p={2} mb={1} gap={2} align="center" wrap="wrap" borderWidth="1px" borderColor={s.hangar.selected === f.id ? 'blue.300' : 'whiteAlpha.200'} borderRadius="md">
+                <ShipThumb id={f.id} name={f.name} />
                 <Box flex="1" minW="220px"><Text fontWeight="bold">{f.name} <Text as="span" fontSize="xs" color="content.muted">· {f.class} · {f.cargoT} t · {f.fuel}{f.model === 'planned' ? ' · model planned (flies as a Kestrel)' : ''}</Text></Text><Text fontSize="xs" color="content.muted">{f.blurb}</Text></Box>
                 {own ? <>
                   <Button className="holo-btn" size="xs" isDisabled={s.hangar.selected === f.id} onClick={() => act((g) => { ships.select(g, f.id); })}>{s.hangar.selected === f.id ? 'Selected' : 'Select'}</Button>
@@ -103,6 +110,8 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard, initialTab }:
                   <Text fontSize="sm" color={k === 'known' ? undefined : 'yellow.200'}>{k === 'known' ? e.text : `Rumor: ${e.clue}`}</Text>
                   {k === 'known' && e.links.length > 0 && <Text fontSize="xs" color="content.muted">Leads to: {e.links.map((l) => entryById(l)?.title ?? l).join(' · ')}</Text>}
                 </Box>); })}
+              <Text fontWeight="bold" mt={4}>Reality vs fiction</Text>
+              {REALITY.map((c) => <Text key={c.topic} fontSize="sm" mt={1} data-testid="reality-row"><Text as="span" fontWeight={700} color={c.grade === 'real' ? 'green.300' : c.grade === 'plausible' ? 'yellow.300' : 'purple.200'}>{c.grade}</Text> · {c.topic}. <Text as="span" color="content.muted">{c.note}</Text></Text>)}
             </>); })()}
           </TabPanel>
           <TabPanel data-testid="crew-tab">
@@ -125,11 +134,13 @@ export default function Terminal({ onBack, onFly, onFlyTo, onYard, initialTab }:
           <TabPanel data-testid="hud-tab"><HudEditor save={s} act={act} /></TabPanel>
           <TabPanel><CareerPanel save={s} act={act} /></TabPanel>
           <TabPanel>
+            <Flex gap={2} align="center" mb={3} wrap="wrap" data-testid="vault-tier"><Text flex="1">Vault: <b>{vaultTier(s.vaultTier ?? 0).name}</b> · {vaultTier(s.vaultTier ?? 0).slots} ship slots · more room brings more tool robots</Text>
+              {VAULT[(s.vaultTier ?? 0) + 1] && <Button size="xs" className="holo-btn" onClick={() => act((g) => { const r = buyVault(g.credits, g.vaultTier ?? 0); if (r.error) return r.error; g.credits = r.credits; g.vaultTier = r.tier; return `Vault upgraded to ${vaultTier(r.tier).name}`; })}>Upgrade to {VAULT[(s.vaultTier ?? 0) + 1].name} · {cr(VAULT[(s.vaultTier ?? 0) + 1].price)}</Button>}</Flex>
             <Text mb={2}>Wanted: {stars(s.wanted)}★ · jobs done {s.done} · earned {cr(s.earned)} · ship {shipById(s.hangar.selected)?.name} fuel {Math.round(s.hangar.fuel[s.hangar.selected] ?? 0)}</Text>
             {FACTIONS.map((f) => <Text key={f.id} fontSize="sm">{f.name}: {s.rep[f.id]} ({repTier(s.rep[f.id])}) <Text as="span" fontSize="xs" color="content.muted">{f.blurb}</Text></Text>)}
           </TabPanel>
           <TabPanel>
-            <Text fontSize="xs" color="content.muted" mb={2}>credits N · unlock all · fuel [off] · ammo · god · heat · wanted 0 · rep authority 100 · day +30 · paint free. Any cheat marks the save SANDBOX.</Text>
+            <Text fontSize="xs" color="content.muted" mb={2}>credits N · unlock all · fuel [off] · ammo · god · heat · wanted 0 · rep authority 100 · day +30 · paint free · station. Cheats count like normal play.</Text>
             <Flex gap={2}><Input size="sm" value={line} onChange={(e) => setLine(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { act((g) => cheat(g, line).message); setLine(''); } }} placeholder="command" data-testid="console-input" /><Button className="holo-btn" size="sm" onClick={() => { act((g) => cheat(g, line).message); setLine(''); }}>Run</Button></Flex>
           </TabPanel>
         </TabPanels>

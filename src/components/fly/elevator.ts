@@ -13,7 +13,7 @@ export function buildElevator(THREE: T, scene: THREE_NS.Scene, o: { northWall?: 
 	const k = LIFT_SCALE, root = new THREE.Group(); root.scale.setScalar(k); scene.add(root);
 	const { half, depth, deckTop, bay, platform: P } = SHAFT, own: { dispose(): void }[] = [], add = <O extends THREE_NS.Object3D>(o: O) => { root.add(o); return o; };
 	const pb = (k: SurfaceKind, o: Parameters<typeof pbrMaterial>[2] = {}) => { const r = pbrMaterial(THREE, k, { size: 512, ...o }); own.push(r); return r.material; };
-	const conc = pb('concrete', { color: 0xd8d2ca }), plate = pb('diamondPlate', { color: 0xc9d0dc }), dark = pb('darkMetal'), steel = pb('brushedSteel', { color: 0xb4bcc8 }), haz = pb('hazard', { tint: 0xf2b418 }); dark.side = THREE.DoubleSide;
+	const conc = pb('concrete', { color: 0x565a66 }), plate = pb('diamondPlate', { color: 0x55617a }), dark = pb('darkMetal'), steel = pb('brushedSteel', { color: 0xb4bcc8 }), haz = pb('hazard', { tint: 0xf2b418 }); dark.side = THREE.DoubleSide;
 	const glow = new THREE.MeshBasicMaterial({ color: 0xffb454 }), metal = steel; own.push(glow);
 
 	const hzMat = (_rx: number, _ry: number) => haz;
@@ -39,6 +39,8 @@ export function buildElevator(THREE: T, scene: THREE_NS.Scene, o: { northWall?: 
 	for (const [x, z] of [[-P / 2 + 1, -P / 2 + 1], [P / 2 - 1, -P / 2 + 1], [-P / 2 + 1, P / 2 - 1], [P / 2 - 1, P / 2 - 1]] as const) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.6, 8), metal); post.position.set(x, deckTop + 1.3, z); plat.add(post); const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff9a2e })); head.position.set(x, deckTop + 2.8, z); plat.add(head); const cone = new THREE.Mesh(coneG, coneM); cone.rotation.z = Math.PI / 2; cone.position.set(x, deckTop + 2.8, z); const pivot = new THREE.Group(); pivot.position.set(x, deckTop + 2.8, z); cone.position.set(7, 0, 0); pivot.add(cone); plat.add(pivot); beacons.push({ head, cone: pivot as unknown as THREE_NS.Mesh }); }
 	const chase: THREE_NS.Mesh[] = [], cl = new THREE.BoxGeometry(0.9, 0.25, 0.9); own.push(cl); for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(cl, new THREE.MeshBasicMaterial({ color: 0x5b3a12 })); const u = i / 24 * 4, side = Math.floor(u), f = (u - side) * (P - 3) - (P - 3) / 2; m.position.set(side === 0 ? f : side === 2 ? -f : side === 1 ? (P - 3) / 2 : -(P - 3) / 2, deckTop + 0.2, side === 1 ? f : side === 3 ? -f : side === 0 ? -(P - 3) / 2 : (P - 3) / 2); plat.add(m); chase.push(m); }
 	const lamp = new THREE.PointLight(0xffa850, 0, 60, 1.6); plat.add(lamp);
+	// thin cool light lines set into the deck, framing the parking spot
+	const lineM = new THREE.MeshBasicMaterial({ color: 0x3fc4ff }); own.push(lineM); for (const r of [P * 0.2, P * 0.36]) { const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.09, 96), lineM); ring.rotation.x = -Math.PI / 2; ring.position.y = deckTop + 0.03; plat.add(ring); }
 	const local = (lift: number) => bay + 0.05 + (0 - bay - 0.05) * lift, platformY = (lift: number) => local(lift) * k;
 	return {
 		root, platform: plat, platformY,

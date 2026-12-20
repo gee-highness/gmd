@@ -7,7 +7,11 @@ export const WGS84 = {
 	f: 1 / 298.257223563,
 	get b() { return this.a * (1 - this.f); },
 	get e2() { return this.f * (2 - this.f); },
-} as const;
+} as { a: number; f: number; readonly b: number; readonly e2: number };
+/** The one-scene game's Earth is a sphere (worlds/frames radiusOf('Earth'), what the ship flies over). The tiles must use the same datum, or the
+ *  ground is up to 4.5 km away from where the ship thinks it is (at 47° N the sphere stands 4.1 km above the ellipsoid) and the sky, clouds and light
+ *  read the wrong height. `setSphereDatum(6371000)` switches this module (and a worker, via the same call) to it; `null` restores WGS84. */
+export function setSphereDatum(radius: number | null): void { WGS84.a = radius ?? 6378137; WGS84.f = radius ? 0 : 1 / 298.257223563; }
 
 export const EARTH = {
 	/** Gravitational parameter GM (m³/s², WGS84). */

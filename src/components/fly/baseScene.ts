@@ -7,11 +7,18 @@ import { PALETTE } from '@/lib/fly/ui/style';
 import { DOORS, GANTRY, PROPS, ROOMS, SCREENS, WALLS, WALL_T, roomAt, type Door, type Prop, type Screen } from '@/lib/fly/base/layout';
 import { buildElevator, LIFT_SCALE } from './elevator';
 import { loadShipModel } from '@/lib/fly/ship/models';
+import type { ShipModel } from '@/lib/fly/ship/models';
+import type { Elevator } from './elevator';
 import { rosterById } from '@/lib/fly/ships/roster';
+import { robotAt, robotCount, walkerAt } from '@/lib/fly/base/life';
+import { createCharacter } from '@/lib/fly/npc/character';
+import { npcLook } from '@/lib/fly/npc/look';
+import { loadGame } from '@/lib/fly/game/store';
 
 type Three = typeof T;
 export interface BaseFrame { t: number; x: number; z: number; /** base-side bay doors 0..1 from the landing sequence (1 once you are home) */ bay: number; near: string | null }
-export interface BaseScene { root: T.Group; update(f: BaseFrame): void; dispose(): void }
+export interface BaseScene { root: T.Group; ship: ShipModel; elevator: Elevator; update(f: BaseFrame): void; dispose(): void }
+export interface BaseOptions { /** where on the lift platform the ship is parked, which way it faces and how long it is */ shipZ?: number; shipYaw?: number; shipLength?: number }
 const LEN = [10, 22, 40, 80, 160] as const;
 const hexN = (s: string) => parseInt(s.slice(1), 16);
 
@@ -26,7 +33,7 @@ function screenTexture(THREE: Three, s: Screen): T.CanvasTexture {
 	const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-export async function buildBase(THREE: Three, scene: T.Scene, shipId: string): Promise<BaseScene> {
+export async function buildBase(THREE: Three, scene: T.Scene, shipId: string, opts: BaseOptions = {}): Promise<BaseScene> {
 	const root = new THREE.Group(); scene.add(root); const dispose: { dispose(): void }[] = [];
 	const pb = (k: SurfaceKind, o: Parameters<typeof pbrMaterial>[2] = {}) => { const r = pbrMaterial(THREE, k, { size: 512, ...o }); dispose.push(r); return r.material; };
 	const wallM = pb('plaster', { color: 0xf0e2cf }), panelM = pb('hullPanel', { tint: 0xc9d0dc }), plateM = pb('diamondPlate', { color: 0xaab2c0 }), dark = pb('darkMetal'), steel = pb('brushedSteel', { color: 0xc4ccd8 });
@@ -94,18 +101,27 @@ export async function buildBase(THREE: Three, scene: T.Scene, shipId: string): P
 	// bay doors (the big pair on the gantry wall) are handled as the last leaf pair
 	// the lift shaft beyond the gantry: the real elevator at the bottom, with the pilot's ship parked on it
 	const elev = buildElevator(THREE, scene, { northWall: false }); elev.root.position.set(0, 30 * LIFT_SCALE - 0.06, 20 + 100); elev.update(0, 0, 0, false);
-	const ship = await loadShipModel(THREE, shipId, LEN[rosterById(shipId)?.size ?? 1]); ship.setGear(1); ship.root.position.set(0, ship.foot, 20 + 100); ship.root.rotation.y = Math.PI; scene.add(ship.root);
+	const ship = await loadShipModel(THREE, shipId, opts.shipLength ?? LEN[rosterById(shipId)?.size ?? 1]); ship.setGear(1); ship.root.position.set(0, ship.foot, opts.shipZ ?? 20 + 100); ship.root.rotation.y = opts.shipYaw ?? Math.PI; scene.add(ship.root);
+	// tool robots: a body, a lens, two folded arms and a thruster ring; the Vault's tier decides how many
+	const robots: { g: T.Group; arms: T.Object3D[] }[] = [];
+	{ const bodyG = new THREE.SphereGeometry(0.17, 20, 14), lensG = new THREE.SphereGeometry(0.06, 12, 8), ringG = new THREE.TorusGeometry(0.2, 0.025, 8, 28), armG = new THREE.CylinderGeometry(0.018, 0.018, 0.2, 8); armG.translate(0, -0.1, 0); dispose.push(bodyG, lensG, ringG, armG);
+	  for (let i = 0; i < robotCount(loadGame().vaultTier ?? 0); i++) { const g = new THREE.Group(), ring = new THREE.Mesh(ringG, steel); ring.rotation.x = Math.PI / 2; const lens = new THREE.Mesh(lensG, glowM); lens.position.z = 0.15; g.add(new THREE.Mesh(bodyG, white), ring, lens); const arms = [-1, 1].map((s) => { const a = new THREE.Mesh(armG, dark); a.position.set(s * 0.15, -0.06, 0.02); g.add(a); return a; }); root.add(g); robots.push({ g, arms }); } }
+	// two of the crew walking their rounds (appear once their bodies are built)
+	const walkers: ({ g: T.Group; c: Awaited<ReturnType<typeof createCharacter>> & object } | null)[] = [null, null]; let gone = false, walkedAt = Number.NaN;
+	[{ id: 'dealer-a', body: 'base-female', skin: '#8d5a3c', hair: '#1a1210', clothes: '#c96a2b' }, { id: 'tech-b', body: 'base-male', skin: '#c99672', hair: '#4a2f1c', clothes: '#2e6f8e' }].forEach((n, i) => { void createCharacter(THREE, npcLook(n), '/fly/people/private/').then((c) => { if (!c || gone) { c?.dispose(); return; } dispose.push(c); const holder = new THREE.Group(); holder.add(c.group); root.add(holder); walkers[i] = { g: holder, c }; }).catch(() => {}); });
 	const spin: T.Object3D[] = []; root.traverse((o) => { if (o.name === 'holo-spin') spin.push(o); });
 	const bayLeaf = leaves.find((l) => l.door.id === 'bay-gantry')!;
 
 	return {
-		root,
+		root, ship, elevator: elev,
 		update(f) {
 			for (const l of leaves) { const d = l.door, dist = Math.hypot(f.x - d.x, f.z - d.z); l.target = d.id === 'bay-gantry' ? Math.min(f.bay, dist < 6 ? 1 : f.bay) : dist < 3.2 ? 1 : 0; l.open += (l.target - l.open) * Math.min(1, 0.06 + 0.1); const lw = d.width / 2, slide = l.open * (lw - 0.05);
 				if (d.along === 'x') { l.a.position.set(d.x - lw / 2 - slide, (d.id === 'bay-gantry' ? 5.2 : 2.6) / 2, d.z); l.b.position.set(d.x + lw / 2 + slide, (d.id === 'bay-gantry' ? 5.2 : 2.6) / 2, d.z); } else { l.a.position.set(d.x, 1.3, d.z - lw / 2 - slide); l.b.position.set(d.x, 1.3, d.z + lw / 2 + slide); } }
+			robots.forEach((r, i) => { const p = robotAt(i, f.t); r.g.position.set(p.x, p.y, p.z); r.g.rotation.y = p.yaw; r.arms.forEach((a, k) => { a.rotation.x = Math.sin(f.t * 3 + i + k * 2) * 0.35; }); });
+			{ const dt = Number.isFinite(walkedAt) ? Math.min(0.1, Math.max(0, f.t - walkedAt)) : 0; walkedAt = f.t; walkers.forEach((w, i) => { if (!w) return; const p = walkerAt(i, f.t); w.g.position.set(p.x, 0, p.z); w.g.rotation.y = p.yaw; w.c.move(dt, f.t, p.x, p.z, p.yaw, false); }); }
 			void bayLeaf; for (const m of spin) m.rotation.y = f.t * 0.6;
 			for (const [id, sc] of screens) sc.mat.color.setScalar(id === f.near ? 1.6 : 1);
 		},
-		dispose() { scene.remove(root); scene.remove(ship.root); ship.dispose(); elev.dispose(); for (const d of dispose) d.dispose(); },
+		dispose() { gone = true; scene.remove(root); scene.remove(ship.root); ship.dispose(); elev.dispose(); for (const d of dispose) d.dispose(); },
 	};
 }

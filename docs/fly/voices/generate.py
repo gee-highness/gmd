@@ -13,6 +13,6 @@ async def one(r, sem):
         except Exception as e:
             print('FAILED', r['id'], e)
 async def main():
-    sem = asyncio.Semaphore(4)
+    sem = asyncio.Semaphore(1)
     await asyncio.gather(*(one(r, sem) for r in rows))
 asyncio.run(main())

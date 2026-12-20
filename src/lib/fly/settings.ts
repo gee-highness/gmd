@@ -13,6 +13,8 @@ export interface FlySettings {
 	buildingsOn: boolean;
 	labelsOn: boolean;
 	minimapOn: boolean;
+	/** W go, S slow, A D turn, Space up, Shift down (off: the classic flight keys). */
+	simpleControls: boolean;
 	hoverAssist: boolean;
 	levelAssist: boolean;
 	audioMuted: boolean;
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: FlySettings = {
 	buildingsOn: true,
 	labelsOn: false,
 	minimapOn: false,
+	simpleControls: true,
 	hoverAssist: true,
 	levelAssist: true,
 	audioMuted: false,

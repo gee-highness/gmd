@@ -24,7 +24,7 @@ body{font-family:var(--fly-font)}
  linear-gradient(var(--c),var(--c)) bottom left/14px 2px no-repeat,linear-gradient(var(--c),var(--c)) bottom left/2px 14px no-repeat,linear-gradient(var(--c),var(--c)) bottom right/14px 2px no-repeat,linear-gradient(var(--c),var(--c)) bottom right/2px 14px no-repeat}
 .holo-text{color:var(--fly-gold);font-family:var(--fly-display);text-shadow:0 0 10px rgba(255,170,90,.55),0 0 22px rgba(255,150,100,.25);letter-spacing:.05em}
 .holo button:not(:disabled):hover{box-shadow:0 0 16px rgba(255,180,84,.5)}
-.holo-btn{background:rgba(255,180,84,.14)!important;border:1px solid rgba(255,196,120,.6)!important;color:var(--fly-text)!important;transition:background var(--fly-fast) var(--fly-ease),box-shadow var(--fly-fast) var(--fly-ease),transform var(--fly-fast) var(--fly-ease)}
+.holo-btn{background:linear-gradient(rgba(255,180,84,.14),rgba(255,180,84,.14)),rgba(6,12,20,.72)!important;border:1px solid rgba(255,196,120,.6)!important;color:var(--fly-text)!important;transition:background var(--fly-fast) var(--fly-ease),box-shadow var(--fly-fast) var(--fly-ease),transform var(--fly-fast) var(--fly-ease)}
 .holo-btn:hover:not(:disabled){background:rgba(255,180,84,.3)!important;box-shadow:0 0 16px rgba(255,180,84,.5);transform:translateY(-1px)}
 .holo-btn[aria-pressed="true"]{background:var(--fly-grad-button)!important;color:var(--fly-void)!important;border-color:var(--fly-gold)!important}
 .holo-btn:disabled{opacity:.45}

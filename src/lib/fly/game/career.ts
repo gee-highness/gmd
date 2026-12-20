@@ -14,12 +14,16 @@ import { type HudProfile } from '../hud/layout';
 import type { Career } from './progress';
 import { type Memory } from '../npc/memory';
 import { type Contract, type ScienceState } from './science';
+import type { Job } from './jobs';
+import type { OwnedStation } from './ownstation';
 export const SAVE_VERSION = 2;
 export interface Save {
+	/** the orbital station you own, if any */ station?: OwnedStation;
 	version: number; credits: number; earned: number; day: number; /** wall-clock ms of the last save, for offline catch-up */ savedAt: number; sandbox: boolean;
 	hangar: Hangar; rep: Reputation; wanted: Wanted; markets: Record<string, Market>; active: Mission[]; done: number; cargo: Record<string, number>; callsign: string; homeHub: string;
 	flags: GameState['flags']; paint: string[];
-	/** KSP-style science, tech tree and contracts (absent in old saves) */ science?: ScienceState; contracts?: Contract[]; contractDay?: number; doneContracts?: string[]; codex?: CodexState; scans?: Record<string, ScanState>; salvage?: SalvageLog; /** hired crew with loyalty */ crew?: CrewMember[]; /** what every NPC remembers about your choices */ memory?: Memory; /** HUD layouts: default plus per-ship */ hud?: HudProfile; /** achievements, stats, log, difficulty, tutorial */ career?: Career;
+	/** how far the Vault has grown (game/vault VAULT), and how often you have been to each hub */ vaultTier?: number; visits?: Record<string, number>;
+	/** delivery, bounty, salvage and mining work taken on; ore in the hold, kg */ jobs?: Job[]; ore?: number; /** KSP-style science, tech tree and contracts (absent in old saves) */ science?: ScienceState; contracts?: Contract[]; contractDay?: number; doneContracts?: string[]; codex?: CodexState; scans?: Record<string, ScanState>; salvage?: SalvageLog; /** hired crew with loyalty */ crew?: CrewMember[]; /** what every NPC remembers about your choices */ memory?: Memory; /** HUD layouts: default plus per-ship */ hud?: HudProfile; /** achievements, stats, log, difficulty, tutorial */ career?: Career;
 }
 export const START = 5000;
 export const newSave = (now = 0): Save => ({ version: SAVE_VERSION, credits: START, earned: 0, day: 0, savedAt: now, sandbox: false, hangar: newHangar(), rep: newReputation(), wanted: { heat: 0 }, markets: {}, active: [], done: 0, cargo: {}, callsign: '', homeHub: '', flags: { godMode: false, unlimitedFuel: false, unlimitedAmmo: false, noHeat: false }, paint: [] });
@@ -71,4 +75,4 @@ export const trade = { buy: (s: Save, placeId: string, id: string, qty: number) 
 
 export const tierOf = (s: Save) => careerTier(s.earned);
 export const ships = { buy: (s: Save, id: string) => { const r = buyShip(s.hangar, s.credits, id, s.earned); s.credits = r.credits; return r.error ?? null; }, sell: (s: Save, id: string) => { const r = sellShip(s.hangar, s.credits, id); s.credits = r.credits; return r.error ?? null; }, select: (s: Save, id: string) => selectShip(s.hangar, id), refuel: (s: Save) => { const r = refuel(s.hangar, s.credits, s.hangar.selected); s.credits = r.credits; return r.error ?? null; } };
-export const cheat = (s: Save, line: string) => { const g: GameState = { credits: s.credits, fuel: 1, sandbox: s.sandbox, owned: s.hangar.owned, rep: s.rep, wanted: s.wanted, flags: s.flags, day: s.day, paint: s.paint }; const r = runCheat(g, line); s.credits = g.credits; s.sandbox = g.sandbox; s.hangar.owned = g.owned; s.day = g.day; s.paint = g.paint; if (r.ok && /^fuel/.test(line)) for (const id of s.hangar.owned) s.hangar.fuel[id] = 1e9; return r; };
+export const cheat = (s: Save, line: string) => { if (line.trim() === 'station') { s.station ??= { name: 'Home Station', kind: 'ring', modules: ['dock', 'fuel', 'repair', 'hangar', 'medbay', 'market'], boughtDay: Math.floor(s.day) }; return { ok: true, message: `You own ${s.station.name}: Band > Station` }; } const g: GameState = { credits: s.credits, fuel: 1, sandbox: s.sandbox, owned: s.hangar.owned, rep: s.rep, wanted: s.wanted, flags: s.flags, day: s.day, paint: s.paint }; const r = runCheat(g, line); s.credits = g.credits; s.sandbox = g.sandbox; s.hangar.owned = g.owned; s.day = g.day; s.paint = g.paint; if (r.ok && /^fuel/.test(line)) for (const id of s.hangar.owned) s.hangar.fuel[id] = 1e9; return r; };

@@ -6,6 +6,7 @@
 // factor and switched off under reduced motion; nothing is shaken by a timer.
 
 import * as THREE from 'three';
+import { ViewControl } from './viewControl';
 
 export type ViewMode = 'first' | 'third';
 
@@ -40,8 +41,8 @@ export function yawOnly(q: THREE.Quaternion): THREE.Quaternion {
 }
 
 /** First-person pose: the eye position in the world and an orientation matching the ship (camera looks along ship +X, up = ship +Y). */
-export function firstPersonPose(shipPos: THREE.Vector3, shipQuat: THREE.Quaternion, lean = new THREE.Vector3()): Pose {
-	const local = PILOT_EYE.clone().add(lean);
+export function firstPersonPose(shipPos: THREE.Vector3, shipQuat: THREE.Quaternion, lean = new THREE.Vector3(), eye = PILOT_EYE): Pose {
+	const local = eye.clone().add(lean);
 	const pos = local.applyQuaternion(shipQuat).add(shipPos);
 	// three's camera looks down −Z with +Y up; the ship looks down +X. Rotate by −90° about Y to align them.
 	const quat = shipQuat.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
@@ -49,8 +50,8 @@ export function firstPersonPose(shipPos: THREE.Vector3, shipQuat: THREE.Quaterni
 }
 
 /** Where the chase camera wants to be: behind and above the ship's heading. */
-export function chaseTarget(shipPos: THREE.Vector3, shipQuat: THREE.Quaternion): THREE.Vector3 {
-	return CHASE_OFFSET.clone().applyQuaternion(yawOnly(shipQuat)).add(shipPos);
+export function chaseTarget(shipPos: THREE.Vector3, shipQuat: THREE.Quaternion, scale = 1): THREE.Vector3 {
+	return CHASE_OFFSET.clone().multiplyScalar(scale).applyQuaternion(yawOnly(shipQuat)).add(shipPos);
 }
 
 function lookAtQuat(from: THREE.Vector3, at: THREE.Vector3): THREE.Quaternion {
@@ -74,6 +75,15 @@ export class CameraRig {
 	private started = false;
 	private shakeT = 0;
 	fov = THIRD_PERSON_FOV;
+	/** The pilot's eye of the ship being flown (+X nose), and how much further back the chase camera sits for a longer ship. */
+	eye = PILOT_EYE;
+	chaseScale = 1;
+	/** the player's own turning and zooming */
+	readonly view = new ViewControl();
+	/** lowest the outside camera may go, metres relative to the ship (keeps it above the ground) */
+	floor = -Infinity;
+	/** is this spot inside something solid? The outside camera swings up, then closes in, to keep the ship in sight */
+	blocked?: (p: THREE.Vector3) => boolean;
 	/** 0…1 intensity of acceleration-driven head motion; 0 disables it. */
 	comfort: number;
 	reducedMotion: boolean;
@@ -84,6 +94,30 @@ export class CameraRig {
 	/** Re-base: the world origin moved, so every stored world position moves with it. */
 	shift(v: THREE.Vector3) { this.chasePos.add(v); this.from.pos.add(v); this.pose.pos.add(v); }
 	/** Forget the springs (after a teleport) so the camera starts exactly on its target. */
+	private seat(shipPos: THREE.Vector3, shipQuat: THREE.Quaternion): Pose {
+		const p = firstPersonPose(shipPos, shipQuat, this.lean, this.eye);
+		p.quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-this.view.lookPitch, -this.view.lookYaw, 0, 'YXZ')));
+		return p;
+	}
+	/** The chase camera, swung round the ship and pulled in or out by the player. */
+	private outside(shipPos: THREE.Vector3, shipQuat: THREE.Quaternion): Pose {
+		const v = this.view, rel = this.chasePos.clone().sub(shipPos), up = new THREE.Vector3(0, 1, 0);
+		rel.applyAxisAngle(up, v.yaw);
+		const side = new THREE.Vector3().crossVectors(rel, up).normalize(), lift = Math.atan2(rel.y, Math.hypot(rel.x, rel.z));
+		rel.applyAxisAngle(side, Math.max(-1.4, Math.min(1.4, lift + v.pitch)) - lift).multiplyScalar(v.zoom);
+		rel.y = Math.max(rel.y, this.floor);
+		this.keepInSight(shipPos, rel);
+		const pos = rel.add(shipPos), ahead = shipPos.clone().add(new THREE.Vector3(5, 0.9, 0).applyQuaternion(yawOnly(shipQuat)));
+		return { pos, quat: lookAtQuat(pos, v.moved ? shipPos : ahead) };
+	}
+	private keepInSight(shipPos: THREE.Vector3, rel: THREE.Vector3) {
+		const hit = this.blocked; if (!hit) return;
+		const probe = new THREE.Vector3(), reach = (r: THREE.Vector3) => { for (let i = 1; i <= 16; i++) if (hit(probe.copy(shipPos).addScaledVector(r, i / 16))) return (i - 1) / 16; return 1; };
+		if (reach(rel) === 1) return;
+		const side = new THREE.Vector3().crossVectors(rel, new THREE.Vector3(0, 1, 0)).normalize(), lift = Math.atan2(rel.y, Math.hypot(rel.x, rel.z));
+		for (const up of [0.3, 0.6, 0.9, 1.2]) { const r = rel.clone().applyAxisAngle(side, Math.min(1.4, lift + up) - lift); if (reach(r) === 1) { rel.copy(r); return; } }
+		rel.multiplyScalar(Math.max(0.12, reach(rel)));
+	}
 	snap() { this.started = false; this.blend = 1; this.lean.set(0, 0, 0); this.leanVel.set(0, 0, 0); this.chaseRel.set(0, 0, 0); this.chaseRelVel.set(0, 0, 0); }
 
 	setMode(m: ViewMode) {
@@ -105,7 +139,7 @@ export class CameraRig {
 		// ship's frame makes the camera independent of speed and of uneven frame times: the ship may cover 30 m in one slow frame and the
 		// camera simply rides along. (The old world-space spring compared the camera with the ship's new position but advanced it with last
 		// frame's velocity, so at 1 km/s it settled ahead of the ship and popped back and forth whenever a frame took longer.)
-		const rel = chaseTarget(shipPos, shipQuat).sub(shipPos); // where the camera wants to be, relative to the ship
+		const rel = chaseTarget(shipPos, shipQuat, this.chaseScale).sub(shipPos); // where the camera wants to be, relative to the ship
 		if (!this.started) { this.chaseRel.copy(rel); this.chaseRelVel.set(0, 0, 0); this.started = true; this.prevVel.copy(shipVel); }
 		const w = 3.2;
 		// The ship's acceleration drags the camera back a little (it trails a ship that accelerates), limited so one odd frame cannot fling it.
@@ -127,10 +161,8 @@ export class CameraRig {
 		const la = leanTarget.sub(this.lean).multiplyScalar(wl * wl).addScaledVector(this.leanVel, -2 * 0.8 * wl);
 		this.leanVel.addScaledVector(la, d); this.lean.addScaledVector(this.leanVel, d);
 
-		const goal: Pose = this.mode === 'first'
-			? firstPersonPose(shipPos, shipQuat, this.lean)
-			: { pos: this.chasePos.clone(), quat: lookAtQuat(this.chasePos, shipPos.clone().add(new THREE.Vector3(5, 0.9, 0).applyQuaternion(yawOnly(shipQuat)))) };
-		const goalFov = this.mode === 'first' ? FIRST_PERSON_FOV : THIRD_PERSON_FOV;
+		const goal: Pose = this.mode === 'first' ? this.seat(shipPos, shipQuat) : this.outside(shipPos, shipQuat);
+		const goalFov = this.mode === 'first' ? FIRST_PERSON_FOV * this.view.lens : THIRD_PERSON_FOV;
 		if (this.blend < 1) {
 			this.blend = Math.min(1, this.blend + d / 0.7);
 			const t = smoothstep(this.blend);

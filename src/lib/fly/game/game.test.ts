@@ -42,9 +42,9 @@ describe('law and factions', () => {
 });
 describe('cheats', () => {
 	const fresh = (): GameState => ({ credits: 5000, fuel: 1, sandbox: false, owned: ['kestrel'], rep: newReputation(), wanted: { heat: 4 }, flags: { godMode: false, unlimitedFuel: false, unlimitedAmmo: false, noHeat: false }, day: 0, paint: [] });
-	it('commands work and flag the save as sandbox', () => {
+	it('commands work and cheated saves still count (no sandbox flag)', () => {
 		const s = fresh(); expect(s.sandbox).toBe(false);
-		expect(runCheat(s, 'credits 50000').ok).toBe(true); expect(s.credits).toBe(55000); expect(s.sandbox).toBe(true);
+		expect(runCheat(s, 'credits 50000').ok).toBe(true); expect(s.credits).toBe(55000); expect(s.sandbox).toBe(false);
 		runCheat(s, 'unlock all'); expect(s.owned.length).toBeGreaterThan(3); runCheat(s, 'wanted 0'); expect(s.wanted.heat).toBe(0);
 		runCheat(s, 'rep authority 100'); expect(s.rep.authority).toBe(100); runCheat(s, 'day +30'); expect(s.day).toBe(30); runCheat(s, 'god'); expect(s.flags.godMode).toBe(true);
 	});

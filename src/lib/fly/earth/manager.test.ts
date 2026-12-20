@@ -70,12 +70,12 @@ describe('EarthManager streaming', () => {
 		m.dispose();
 	});
 
-	it('survives a dead network: flat flagged tiles, sea level ground, and the ship is not stuck forever', async () => {
+	it('survives a dead network: made-up ground, flagged offline, and the ship is not stuck forever', async () => {
 		const lat = 10, lon = 10, alt = 500, r = rig(lat, lon, alt);
 		const m = new EarthManager({ loadHeights: async () => { throw new Error('offline'); } });
 		await settle(m, r, lat, lon, alt, 20000);
 		expect(m.stats.offline).toBe(true);
-		expect(m.terrain.height(rad(lat), rad(lon))).toBe(0);
+		expect(Number.isFinite(m.terrain.height(rad(lat), rad(lon)) ?? NaN)).toBe(true);
 		m.dispose();
 	});
 

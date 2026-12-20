@@ -9,6 +9,8 @@ import { ALL_NODES, byId } from '@/lib/fly/npc/scripts';
 import { choicesOf, choose, pick, say, topicsFor, type Ctx, type Node } from '@/lib/fly/npc/script';
 import { newMemory, relOf, reputationLine, tierOf } from '@/lib/fly/npc/memory';
 import { crewIds } from '@/lib/fly/npc/ctx';
+import { regulars } from '@/lib/fly/npc/dockside';
+import { loadSettings } from '@/lib/fly/settings';
 
 const TOPIC_NAMES: Record<string, string> = { work: 'Work', advice: 'Advice', ships: 'Ships', insurance: 'Insurance', upgrade: 'Upgrades', paint: 'Paint', history: 'About me', personal: 'Personal', crew: 'Crew', rumour: 'Rumours' };
 export default function People({ save, act }: { save: Save; act: (f: (g: Save) => string | null | void) => void }) {
@@ -31,6 +33,8 @@ export default function People({ save, act }: { save: Save; act: (f: (g: Save) =
         {topicsFor(ALL_NODES, who, mem, c).map((t) => (<Button key={t} size="xs" variant="outline" onClick={() => topic(t)}>{TOPIC_NAMES[t] ?? t}</Button>))}
         <Button size="xs" variant="ghost" onClick={() => topic('bye')}>Goodbye</Button>
       </Flex>
+      <Text fontWeight="bold" mt={4}>On the dock</Text>
+      {(() => { const hub = loadSettings().homeHub || 'hub-mbabane', seen = save.visits?.[hub] ?? save.done; return regulars(hub, seen).map((r) => <Box key={r.role} p={2} mt={1} borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="md" data-testid="regular"><Text fontSize="sm" fontWeight={700}>{r.name}</Text><Text fontSize="sm">{r.line}</Text></Box>); })()}
     </Box>
   );
 }

@@ -1,6 +1,7 @@
 // src/components/fly/Hangar.tsx
 'use client';
 
+import { createGovernor, perfStage } from '@/lib/fly/perf/governor';
 import { gfx } from '@/lib/fly/menu/settings';
 import React, { useEffect, useRef, useState } from 'react';
 import NextLink from 'next/link';
@@ -53,7 +54,7 @@ export default function Hangar({ onFly, onEarth, onVault }: { onFly?: () => void
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', 'The Kestrel, a small glass-bubble VTOL craft, in a hangar. Drag to orbit, scroll to zoom.');
         el.prepend(canvas);
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: perfStage() < 1, powerPreference: 'high-performance' });
         const gl = renderer.getContext();
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const soft = /swiftshader|llvmpipe|software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '');
@@ -91,6 +92,7 @@ export default function Hangar({ onFly, onEarth, onVault }: { onFly?: () => void
         api.current = { model, setView: place, capture: () => new Promise((res) => { renderer.render(scene, camera); canvas.toBlob((b) => res(b), 'image/png'); }) };
         place('three-quarter');
 
+        const gov = createGovernor(renderer, { fit: () => fit(), name: 'hangar' });
         const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
         fit();
         const ro = new ResizeObserver(fit); ro.observe(el);
@@ -99,7 +101,7 @@ export default function Hangar({ onFly, onEarth, onVault }: { onFly?: () => void
         const loop = (t: number) => {
           raf = requestAnimationFrame(loop);
           if (document.hidden) { last = t; return; }
-          const dt = Math.min(0.1, (t - last) / 1000); last = t;
+          gov.frame(t); const dt = Math.min(0.1, (t - last) / 1000); last = t;
           const s = state.current;
           // Ease the controls so the parts move like machinery, not like a slider.
           const k = 1 - Math.exp(-dt * 4);

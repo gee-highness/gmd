@@ -10,6 +10,7 @@ import { Button } from '@chakra-ui/react';
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    try { navigator.sendBeacon('/api/lag', `${new Date().toTimeString().slice(0, 8)} ERROR ${location.pathname}${location.search} | ${error.message} | ${(error.stack ?? '').split('\n').slice(0, 8).join(' / ')}`); } catch { /* local log only */ }
   }, [error]);
 
   return (
@@ -20,6 +21,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
           An unexpected error got in the way. You can try again, or head back home.
         </Text>
         {error.digest && <Text color="content.muted" fontSize="sm">Reference: {error.digest}</Text>}
+        <Text color="content.muted" fontSize="xs" maxW="lg">{error.message}</Text>
         <HStack spacing={3}>
           <Button size="lg" leftIcon={<FiRefreshCw aria-hidden="true" />} onClick={reset}>Try again</Button>
           <ButtonLink href="/" size="lg" variant="outline">Go home</ButtonLink>

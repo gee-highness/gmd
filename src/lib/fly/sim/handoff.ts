@@ -21,9 +21,11 @@ export function deepSpaceShip(id: string): SpaceShip {
 	return { dryKg: dry, fuelKg: fuel, thrustN: thrust, ispS: DEEP_DV / (G0 * ln), cdA: Math.max(20, Math.sqrt(dry) * 0.6) };
 }
 export type Handoff =
-	| { kind: 'space'; /** ECEF m */ pos: V3; /** ECEF m/s relative to the rotating Earth */ vel: V3; /** Julian date UT */ jd: number }
-	| { kind: 'earth'; pos: V3; vel: V3; jd: number }
-	| { kind: 'start'; /** spawn in a circular orbit of this body */ body: string; altKm: number; jd: number; dest?: string };
+	| { kind: 'space'; /** ECEF m */ pos: V3; /** ECEF m/s relative to the rotating Earth */ vel: V3; /** Julian date UT */ jd: number; /** quantum destination picked before leaving the ground */ jump?: string; /** the pilot was looking out of the seat: the space scene starts in the same view */ seat?: boolean; /** camera field of view in degrees, so the lens does not change at the hand-over */ fov?: number; /** nose and roof as unit vectors in the Earth-fixed frame: the attitude does not change at the hand-over */ nose?: V3; up?: V3 }
+	| { kind: 'earth'; pos: V3; vel: V3; jd: number; /** same view and lens as the scene you came from */ seat?: boolean; fov?: number; nose?: V3; up?: V3 }
+	/** start standing on the Earth's ground at a place (the one-scene Earth flight: the space scene is the only scene) */
+	| { kind: 'ground'; lat: number; lon: number; jd: number }
+	| { kind: 'start'; /** spawn in a circular orbit of this body */ body: string; altKm: number; jd: number; dest?: string; /** launch from the station you own (ships start beside it) */ own?: boolean };
 let pending: Handoff | null = null;
 export const setHandoff = (h: Handoff | null) => { pending = h; };
 /** Take (and clear) the pending hand-over if it is of the given kind. */

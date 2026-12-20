@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROVIDERS, EOX_S2, GIBS_BLUE_MARBLE, ancestors, imageryFor } from './imagery';
+import { DEFAULT_PROVIDERS, EOX_S2, GIBS_BLUE_MARBLE, LOCAL_PHOTO, ancestors, imageryFor } from './imagery';
 
 describe('imagery tile mapping', () => {
 	it('uses the same tile up to the provider zoom', () => expect(imageryFor({ z: 8, x: 5, y: 6 }, 8)).toEqual({ tile: { z: 8, x: 5, y: 6 }, repeat: 1, offsetX: 0, offsetY: 0 }));
@@ -17,7 +17,8 @@ describe('imagery tile mapping', () => {
 	it('provider URLs have the XYZ tokens in the right slots (z / row y / column x)', () => {
 		expect(EOX_S2.url({ z: 5, x: 17, y: 11 })).toContain('/5/11/17.jpg');
 		expect(GIBS_BLUE_MARBLE.url({ z: 5, x: 17, y: 11 })).toContain('/5/11/17.jpeg');
-		expect(DEFAULT_PROVIDERS[0]).toBe(EOX_S2);
+		expect(DEFAULT_PROVIDERS[0]).toBe(LOCAL_PHOTO); // what is on this computer comes first
+		expect(DEFAULT_PROVIDERS[1]).toBe(EOX_S2);
 		expect(EOX_S2.attribution).toMatch(/CC BY 4\.0/); expect(GIBS_BLUE_MARBLE.attribution).toMatch(/public domain/);
 	});
 	it('ancestor chain climbs to the world tile', () => {

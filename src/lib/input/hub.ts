@@ -20,8 +20,12 @@ export interface PadSummary { id: string; label: string; family: PadState['famil
 type FrameFn = (f: PadFrame) => void;
 type StatusFn = (s: PadSummary | null) => void;
 
+const NAV = new Set<Control>(['cross', 'circle', 'square', 'triangle', 'up', 'down', 'left', 'right', 'options', 'share', 'ps']);
+
 class PadHub {
 	private frameListeners = new Set<FrameFn>();
+	private uiListeners = new Set<FrameFn>();
+	private capture = false;
 	private statusListeners = new Set<StatusFn>();
 	private raf = 0;
 	private last = 0;
@@ -42,6 +46,17 @@ class PadHub {
 		this.start();
 		return () => { this.frameListeners.delete(fn); this.maybeStop(); };
 	}
+
+	/** Menu layer: gets every frame, including the buttons that flight no longer sees while a menu captures them. */
+	subscribeUi(fn: FrameFn): () => void {
+		this.uiListeners.add(fn);
+		this.start();
+		return () => { this.uiListeners.delete(fn); this.maybeStop(); };
+	}
+
+	/** While true, the buttons a menu uses (D-pad, ✕ ○ □ △, Options) are hidden from the flight code; sticks and triggers still fly. */
+	setCapture(on: boolean) { this.capture = on; }
+	get capturing() { return this.capture; }
 
 	onStatus(fn: StatusFn): () => void {
 		this.statusListeners.add(fn);
@@ -70,7 +85,7 @@ class PadHub {
 	}
 
 	private maybeStop() {
-		if (this.frameListeners.size === 0 && this.statusListeners.size === 0 && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+		if (this.frameListeners.size === 0 && this.uiListeners.size === 0 && this.statusListeners.size === 0 && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
 	}
 
 	private poll(t: number) {
@@ -83,7 +98,15 @@ class PadHub {
 		const next: PadSummary | null = r ? { id: r.pad.id, label: r.pad.label, family: r.pad.family, source: r.pad.source, index: r.pad.index } : null;
 		if (next?.id !== this.current?.id || next?.source !== this.current?.source) { this.current = next; this.statusListeners.forEach((f) => f(next)); }
 		this.lastRaw = r ? pads[r.pad.index] ?? null : null;
-		if (r) { const frame: PadFrame = { pad: r.pad, pressed: r.pressed, released: r.released, anyInput: r.anyInput, dt, raw: this.lastRaw }; this.frameListeners.forEach((f) => f(frame)); }
+		if (r) {
+			const frame: PadFrame = { pad: r.pad, pressed: r.pressed, released: r.released, anyInput: r.anyInput, dt, raw: this.lastRaw };
+			this.uiListeners.forEach((f) => f(frame));
+			// L1 + Options (Band) and L1 + Share (Menu) belong to the menu layer, never to flight
+			const combo = (c: Control) => r.pad.down.l1 && (r.pressed.includes(c) || r.released.includes(c));
+			const hide = (c: Control) => this.capture ? NAV.has(c) : ((c === 'options' || c === 'share') && r.pad.down.l1) || (c === 'ps');
+			const out: PadFrame = this.capture || combo('options') || combo('share') || r.pressed.includes('ps') ? { ...frame, pressed: r.pressed.filter((c) => !hide(c)), released: r.released.filter((c) => !hide(c)) } : frame;
+			this.frameListeners.forEach((f) => f(out));
+		}
 	}
 }
 

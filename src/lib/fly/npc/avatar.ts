@@ -2,8 +2,12 @@
 // Loads an NPC's VRoid body (public/fly/people/<body>.glb) and tints skin / hair / clothes by material name, the same rule Shesha uses.
 import type * as T from 'three';
 import { sharedTextures } from '../gfx/pbr';
+import { createCharacter } from './character';
+import { npcLook } from './look';
 type Three = typeof import('three');
-export async function loadNpc(THREE: Three, n: { body: string; skin: string; hair: string; clothes: string }, base = '/fly/people/'): Promise<T.Group | null> {
+export async function loadNpc(THREE: Three, n: { id?: string; body: string; skin: string; hair: string; clothes: string }, base = '/fly/people/'): Promise<T.Group | null> {
+	const person = await createCharacter(THREE, npcLook(n), `${base}private/`).catch(() => null);
+	if (person) return person.group;
 	try {
 		const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
 		const gltf = await new GLTFLoader().loadAsync(`${base}${n.body}.glb`), root = clone(gltf.scene) as T.Group;
