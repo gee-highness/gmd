@@ -14,3 +14,11 @@ describe('damage effects', () => {
 		expect(n).toBeGreaterThan(20); expect(m).toBe(0);
 	});
 });
+
+import { lampLevel } from './damageFx';
+describe('cabin lamp', () => {
+	it('is steady when healthy and flickers when hurt', () => {
+		for (let t = 0; t < 10; t += 0.1) expect(lampLevel(t, 0)).toBe(1);
+		const v: number[] = []; for (let t = 0; t < 30; t += 0.03) v.push(lampLevel(t, 0.9)); expect(Math.min(...v)).toBe(0.2); expect(Math.max(...v)).toBeGreaterThan(0.7);
+	});
+});

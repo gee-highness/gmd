@@ -19,3 +19,10 @@ export function sparkSound(volume: number): void {
 	const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = b; f.type = 'highpass'; f.frequency.value = 1800; g.gain.value = 0.5 * volume; n.connect(f).connect(g).connect(ctx.destination); n.start(t0);
 	window.setTimeout(() => void ctx.close(), 700);
 }
+
+/** Cabin lamp level (0.2…1) at time t for damage d: steady when healthy, stuttering and browning out as the ship is hurt. */
+export function lampLevel(t: number, d: number): number {
+	if (d <= 0.1) return 1;
+	const out = Math.sin(t * 7.1) * Math.sin(t * 2.9 + 0.4) > 1 - 1.1 * d ? 0.2 : 1;
+	return Math.max(0.2, out * (1 - 0.35 * d * (0.5 + 0.5 * Math.sin(t * 23))));
+}
