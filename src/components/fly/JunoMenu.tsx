@@ -11,7 +11,7 @@ import { habits, suggest, type Mind, type Now, type Standing } from '@/lib/fly/w
 /** orders only the flight itself can carry out; `key` presses the same key you would */
 export type JunoOrder =
 	| { do: 'key'; key: string; reply: string; shift?: boolean }
-	| { do: 'summon' | 'attack' | 'cease' | 'repair' | 'refuel' | 'engage' | 'disengage' | 'routeFly' | 'routeClear' | 'rewind' | 'tower' | 'hangar' | 'hall' | 'mineOn' | 'mineOff' | 'crate' | 'sellOre' | 'payFine' | 'rearm' | 'status' | 'station' | 'weather' | 'climb' | 'circularise' | 'scoop' | 'target' | 'camera' | 'autoaim' }
+	| { do: 'summon' | 'attack' | 'cease' | 'repair' | 'refuel' | 'engage' | 'disengage' | 'routeFly' | 'routeClear' | 'rewind' | 'tower' | 'hangar' | 'hall' | 'mineOn' | 'mineOff' | 'crate' | 'sellOre' | 'payFine' | 'rearm' | 'status' | 'station' | 'weather' | 'climb' | 'circularise' | 'dock' | 'scoop' | 'target' | 'camera' | 'autoaim' }
 	| { do: 'course' | 'routeAdd'; dest: string }
 	| { do: 'standing'; name: keyof Standing; on: boolean };
 /** jobs she sees through, and what she does with her memory */
@@ -37,7 +37,7 @@ export const TREE: Node = group('Juno', [
 		]),
 		group('Point the ship', [
 			press('Forward along the path', 't', 'Holding prograde.'), press('Backwards along the path', 'r', 'Holding retrograde.'), press('Away from the world', 'y', 'Holding radial.'),
-			press('At the target', 'u', 'Nose on the target.'), press('Free the nose', 'c', 'Attitude free.'), order('Circularise the orbit', { do: 'circularise' }),
+			press('At the target', 'u', 'Nose on the target.'), press('Free the nose', 'c', 'Attitude free.'), order('Circularise the orbit', { do: 'circularise' }), order('Dock with the station', { do: 'dock' }),
 		]),
 		group('Speed', [
 			press('Full throttle', 'z', 'Full throttle.'), press('Engines off', 'x', 'Engines off.'), press('Match the target’s speed', '/', 'Matching velocity.'),
