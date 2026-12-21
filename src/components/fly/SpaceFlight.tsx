@@ -388,12 +388,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       /** The nose turns the way a real ship's does: thrusters speed it up, hold a top rate, and slow it to stop on the heading (angular acceleration and rate are limited, nothing snaps). */
       const cabinFx = new CabinMotion(); let lastVelFx: V3 = [0, 0, 0];
       let circBurn = false, circSay = 0; let angW = 0, settleT = 0; const bump = { y: 0, v: 0 }; /* the landing legs as a spring and damper: the hull's height above its resting position, m, and its speed */
-      /* The automatic turns (spooling the drive, settling after it, the landing approach) use the very same thrusters and attitude controller as the player's point-at-target hold, so they are turns you could fly yourself with the controller. */
-      const turnTo = (target: import('three').Quaternion, dt: number, _wMax: number, _aMax: number): number => {
-        const mp = massProps([...shipMasses(shipLen, s.ship.dryKg, s.ship.fuelKg), ...cratePoints(crates.list)]), alpha = 1.3 / (1 + 0.7 * (rship.size ?? 1)), mt: [number, number, number] = [mp.inertia[0] * alpha, mp.inertia[4] * alpha, mp.inertia[8] * alpha], gains = gainsFor(mp.inertia, mt, 1.8 + 0.45 * (rship.size ?? 1));
-        const n = Math.max(1, Math.ceil(dt / 0.02)), h2 = dt / n; let b: Body = { q: [att.x, att.y, att.z, att.w] as PQ, w: [bodyW[0], bodyW[1], bodyW[2]] };
-        for (let i = 0; i < n; i++) { const tau = attitudeTorque(b, [target.x, target.y, target.z, target.w], mp.inertia, gains), x = allocate(rcsMain, mp.com, [0, 0, 0], [tau[0], tau[1], tau[2]], 24); rcsMain.forEach((t, k) => spoolTo(t, x[k], h2)); const ft = netForceTorque(rcsMain, mp.com); b = stepBody(b, [ft.tau[0], ft.tau[1], ft.tau[2]], mp.inertia, h2); }
-        att.set(b.q[0], b.q[1], b.q[2], b.q[3]); bodyW[0] = b.w[0]; bodyW[1] = b.w[1]; bodyW[2] = b.w[2]; angW = Math.hypot(b.w[0], b.w[1], b.w[2]); return att.angleTo(target);
+      const turnTo = (target: import('three').Quaternion, dt: number, wMax: number, aMax: number): number => {
+        const ang = att.angleTo(target), want = Math.min(wMax, Math.sqrt(2 * aMax * ang));
+        angW += Math.max(-aMax * dt, Math.min(aMax * dt, want - angW)); angW = Math.max(0, angW);
+        if (ang < 1e-3) { angW = 0; return ang; }
+        att.rotateTowards(target, Math.min(ang, angW * dt)); return att.angleTo(target);
       };
       const levelled = () => { const up = new THREE.Vector3(...C(unit(s.pos))), f = new THREE.Vector3(0, 0, 1).applyQuaternion(att); f.addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) { f.set(0, -1, 0).applyQuaternion(att); f.addScaledVector(up, -f.dot(up)); } f.normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, f), up, f)); };
       const level = () => { att.copy(levelled()); };
