@@ -140,6 +140,11 @@ export function createSpaceOps(d: { THREE: typeof T; scene: T.Scene; say(text: s
 					contacts = [...contacts, { id: `patrol${patrolSeq++}`, ship: { ...ship, name: 'Authority patrol' }, pos: [Math.cos(a) * 6000, Math.sin(a) * 6000, 800] as V3, vel: [0, 0, 0] as V3, heat: 0.6, power: 0.6, hostile: true, hull: 1, lock: 0, locked: false }];
 					d.say('Authority patrol: cut your engines and pay, or run');
 				}
+				/* patrols fly the way a player would: they burn toward you with a limited acceleration, brake so as to arrive matched on you rather than ram, then circle at a stand-off. Positions and velocities are relative to your ship. */
+				contacts = contacts.map((x) => { if (!x.id.startsWith('patrol') || x.hull <= 0) return x; const r = Math.hypot(...x.pos); if (r < 1) return x; const aMax = 30 / (1 + 0.35 * x.ship.size), vMax = 220 - 20 * x.ship.size, STAND = 380;
+					const dir: V3 = [-x.pos[0] / r, -x.pos[1] / r, -x.pos[2] / r], gap = r - STAND, vClose = gap > 0 ? Math.min(vMax, Math.sqrt(2 * aMax * 0.7 * gap)) : -Math.min(20, -gap * 0.2), side: V3 = [-x.pos[1] / r, x.pos[0] / r, 0], orbit = gap < 120 ? 16 : 0;
+					const want: V3 = [dir[0] * vClose + side[0] * orbit, dir[1] * vClose + side[1] * orbit, dir[2] * vClose + side[2] * orbit], dv: V3 = [want[0] - x.vel[0], want[1] - x.vel[1], want[2] - x.vel[2]], dl = Math.hypot(...dv), cap = aMax * dt, k = dl > cap ? cap / dl : 1;
+					const vel: V3 = [x.vel[0] + dv[0] * k, x.vel[1] + dv[1] * k, x.vel[2] + dv[2] * k]; return { ...x, vel, pos: [x.pos[0] + vel[0] * dt, x.pos[1] + vel[1] * dt, x.pos[2] + vel[2] * dt] as V3 }; });
 				const nearest = Math.min(Infinity, ...contacts.filter((x) => x.id.startsWith('patrol') && x.hull > 0).map((x) => Math.hypot(...x.pos)));
 				heatClock += dt; if (heatClock > 1) { const hidden = c.landed || nearest > LOSE_M; edit((sv) => { if (hidden && escape(sv.wanted, LOSE_M + 1, heatClock)) d.say(stars(sv.wanted) ? `Wanted level down to ${stars(sv.wanted)}` : 'They have given up: you are clear'); }); heatClock = 0; }
 			} else if (contacts.some((x) => x.id.startsWith('patrol'))) contacts = contacts.filter((x) => !x.id.startsWith('patrol'));

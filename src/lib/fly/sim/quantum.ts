@@ -106,7 +106,10 @@ export function jumpEase(p: number, distanceM: number): number {
 
 /** Carry the ship on along its own velocity for dt seconds (not when it is low over the ground: the drive has not lifted it clear yet). */
 function coast(s: SpaceState, dt: number): void {
-	if (s.landed || (s.ref !== 'Sun' && norm(s.pos) - radiusOf(s.ref) < 3000)) return;
+	if (s.landed) return;
+	if (s.ref !== 'Sun' && norm(s.pos) - radiusOf(s.ref) < 3000) { /* low over the ground: only the climb carries on (it must not stop dead over the city and spin), never a sideways drift into it */
+		const up = unit(s.pos), vr = dot(s.vel, up); if (vr > 0) s.pos = add(s.pos, scale(up, vr * dt)); return;
+	}
 	s.pos = add(s.pos, scale(s.vel, dt));
 }
 
