@@ -3,13 +3,14 @@
 // with verlet and shape matching: the root follows the head bone exactly, the tip lags and settles back, and segments keep their length.
 // The strands share one mesh and one material (vertex colours carry the colour variation), so a head costs a single draw call.
 import type * as T from 'three';
+import { meshCollider } from './meshCollider';
 import { hairline } from './outfit';
 
 type Three = typeof import('three');
 type V3 = [number, number, number];
 export const STRAND_STYLES = ['pixie', 'bob', 'long', 'loose', 'wavy', 'curly', 'ponytail', 'braid', 'twin', 'bun', 'undercut', 'mohawk', 'bang'] as const;
 export interface HairRig { tick(dt: number, t: number): void; dispose(): void }
-export interface HairOpts { style: string; colour: string; head: ArrayLike<number>; headBone: T.Bone; body: T.Group; /** 0…1: share of the full strand count */ detail: number; seed: number }
+export interface HairOpts { style: string; colour: string; head: ArrayLike<number>; /** the head's and the body's own surface, which the strands rest on and may not pass through */ headNrm: ArrayLike<number>; torso: ArrayLike<number>; torsoNrm: ArrayLike<number>; headBone: T.Bone; body: T.Group; /** 0…1: share of the full strand count */ detail: number; seed: number }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const len = (a: V3) => Math.hypot(a[0], a[1], a[2]), norm = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -37,10 +38,18 @@ export function buildHair(THREE: Three, o: HairOpts): HairRig | null {
 		if (hairline(x, y, z) > 0) scalp.push([x, y, z]);
 	}
 	if (scalp.length < 20) return null;
+	// collision is with the meshes themselves: the head (it turns with the head bone) and the shoulders, back and chest
+	const skull = meshCollider(head, o.headNrm, 0.004, (_x, y) => y > 1.42), trunk = meshCollider(o.torso, o.torsoNrm, 0.012, (x, y) => y > 0.8 && y < 1.56 && Math.abs(x) < 0.26);
 	const c: V3 = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2], rad: V3 = [(mx[0] - mn[0]) / 2, (mx[1] - mn[1]) / 2, (mx[2] - mn[2]) / 2], R = (rad[0] + rad[2]) / 2;
 	const push = (p: V3, cc: V3, r: V3, k: number): V3 => { const q: V3 = [(p[0] - cc[0]) / (r[0] * k), (p[1] - cc[1]) / (r[1] * k), (p[2] - cc[2]) / (r[2] * k)], n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2]; return n2 < 1 ? [cc[0] + (p[0] - cc[0]) / Math.sqrt(n2), cc[1] + (p[1] - cc[1]) / Math.sqrt(n2), cc[2] + (p[2] - cc[2]) / Math.sqrt(n2)] : p; };
 	const SH_C: V3 = [0, 1.37, -0.03], SH_R: V3 = [0.2, 0.1, 0.135], CH_C: V3 = [0, 1.2, -0.005], CH_R: V3 = [0.17, 0.26, 0.13];
 	const collide = (p: V3) => push(push(push(p, c, rad, 1.07), SH_C, SH_R, 1.04), CH_C, CH_R, 1.04);
+	// the face stays open: hair that would hang in front of it is parted to the side it is nearer to (a fringe may cover the forehead, not the eyes)
+	const part = (p: number[] | Float32Array, i: number): boolean => {
+		const dx = p[i]! - c[0], y = p[i + 1]!, half = rad[0] * 0.78, brow = c[1] + rad[1] * (o.style === 'bang' ? 0.02 : 0.3);
+		if (p[i + 2]! < c[2] + rad[2] * 0.45 || y > brow || y < c[1] - rad[1] * 1.7 || Math.abs(dx) >= half) return false;
+		p[i] = c[0] + (dx < 0 ? -half : half); return true;
+	};
 	const DOWN: V3 = [0, -1, 0], BACK: V3 = [0, 0, -1], UP: V3 = [0, 1, 0];
 	const T_BACK: V3 = add(c, [0, 0.12 * R, -1.02 * R]), T_HIGH: V3 = add(c, [0, 0.62 * R, -0.82 * R]), T_BUN: V3 = add(c, [0, 1.0 * R, -0.5 * R]), T_BRAID: V3 = add(c, [0, -0.25 * R, -1.0 * R]);
 	const tie = (side: number): V3 => add(c, [side * 0.95 * R, -0.1 * R, -0.45 * R]);
@@ -99,10 +108,7 @@ export function buildHair(THREE: Three, o: HairOpts): HairRig | null {
 	const toHead = headBone.matrixWorld.clone().invert().multiply(body.matrixWorld), restL = new Float32Array(S * N * 3), seg = new Float32Array(S * N), tmp = new THREE.Vector3();
 	for (let s = 0; s < S; s++) for (let k = 0; k < N; k++) {
 		const p = strands[s]![k]!;
-		if (k) for (const [ax, ay, az, bx, by, bz] of COL) { // the rest shape must sit outside the body too, or it fights the collision and the tips jitter
-			const qx = (p[0] - ax) / bx, qy = (p[1] - ay) / by, qz = (p[2] - az) / bz, n2 = qx * qx + qy * qy + qz * qz;
-			if (n2 < 1) { const q = 1.02 / Math.sqrt(n2 || 1); p[0] = ax + (p[0] - ax) * q; p[1] = ay + (p[1] - ay) * q; p[2] = az + (p[2] - az) * q; }
-		}
+		if (k) { const d = push(p, c, rad, 0.9); p[0] = d[0]; p[1] = d[1]; p[2] = d[2]; trunk.push(p, 0); skull.push(p, 0); part(p, 0); } // the rest shape must sit outside the body too, or it fights the collision and the tips jitter
 		tmp.set(p[0], p[1], p[2]).applyMatrix4(toHead).toArray(restL, (s * N + k) * 3);
 		if (k) seg[s * N + k] = len(sub(p, strands[s]![k - 1]!));
 	}
@@ -123,9 +129,11 @@ export function buildHair(THREE: Three, o: HairOpts): HairRig | null {
 	const cur = new Float32Array(S * N * 3), prev = new Float32Array(S * N * 3), target = new Float32Array(S * N * 3), HM = new THREE.Matrix4(), cHead = new THREE.Vector3(), cc = new THREE.Vector3(c[0], c[1], c[2]).applyMatrix4(toHead);
 	let first = true, wind = 0;
 	const widths = new Float32Array(N); for (let k = 0; k < N; k++) widths[k] = spec.width * (0.3 + 2.5 * (1 - k / (N - 1)) ** 2.2); // wide at the root so the scalp is covered without any cap mesh
+	const toRest = new THREE.Matrix4(), fromRest = new THREE.Matrix4(), node = new THREE.Vector3(), q: number[] = [0, 0, 0];
 	return {
 		tick(dt, t) {
 			dt = Math.min(0.1, Math.max(0.001, dt)); headBone.updateMatrixWorld(true); HM.copy(body.matrixWorld).invert().multiply(headBone.matrixWorld);
+			fromRest.copy(HM).multiply(toHead); toRest.copy(fromRest).invert(); // where the head has moved to, as a rigid move of its rest pose
 			cHead.copy(cc).applyMatrix4(HM); wind = Math.sin(t * 0.7) * 0.5 + Math.sin(t * 1.9) * 0.3;
 			// small fixed steps: one big step at a low frame rate would throw the strands about
 			const steps = Math.min(5, Math.max(1, Math.ceil(dt * 60 - 0.2))), h = dt / steps, g = 9.8 * h * h, damp = Math.pow(0.015, h), fr = h * 60;
@@ -139,14 +147,13 @@ export function buildHair(THREE: Three, o: HairOpts): HairRig | null {
 					// keep the segment length
 					const j = i - 3, dx = cur[i]! - cur[j]!, dy = cur[i + 1]! - cur[j + 1]!, dz = cur[i + 2]! - cur[j + 2]!, l = Math.hypot(dx, dy, dz) || 1, f = seg[s * N + k]! / l;
 					cur[i] = cur[j]! + dx * f; cur[i + 1] = cur[j + 1]! + dy * f; cur[i + 2] = cur[j + 2]! + dz * f;
-					// stay out of the shoulders, back, waist and hips (body space; a little margin for armour plates)
-					for (const [ax, ay, az, bx, by, bz] of COL) {
-						const qx = (cur[i]! - ax) / bx, qy = (cur[i + 1]! - ay) / by, qz = (cur[i + 2]! - az) / bz, n2 = qx * qx + qy * qy + qz * qz;
-						if (n2 < 1) { const r = 1 / Math.sqrt(n2 || 1); cur[i] = ax + (cur[i]! - ax) * r; cur[i + 1] = ay + (cur[i + 1]! - ay) * r; cur[i + 2] = az + (cur[i + 2]! - az) * r; prev[i] = cur[i]!; prev[i + 1] = cur[i + 1]!; prev[i + 2] = cur[i + 2]!; } // touching: lose the speed, so it settles instead of bouncing
-					}
-					// stay out of the skull
-					const qx = (cur[i]! - cHead.x) / (rad[0] * 1.06), qy = (cur[i + 1]! - cHead.y) / (rad[1] * 1.06), qz = (cur[i + 2]! - cHead.z) / (rad[2] * 1.06), n2 = qx * qx + qy * qy + qz * qz;
-					if (n2 < 1) { const r = 1 / Math.sqrt(n2 || 1); cur[i] = cHead.x + (cur[i]! - cHead.x) * r; cur[i + 1] = cHead.y + (cur[i + 1]! - cHead.y) * r; cur[i + 2] = cHead.z + (cur[i + 2]! - cHead.z) * r; prev[i] = cur[i]!; prev[i + 1] = cur[i + 1]!; prev[i + 2] = cur[i + 2]!; }
+					// stay out of the body (body space) and out of the head (asked in the head's own rest pose, as the head turns)
+					if (trunk.push(cur, i)) { prev[i] = cur[i]!; prev[i + 1] = cur[i + 1]!; prev[i + 2] = cur[i + 2]!; } // touching: lose the speed, so it settles instead of bouncing
+					node.set(cur[i]!, cur[i + 1]!, cur[i + 2]!).applyMatrix4(toRest).toArray(q);
+					// a strand that got deep inside (further than the surface search reaches) would come out through the face: a core inside the skull stops that
+					const core = push([q[0]!, q[1]!, q[2]!], c, rad, 0.9), deep = core[0] !== q[0] || core[1] !== q[1] || core[2] !== q[2]; q[0] = core[0]; q[1] = core[1]; q[2] = core[2];
+					const moved = skull.push(q, 0), parted = part(q, 0);
+					if (moved || parted || deep) { node.fromArray(q).applyMatrix4(fromRest); cur[i] = prev[i] = node.x; cur[i + 1] = prev[i + 1] = node.y; cur[i + 2] = prev[i + 2] = node.z; }
 				}
 				}
 				first = false;

@@ -137,5 +137,5 @@ describe.skipIf(!existsSync(`${DIR}female.bin`))('character pack', () => {
 				c.dispose();
 			}
 		}
-	});
+	}, 60000); // builds a dozen full characters: slow on a weak GPU machine
 });

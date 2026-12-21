@@ -219,7 +219,7 @@ export function buildCharacter(THREE: Three, look: Look, { pack, textures, chass
 	};
 	if (style === 'buzz') cap(hairline, 0.0025, 'hair');
 	else if (style === 'short') cap(hairline, 0.009, 'hair');
-	else if (style !== 'none') { hairRig = buildHair(THREE, { style, colour: look.hair, head: positions('head'), headBone: bone('Head')!, body, detail: opts.hairDetail ?? 0.4, seed: Math.round(look.height * 1000) + style.length * 97 }); }
+	else if (style !== 'none') { hairRig = buildHair(THREE, { style, colour: look.hair, head: positions('head'), headNrm: normals('head'), torso: positions('suit'), torsoNrm: normals('suit'), headBone: bone('Head')!, body, detail: opts.hairDetail ?? 0.4, seed: Math.round(look.height * 1000) + style.length * 97 }); }
 	if (look.beard !== 'none') cap(beardArea, look.beard === 'stubble' ? 0.0009 : 0.006, 'beard');
 
 	group.updateMatrixWorld(true);
