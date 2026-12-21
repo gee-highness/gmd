@@ -18,3 +18,11 @@ describe('governor', () => {
 		expect(govStep(s, 30000, 1).next.pr).toBeGreaterThan(0.6);
 	});
 });
+
+import { isWeakGpu } from './governor';
+describe('weak graphics chips start on a lighter stage', () => {
+	it('knows laptop and integrated chips, not desktop ones', () => {
+		for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce MX330 (0x00001D16) Direct3D11)', 'ANGLE (Intel, Intel(R) Iris(R) Plus Graphics)', 'Mali-G78', 'Adreno (TM) 640']) expect(isWeakGpu(n)).toBe(true);
+		for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Direct3D11)', 'AMD Radeon RX 6800']) expect(isWeakGpu(n)).toBe(false);
+	});
+});

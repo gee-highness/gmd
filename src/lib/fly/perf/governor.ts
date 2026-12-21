@@ -5,12 +5,20 @@
 import type * as THREE_NS from 'three';
 
 export const PERF_KEY = 'fly.perf';
+/** True for the graphics chips that cannot hold the full effects at 60 fps (laptop and integrated parts): they start on stage 2 (no edge smoothing, lighter sky, clouds and ground). `?perf=0` still forces the full look. */
+export const isWeakGpu = (name: string): boolean => /intel|uhd|iris|\bmx ?\d{2,3}\b|\bgt ?[0-9]{3}m?\b|vega [0-9]\b|mali|adreno|powervr|swiftshader|llvmpipe/i.test(name);
+let autoStage: number | null = null;
+function detectStage(): number {
+	if (autoStage !== null) return autoStage;
+	try { const c = document.createElement('canvas'), g = c.getContext('webgl2') ?? c.getContext('webgl'), e = g?.getExtension('WEBGL_debug_renderer_info'); autoStage = g && e && isWeakGpu(String(g.getParameter(e.UNMASKED_RENDERER_WEBGL))) ? 2 : 0; g?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { autoStage = 0; }
+	return autoStage;
+}
 /** The remembered stage 0..3 (`?perf=N` in the address sets it, `?perf=0` resets it). */
 export function perfStage(): number {
 	try {
 		const u = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('perf') : null;
 		if (u !== null) localStorage.setItem(PERF_KEY, String(+u || 0));
-		return Math.max(0, Math.min(3, +(localStorage.getItem(PERF_KEY) ?? 0) || 0));
+		const kept = localStorage.getItem(PERF_KEY); return Math.max(0, Math.min(3, kept === null ? detectStage() : +kept || 0));
 	} catch { return 0; }
 }
 export const floorFor = (stage: number) => (stage >= 3 ? 0.3 : stage >= 2 ? 0.35 : 0.45);
