@@ -10,7 +10,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | B1 | Docking: the station's solid hull may block the 80 m capture range (Rapier colliders) | needs user check |
 | B2 | `sim/spaceflight.test.ts` "lands each ship on Pluto from Earth orbit" times out | not started |
 | B3 | Moon and Mars have no procedural ground detail (only the Earth layer has it) | not started |
-| B4 | Descent readout sign (HEIGHT line shows UP/DOWN the wrong way round in some cases) | not started |
+| B4 | Descent readout sign: checked, UP is shown when climbing and DOWN when sinking, which is correct | done |
 | B5 | Top messages overlap the speed dial | not started |
 | B6 | Ground tiles that never get a picture ("no picture" tiles) | needs user check |
 | B7 | Hair/collider speed-up (`npc/meshCollider.ts`, `npc/hair.ts`) is uncommitted: other session's files | not started (other session) |
@@ -37,7 +37,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F5 | Orbit insertion at the apsis, centred burn; ignition and cut-off sounds | needs user check |
 | F6 | Docking: guided approach, soft capture, undock, Juno order, beacon, clamp sounds | needs user check |
 | F7 | Atmospheric entry visuals: plasma sheath and tail, windscreen flicker, roar, blackout message (shock cone and creak still to do) | needs user check |
-| F8 | Downwash and VTOL feel: dust, water ripples, grass blow, nozzle tilt | not started |
+| F8 | Downwash: dust on land existed; white spray now over water (rest: ripples, grass blow, nozzle tilt) | needs user check |
 | F9 | Wing and control-surface motion, banking, stall buffet | not started |
 | F10 | Ship handling profiles per class (freighter vs courier) | not started |
 | F11 | Formation and wingman flying | not started |
@@ -51,7 +51,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | # | Item | Status |
 |---|------|--------|
 | W1 | Station and pad traffic: ships docking, launching, approach paths | not started |
-| W2 | Radio chatter and calls: tower, station, jump clearance | not started |
+| W2 | Radio calls: station docking calls done (cleared, lane, final, capture); tower and jump clearance not started | needs user check |
 | W3 | Atmosphere from orbit: sunrise line, city lights on the night side, cloud lightning | not started |
 | W4 | Day-night life: city lights, traffic thinning, auroras, valley mist | not started |
 | W5 | Weather that matters: wind pushes the ship, ice and snow, storms | not started |
