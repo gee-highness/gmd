@@ -129,6 +129,7 @@ import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
 import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
 import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
+import { CabinMotion, buffet, properAccel } from '@/lib/fly/ship/motionFx';
 import { arrivalSound, createFlash, createStreaks, jumpEnvelope, quantumSound } from '@/lib/fly/ship/quantumFx';
 import { hazeDensity, hazeOnly } from '@/lib/fly/space/haze';
 import { camPrefs, createChase, setFixedCamera } from '@/lib/fly/camera/follow';
@@ -356,6 +357,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       /** A resting ship stands level on its feet, keeping its heading. */
       /** Flat on its feet, roof up, keeping its heading. These ships lift and land level on their thrusters. */
       /** The nose turns the way a real ship's does: thrusters speed it up, hold a top rate, and slow it to stop on the heading (angular acceleration and rate are limited, nothing snaps). */
+      const cabinFx = new CabinMotion(); let lastVelFx: V3 = [0, 0, 0];
       let angW = 0, settleT = 0; const bump = { y: 0, v: 0 }; /* the landing legs as a spring and damper: the hull's height above its resting position, m, and its speed */
       const turnTo = (target: import('three').Quaternion, dt: number, wMax: number, aMax: number): number => {
         const ang = att.angleTo(target), want = Math.min(wMax, Math.sqrt(2 * aMax * ang));
@@ -1103,6 +1105,13 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         arrivedT += dtR; const env = jumpEnvelope(jump ? (jump.phase === 'spool' ? 'spool' : jump.phase === 'jump' ? 'jump' : 'none') : arrivedT < 3 ? 'arrived' : 'none', jump ? jump.t : arrivedT, jump?.duration ?? 0); jumpFlash.set(env.flash, jump?.phase === 'jump' || arrivedT < 3 ? 0xcfeaff : 0x9fe8ff);
         const fovWant = env.fov + (photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 76 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov);
         if (seated && bump.y !== 0 && walkOut.mode === 'none') camera.position.add(new THREE.Vector3(0, bump.y * 0.6, 0).applyQuaternion(att)); /* the cabin dips with the hull */
+        { /* the cabin on its mounts: pushed into the seat by thrust, shaken by dense fast air, humming with the engines */
+          const dv = norm([s.vel[0] - lastVelFx[0], s.vel[1] - lastVelFx[1], s.vel[2] - lastVelFx[2]] as V3) / Math.max(1e-3, dtR), still = jump || crashed || warp > 1 || dv > 160 || s.ref === 'Sun';
+          const acc = still ? ([0, 0, 0] as V3) : properAccel(s.vel, lastVelFx, dtR, s.pos, muOf(s.ref)); lastVelFx = [s.vel[0], s.vel[1], s.vel[2]];
+          const al = new THREE.Vector3(...C(acc)).applyQuaternion(att.clone().invert()), rhoB = sf && refB ? airDensity(refB, Math.max(0, sf.agl)) : 0, relV = sf ? sf.speed : 0;
+          const pose = cabinFx.step(dtR, [al.x, al.y, al.z], jump ? 0 : buffet(rhoB, relV), jump ? 0 : Math.min(1, engines.main));
+          if (seated && walkOut.mode === 'none' && !ops.inHall && !resolveReducedMotion(heard.reducedMotion)) { camera.position.add(new THREE.Vector3(pose.off[0], pose.off[1], pose.off[2]).applyQuaternion(att)); camera.rotateX(pose.pitch); camera.rotateY(pose.yaw); camera.rotateZ(pose.roll); }
+        }
         if (env.shake > 0.0005) { camera.rotateX((Math.random() - 0.5) * env.shake); camera.rotateY((Math.random() - 0.5) * env.shake); }
         if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * Math.min(1, dtR * 8); camera.updateProjectionMatrix(); }
         camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
