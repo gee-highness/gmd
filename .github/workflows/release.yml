@@ -55,8 +55,44 @@ jobs:
           name: 2185-${{ matrix.name }}
           path: 2185-${{ matrix.name }}.${{ matrix.ext }}
 
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: ${{ github.workspace }}/scripts/offline-fonts.cjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Build the game as a static site
+        run: |
+          node scripts/release/android-prep.mjs
+          node node_modules/next/dist/bin/next build
+      - name: Wrap it in an Android app
+        run: |
+          mkdir android-app && cd android-app
+          npm init -y > /dev/null
+          npm i @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init 2185 app.twentyone85.game --web-dir ../out
+          npx cap add android
+          npx cap sync android
+          f=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' "$f"
+          cd android && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../2185-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 2185-android
+          path: 2185-android.apk
+
   publish:
-    needs: build
+    needs: [build, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
