@@ -130,6 +130,7 @@ import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
 import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
 import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
+import { craftAt } from '@/lib/fly/sim/stationTraffic';
 import { hurt as hurtLevel, lampLevel, sparkDue, sparkSound, sputter } from '@/lib/fly/ship/damageFx';
 import { blackout, createEntryFx, createEntryRoar, entryIntensity } from '@/lib/fly/ship/entryFx';
 import { beacon, clampSound, cutoffSound, ignitionSound } from '@/lib/fly/ship/burnFx';
@@ -255,7 +256,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let pingUntil = 0, pingReady = 0;
       let haz = newHazards(), hazHull = 1, venting = false;
       let skin = newSkin(), skinSaid = '', travelDays = 0;
-      let heatEase = false, eased = false; let flightT0 = performance.now(), flightMax = 0, flightKm = 0; let landAssist = false, matchOn = false, limitV = 0; let throttle = 0, sas: Sas = fromEarth ? 'prograde' : 'free', warpI = Math.max(0, WARPS.indexOf(num(params.get('warp'), 1))), toast = '', toastUntil = 0, crashed: string | null = null, landedAt: string | null = resumed?.landed ? 'Parked' : null;
+      let heatEase = false, eased = false; let flightT0 = performance.now(), flightMax = 0, flightKm = 0; let landAssist = false, homeJump = false, homeLowerT = 0, matchOn = false, limitV = 0; let throttle = 0, sas: Sas = fromEarth ? 'prograde' : 'free', warpI = Math.max(0, WARPS.indexOf(num(params.get('warp'), 1))), toast = '', toastUntil = 0, crashed: string | null = null, landedAt: string | null = resumed?.landed ? 'Parked' : null;
 
       await yieldFrame(); if (gone()) return;
       // ── scene objects ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -284,6 +285,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128; { const g = glowCv.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.15, 'rgba(255,220,150,.55)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
       const stnBeacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); stnBeacon.visible = false; stnBeacon.renderOrder = 5; scene.add(stnBeacon); /* the station's approach beacon: seen from far off, flashing faster as you close, steady green once captured */
       const entryGlow = createEntryFx(THREE, new THREE.CanvasTexture(glowCv)); scene.add(entryGlow.group); const roar = createEntryRoar(), heatFlash = createFlash(THREE); camera.add(heatFlash.object); let heatNow = 0, heatSm = 0, blackedOut = false; /* re-entry: plasma sheath and tail, a warm flicker in the glass, the roar of the air */
+      const trafficN = 4, traffic = new THREE.Group(); traffic.visible = false; scene.add(traffic); /* other ships coming and going at the station */
+      { const hull = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.45 }); for (let i = 0; i < trafficN; i++) { const c = new THREE.Group(), body = new THREE.Mesh(new THREE.ConeGeometry(3.2, 13, 7), hull), wing = new THREE.Mesh(new THREE.BoxGeometry(11, 0.5, 3.5), hull); body.rotation.x = Math.PI / 2; wing.position.z = -3; c.add(body, wing); const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), color: i % 2 ? 0xff5040 : 0x50ff80, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); lamp.scale.setScalar(9); lamp.position.set(5.5, 0, -3); c.add(lamp); traffic.add(c); } }
       const sfx = () => (heard.audioMuted ? 0 : heard.audioVolume);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); scene.add(glow);
       // Planet textures: a small preview at once, the sharp version painted a few milliseconds per frame (never a freeze).
@@ -591,7 +594,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         const up = unit(s.pos), gv = groundVelocity(s.ref, s.jd, s.pos), v = Math.max(3, Math.min(70, 6 + depart.t * 22, left * 1.2 + 4));
         s.vel = [gv[0] + up[0] * v, gv[1] + up[1] * v, gv[2] + up[2] * v]; s.pos = [s.pos[0] + s.vel[0] * h, s.pos[1] + s.vel[1] * h, s.pos[2] + s.vel[2] * h]; s.jd += h / 86400; s.landed = null;
         level(); bodyW[0] = bodyW[1] = bodyW[2] = 0; attTarget = null; driveThrust = 0.7;
-        if (left <= 2) { const to = depart.dest; depart = null; s.vel = groundVelocity(s.ref, s.jd, s.pos); if (to) quantum.current(to); else say('Clear of everything. You have the ship, or choose where to go'); }
+        if (left <= 2) { const to = depart.dest; depart = null; { const g2 = groundVelocity(s.ref, s.jd, s.pos), u2 = unit(s.pos); s.vel = [g2[0] + u2[0] * 45, g2[1] + u2[1] * 45, g2[2] + u2[2] * 45]; /* still climbing as the drive lines up: no dead stop over the city */ } if (to) quantum.current(to); else say('Clear of everything. You have the ship, or choose where to go'); }
         return true;
       };
       quantum.current = (id: string) => {
@@ -613,7 +616,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           say(`Arrived near ${stnDef.name}: it is 6 km ahead`);
         } else if (legacyEarth && d.kind === 'surface' && d.body === 'Earth') { // the detailed Earth takes over above the city
           const e = toEarthFixed(s); throttle = 0; carryLanding(true); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd, seat: seatView, fov: camera.fov, ...attEcef() }); leftForEarth = true; onEarthRef.current();
-        } else if (d.kind === 'surface') { landAssist = true; say(`Over ${d.name}. Landing for you: any flight key takes over`); }
+        } else if (d.kind === 'surface') { landAssist = true; homeJump = d.body === 'Earth' && d.id.startsWith('hub-'); homeLowerT = 0; say(`Over ${d.name}. Landing for you: any flight key takes over`); }
         else say(`Arrived at ${d.name}`);
         if (d.kind === 'surface') { throttle = 0; level(); /* already nearly level: this only settles the last degree */ } else { /* the drive drops the ship out still pointing the way it flew: it swings round to its new heading under thrusters */ settleT = 6; }
       };
@@ -876,7 +879,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (walkOut.mode !== 'none') { throttle = 0; auto = false; warpI = 0; if (s.landed) level(); } // the ground turns: keep the parked ship level with it
         sys = stepSystems(sys, rship, power, throttle, dtR); const hurtN = hurtLevel(sys.engineDamage, sys.hull); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys) * sputter(tms / 1000, hurtN); if (sparkDue(tms / 1000, dtR, hurtN)) { sparkSound(sfx()); bump.v += 0.25; }
         (stnGroup.userData.mech as import('@/lib/fly/ship/kit/mech').Mechanics).update(dtR);
-        { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnRp = rp; stnRv = rv; stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); { const b = beacon(tms / 1000, stnD, stn.docked), sc = Math.max(12, stnD * 0.012), m = stnBeacon.material; stnBeacon.visible = true; stnBeacon.position.copy(stnGroup.position); stnBeacon.scale.set(sc, sc, 1); m.color.setRGB(b.rgb[0], b.rgb[1], b.rgb[2]); m.opacity = b.level; } if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked && s.jd > stn.cool) { stn.docked = true; rdv = 0; throttle = 0; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); cabin = { ...cabin, hole: 0, pressure: 101325 }; crewT = Infinity; say('Docked: soft capture, refuelled and repaired. Thrust to undock'); clampSound(sfx(), true); bump.v = -0.35; } if (stnD > 400) stn.docked = false;
+        { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnRp = rp; stnRv = rv; stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); { const b = beacon(tms / 1000, stnD, stn.docked), sc = Math.max(12, stnD * 0.012), m = stnBeacon.material; stnBeacon.visible = true; stnBeacon.position.copy(stnGroup.position); stnBeacon.scale.set(sc, sc, 1); m.color.setRGB(b.rgb[0], b.rgb[1], b.rgb[2]); m.opacity = b.level; }
+          { traffic.visible = stnD < 25_000; if (traffic.visible) { traffic.position.copy(stnGroup.position); traffic.quaternion.copy(stnGroup.quaternion); traffic.children.forEach((ch, i) => { const k = craftAt(tms / 1000, i, trafficN); ch.position.set(k.pos[0], k.pos[1], k.pos[2]); ch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(k.dir[0], k.dir[1], k.dir[2])); }); } } if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked && s.jd > stn.cool) { stn.docked = true; rdv = 0; throttle = 0; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); cabin = { ...cabin, hole: 0, pressure: 101325 }; crewT = Infinity; say('Docked: soft capture, refuelled and repaired. Thrust to undock'); clampSound(sfx(), true); bump.v = -0.35; } if (stnD > 400) stn.docked = false;
           if (stnD < 25_000 && !stn.hint) { stn.hint = true; say(`${stnDef.name} ahead. To dock: 9 matches its speed, 9 again flies you in (or ask Wren to dock). Inside 80 m and under 3 m/s you are captured`); } if (stnD > 60_000) stn.hint = false;
           { /* the station talks you in */ const c = stn.docked ? 4 : stnD < 150 ? 3 : stnD < 1200 ? 2 : stnD < 6000 ? 1 : 0; if (c > stn.call || (stnD > 12_000 && stn.call > 0)) { if (c > stn.call) say(['', `${stnDef.name}: you are cleared to dock. Keep your closing speed low`, `${stnDef.name}: approach lane clear, bring it in under 10 m/s`, `${stnDef.name}: final, under 3 m/s and hold your line`, `${stnDef.name}: capture confirmed, welcome aboard`][c]!); stn.call = stnD > 12_000 ? 0 : c; } }
           { const w = phys.world; if (w && stnD < 300 && warpI === 0 && !jump) { // Rapier: the ship is a dynamic box, the station a set of solids, both in ship-centred three coordinates
@@ -886,7 +890,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
               s.pos = [s.pos[0] + dp[0], s.pos[1] + dp[1], s.pos[2] + dp[2]]; s.vel = [sa.vel[0] + dvv[0], sa.vel[1] + dvv[1], sa.vel[2] + dvv[2]];
               if (dv > 0.2) { const nb = new THREE.Vector3(...o.w).applyQuaternion(att.clone().invert()); bodyW[0] = nb.x; bodyW[1] = nb.y; bodyW[2] = nb.z; }
               if (dv > 3) { sys = sysHit(sys, 'front', impactDamage(dv, 1000, 5000) * 1000); say(`Collision with ${stnDef.name}: ${dv.toFixed(1)} m/s`); } } }
-        } else { stnBeacon.visible = false; stnGroup.visible = false; stnD = NaN; stnV = NaN; stnRp = null; stnRv = null; } }
+        } else { traffic.visible = false; stnBeacon.visible = false; stnGroup.visible = false; stnD = NaN; stnV = NaN; stnRp = null; stnRv = null; } }
         if (stn.docked && stnRv && !jump) { /* soft capture: the clamps take up the last drift over a second or so; any real thrust frees the ship, with a push away from the station */
           if (throttle > 0.05 || keys.has('w')) { stn.docked = false; stn.cool = s.jd + 12 / 86400; const sa2 = stnAt(s.jd), away = unit([s.pos[0] - sa2.pos[0], s.pos[1] - sa2.pos[1], s.pos[2] - sa2.pos[2]] as V3); s.vel = [s.vel[0] + away[0] * 0.6, s.vel[1] + away[1] * 0.6, s.vel[2] + away[2] * 0.6]; say('Undocked'); clampSound(sfx(), false); bump.v = 0.2; }
           else { const sa2 = stnAt(s.jd), kk = 1 - Math.exp(-dtR / 1.2); s.vel = [s.vel[0] + (sa2.vel[0] - s.vel[0]) * kk, s.vel[1] + (sa2.vel[1] - s.vel[1]) * kk, s.vel[2] + (sa2.vel[2] - s.vel[2]) * kk]; }
@@ -1171,6 +1175,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
                 vaultPending = false; lifeStarted = true;
                 const life = earthLayer.startLife({ shipId: loadGame().hangar.selected ?? 'kestrel', onView: (v) => setLifeView(v), onScreen: (tab) => setPanel(tab), say: (t) => { setLifeNote(t); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } });
                 lifeAct.current = () => life.interact(earthLayer!.localCam); life.startInVault(s.landed.lat, s.landed.lon, 0); lifeKeys.clear(); throttle = 0;
+              }
+              if (earthLayer.life && earthLayer.life.stage === 'fly' && homeJump) { /* jumped home: once the ship is down on the pad it rides the lift into the hall, not left standing in the grass */
+                if (!s.landed) homeLowerT = 0; else if ((homeLowerT += dtR) > 2.5) { homeJump = false; earthLayer.life.lower(true); }
               }
               if (earthLayer.life && earthLayer.life.stage !== 'fly') {
                 const h = (...ks: string[]) => (ks.some((x) => lifeKeys.has(x)) ? 1 : 0);

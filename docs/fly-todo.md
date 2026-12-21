@@ -22,7 +22,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | P1 | Pad: 60 fps on weak GPUs (stage 2 auto), galaxy canvas off in-game, lighter panels | done |
 | P2 | Measure fps in flight (see the table below); station scene not yet measured | done |
 | P3 | Remove invisible costs found in P2 (keep the look) | not started |
-| P4 | Graphics options screen: Auto / Full / Lite, per-effect toggles | not started |
+| P4 | Graphics options: quality tier already existed; Auto / Full / Balanced / Lite frame-rate mode added to the menu | needs user check |
 | P5 | Per-world low-cost settings (stations, orbit, cities) | not started |
 | P6 | Built-in benchmark run | not started |
 
@@ -40,9 +40,9 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F8 | Downwash: dust on land existed; white spray now over water (rest: ripples, grass blow, nozzle tilt) | needs user check |
 | F9 | Wing and control-surface motion: hinged flaps and rudders already exist in the ship kit; buffet added earlier | needs user check |
 | F10 | Ship handling profiles per class (freighter vs courier) | not started |
-| F11 | Formation and wingman flying | not started |
+| F11 | Formation behaviour exists for NPCs; player wingman not added | partly exists |
 | F12 | Aerobraking and gravity-assist planning with heat-shield animation | not started |
-| F13 | Fuel scooping with a visible intake; heat venting and radiators | not started |
+| F13 | Fuel scooping exists (scoop.ts); visible intake and venting not added | partly exists |
 | F14 | Damage effects: uneven engine burn, dropouts, sparks, cabin lamp flicker | needs user check |
 | F15 | Manoeuvre planning view: transfer-burn countdown and ghost trajectory | not started |
 
@@ -50,9 +50,9 @@ Ordered by priority inside each section. Update this file as items are finished.
 
 | # | Item | Status |
 |---|------|--------|
-| W1 | Station and pad traffic: ships docking, launching, approach paths | not started |
+| W1 | Station traffic: four ships fly in, wait and leave around each station (stationTraffic.ts) | needs user check |
 | W2 | Radio calls: station docking calls done (cleared, lane, final, capture); tower and jump clearance not started | needs user check |
-| W3 | Atmosphere from orbit: sunrise line, city lights on the night side, cloud lightning | not started |
+| W3 | Lightning exists in weather; sunrise line and night-side lights not checked | partly exists |
 | W4 | Day-night life: city lights, traffic thinning, auroras, valley mist | not started |
 | W5 | Weather that matters: wind pushes the ship, ice and snow, storms | not started |
 | W6 | Dynamic events: dust storms, volcanic plumes, meteor showers, eclipses | not started |
@@ -66,7 +66,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 |---|------|--------|
 | C1 | Hand weapons, drones, return fire, wheel | done |
 | C2 | Interaction and stealth: doors, terminals, hacking, cover | not started |
-| C3 | More gear: grenades, shield, grapple, jetpack, scanner tool | not started |
+| C3 | Grenades exist in the arsenal; shield, grapple, jetpack, scanner tool not added | partly exists |
 | C4 | Vehicles: rovers, bikes, hover cars | not started |
 | C5 | Juno memory and personality; proactive warnings; tutorial mode | not started |
 | C6 | Juno complex plans ("survey the moon, then dock and refuel") | not started |
@@ -76,32 +76,32 @@ Ordered by priority inside each section. Update this file as items are finished.
 
 | # | Item | Status |
 |---|------|--------|
-| E1 | Mission variety: escort, rescue, salvage, smuggling, survey, bounty | not started |
-| E2 | Living economy and trade routes | not started |
-| E3 | Reputation, factions, law enforcement | not started |
-| E4 | Base building | not started |
-| E5 | Docking and orbit tutorial missions | not started |
+| E1 | Missions, jobs, bounty, escort, smuggling, salvage exist (missions.ts, jobs.ts, missionkit.ts, career.ts) | exists, not re-checked |
+| E2 | Economy and trade exist (economy.ts) in the terminal; dynamic events not added | exists, not re-checked |
+| E3 | Factions, reputation and law zones exist (factions.ts, law/zones.ts) | exists, not re-checked |
+| E4 | Own station / base building exists (ownstation.ts) | exists, not re-checked |
+| E5 | Tutorials and tours exist (career.ts, progress.ts, tours.ts); dock and orbit tutorial missions not added | partly exists |
 | E6 | Daily and weekly challenges | not started |
 
 ## 6. Combat
 
 | # | Item | Status |
 |---|------|--------|
-| K1 | Smarter enemies: flank, retreat, backup | not started |
+| K1 | Foes with AI exist (foes.ts, npc/ai.ts); flank/retreat/backup not added | partly exists |
 | K2 | Capital ships with subsystem targeting | not started |
-| K3 | Hazards: debris, solar flares, radiation belts | not started |
+| K3 | Debris fields exist (salvage); solar flares and radiation belts not added | partly exists |
 | K4 | Damage model: fires, breaches, power rerouting, hand repair | not started |
 
 ## 7. Interface, audio, systems
 
 | # | Item | Status |
 |---|------|--------|
-| U1 | HUD themes and accessibility (colour-blind palettes, text size) | not started |
-| U2 | Photo mode extras (depth of field, hide HUD) | not started |
+| U1 | HUD themes, text size, high contrast already existed; colour-vision modes added (protan, deutan, tritan) | needs user check |
+| U2 | Photo mode: exists in the game (photo.ts, camera controls); depth of field not added | exists, not re-checked |
 | U3 | Cockpit instruments that behave (settling gauges, lamp test) | not started |
 | A1 | Dynamic soundtrack and radio channels | not started |
-| A2 | Spatial audio: doppler, cabin muffling | not started |
-| S1 | Multiple save slots, auto-save, file backup | not started |
+| A2 | Doppler exists in audio-ui.ts; cabin muffling not added | partly exists |
+| S1 | Save slots, autosave, import and export exist in the menu (saveslots.ts) | exists, not re-checked |
 | S2 | Scripted flight tests (landing, docking, jump) in the test suite | not started |
 | S3 | Ghost ships, leaderboards, co-op, mod folder | not started |
 

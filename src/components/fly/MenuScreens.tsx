@@ -7,6 +7,8 @@ import { SLOT_IDS, deleteSlot, exportSlot, importSave, listSlots, readSlot, writ
 
 import { TOPICS, search as helpSearch } from '@/lib/fly/menu/help';
 import ControlsCard from './ControlsCard';
+import { applyCvd, cvdMode, setCvdMode, type CvdMode } from '@/lib/fly/ui/colorBlind';
+import { perfMode, setPerfMode, type PerfMode } from '@/lib/fly/perf/governor';
 
 const SAVE_KEY = 'fly.save.v2';
 type Tab = 'settings' | 'saves' | 'help' | 'about';
@@ -14,7 +16,7 @@ const holo = { background: 'linear-gradient(160deg, rgba(8,28,44,.94), rgba(4,14
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => <Flex justify="space-between" align="center" py={1} gap={3}><Text fontSize="sm">{label}</Text>{children}</Flex>;
 
 /** Applies the current settings to the page (theme colours, text scale, reduced motion). Mounted once. */
-export function useApplySettings(s: Settings) { useEffect(() => { const t = themeOf(s), r = document.documentElement.style; r.setProperty('--fly-bg', t.bg); r.setProperty('--fly-panel', t.panel); r.setProperty('--fly-accent', t.accent); r.setProperty('--fly-text', t.text); r.setProperty('--fly-warn', t.warn); r.setProperty('--fly-ok', t.ok); r.setProperty('--fly-text-scale', String(s.interface.textScale)); document.documentElement.dataset.flyMotion = s.accessibility.reducedMotion ? 'reduced' : 'full'; }, [s]); }
+export function useApplySettings(s: Settings) { useEffect(() => { applyCvd(); const t = themeOf(s), r = document.documentElement.style; r.setProperty('--fly-bg', t.bg); r.setProperty('--fly-panel', t.panel); r.setProperty('--fly-accent', t.accent); r.setProperty('--fly-text', t.text); r.setProperty('--fly-warn', t.warn); r.setProperty('--fly-ok', t.ok); r.setProperty('--fly-text-scale', String(s.interface.textScale)); document.documentElement.dataset.flyMotion = s.accessibility.reducedMotion ? 'reduced' : 'full'; }, [s]); }
 
 export default function MenuScreens({ mode = 'other' }: { mode?: 'earth' | 'space' | 'other' }) {
 	const [open, setOpen] = useState(false), [tab, setTab] = useState<Tab>('settings'), [s, setS] = useState<Settings>(DEFAULTS), [msg, setMsg] = useState(''), [, bump] = useState(0), file = useRef<HTMLInputElement>(null);
@@ -41,7 +43,7 @@ export default function MenuScreens({ mode = 'other' }: { mode?: 'earth' | 'spac
 			<Box p={3} overflowY="auto" fontSize="sm">
 				{tab === 'settings' && <>
 					<Text fontWeight={800} mt={1}>Graphics</Text>
-					<Row label="Quality">{sel<Tier>(g.tier, ['low', 'medium', 'high', 'ultra'], (t) => set((z) => applyTier(z, t)), 'Graphics quality')}</Row><Row label="Shadows">{check(g.shadows, (b) => set((z) => ({ ...z, graphics: { ...z.graphics, shadows: b } })), 'Shadows')}</Row><Row label="Bloom">{check(g.bloom, (b) => set((z) => ({ ...z, graphics: { ...z.graphics, bloom: b } })), 'Bloom')}</Row><Row label={`Render scale ${g.renderScale}`}>{slider(g.renderScale, 0.5, 1.5, 0.05, (n) => set((z) => ({ ...z, graphics: { ...z.graphics, renderScale: n } })), 'Render scale')}</Row>
+					<Row label="Frame-rate mode (restart to apply)">{sel<PerfMode>(perfMode(), ['auto', 'full', 'balanced', 'lite'], (m) => { setPerfMode(m); setMsg(`Frame-rate mode: ${m}. Restart the game to apply`); }, 'Frame-rate mode')}</Row><Row label="Quality">{sel<Tier>(g.tier, ['low', 'medium', 'high', 'ultra'], (t) => set((z) => applyTier(z, t)), 'Graphics quality')}</Row><Row label="Shadows">{check(g.shadows, (b) => set((z) => ({ ...z, graphics: { ...z.graphics, shadows: b } })), 'Shadows')}</Row><Row label="Bloom">{check(g.bloom, (b) => set((z) => ({ ...z, graphics: { ...z.graphics, bloom: b } })), 'Bloom')}</Row><Row label={`Render scale ${g.renderScale}`}>{slider(g.renderScale, 0.5, 1.5, 0.05, (n) => set((z) => ({ ...z, graphics: { ...z.graphics, renderScale: n } })), 'Render scale')}</Row>
 					<Text fontWeight={800} mt={3}>Audio</Text>
 					{(['master', 'music', 'sfx', 'ui', 'voice'] as const).map((k) => <Row key={k} label={k[0].toUpperCase() + k.slice(1)}>{slider(a[k], 0, 1, 0.05, (n) => set((z) => ({ ...z, audio: { ...z.audio, [k]: n } })), `${k} volume`)}</Row>)}
 					<Text fontWeight={800} mt={3}>Controls</Text>
@@ -49,7 +51,7 @@ export default function MenuScreens({ mode = 'other' }: { mode?: 'earth' | 'spac
 					<Text fontWeight={800} mt={3}>Interface</Text>
 					<Row label="Theme">{sel<Theme>(ui.theme, Object.keys(THEMES) as Theme[], (t) => set((z) => ({ ...z, interface: { ...z.interface, theme: t } })), 'Theme')}</Row><Row label={`Text size ${ui.textScale}`}>{slider(ui.textScale, 0.8, 1.6, 0.1, (n) => set((z) => ({ ...z, interface: { ...z.interface, textScale: n } })), 'Text size')}</Row><Row label="Units">{sel(ui.units, ['metric', 'imperial'] as const, (u) => set((z) => ({ ...z, interface: { ...z.interface, units: u } })), 'Units')}</Row>
 					<Text fontWeight={800} mt={3}>Accessibility</Text>
-					<Row label="Reduced motion">{check(x.reducedMotion, (b) => set((z) => ({ ...z, accessibility: { ...z.accessibility, reducedMotion: b } })), 'Reduced motion')}</Row><Row label="High contrast">{check(x.highContrast, (b) => set((z) => ({ ...z, accessibility: { ...z.accessibility, highContrast: b } })), 'High contrast')}</Row><Row label="Subtitles">{check(x.subtitles, (b) => set((z) => ({ ...z, accessibility: { ...z.accessibility, subtitles: b } })), 'Subtitles')}</Row><Row label={`Screen shake ${x.screenShake}`}>{slider(x.screenShake, 0, 1, 0.1, (n) => set((z) => ({ ...z, accessibility: { ...z.accessibility, screenShake: n } })), 'Screen shake')}</Row>
+					<Row label="Colour vision">{sel<CvdMode>(cvdMode(), ['none', 'protan', 'deutan', 'tritan'], (m) => { setCvdMode(m); setMsg(`Colour vision: ${m}`); }, 'Colour vision')}</Row><Row label="Reduced motion">{check(x.reducedMotion, (b) => set((z) => ({ ...z, accessibility: { ...z.accessibility, reducedMotion: b } })), 'Reduced motion')}</Row><Row label="High contrast">{check(x.highContrast, (b) => set((z) => ({ ...z, accessibility: { ...z.accessibility, highContrast: b } })), 'High contrast')}</Row><Row label="Subtitles">{check(x.subtitles, (b) => set((z) => ({ ...z, accessibility: { ...z.accessibility, subtitles: b } })), 'Subtitles')}</Row><Row label={`Screen shake ${x.screenShake}`}>{slider(x.screenShake, 0, 1, 0.1, (n) => set((z) => ({ ...z, accessibility: { ...z.accessibility, screenShake: n } })), 'Screen shake')}</Row>
 					<Text fontWeight={800} mt={3}>Gameplay</Text>
 					<Row label="Hints">{check(p.hints, (b) => set((z) => ({ ...z, gameplay: { ...z.gameplay, hints: b } })), 'Hints')}</Row><Row label="Difficulty">{sel(p.difficulty, ['relaxed', 'standard', 'hard'] as const, (d) => set((z) => ({ ...z, gameplay: { ...z.gameplay, difficulty: d } })), 'Difficulty')}</Row><Row label={`Autosave every ${p.autosaveMin} min`}>{slider(p.autosaveMin, 1, 60, 1, (n) => set((z) => ({ ...z, gameplay: { ...z.gameplay, autosaveMin: n } })), 'Autosave minutes')}</Row>
 					<Button size="xs" mt={3} className="holo-btn" onClick={() => set(() => DEFAULTS)} data-testid="settings-reset">Reset to defaults</Button>

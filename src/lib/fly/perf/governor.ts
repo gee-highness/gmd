@@ -21,6 +21,11 @@ export function perfStage(): number {
 		const kept = localStorage.getItem(PERF_KEY); return Math.max(0, Math.min(3, kept === null ? detectStage() : +kept || 0));
 	} catch { return 0; }
 }
+export type PerfMode = 'auto' | 'full' | 'balanced' | 'lite';
+/** What the player chose for the look-versus-speed trade: auto (the governor decides), full (all effects), balanced (stage 1) or lite (stage 2). */
+export function perfMode(): PerfMode { try { const k = localStorage.getItem(PERF_KEY); return k === null ? 'auto' : +k <= 0 ? 'full' : +k === 1 ? 'balanced' : 'lite'; } catch { return 'auto'; } }
+/** Remember the choice; it takes effect the next time a scene starts. */
+export function setPerfMode(m: PerfMode): void { try { if (m === 'auto') localStorage.removeItem(PERF_KEY); else localStorage.setItem(PERF_KEY, m === 'full' ? '0' : m === 'balanced' ? '1' : '2'); } catch { /* storage unavailable */ } }
 export const floorFor = (stage: number) => (stage >= 3 ? 0.3 : stage >= 2 ? 0.35 : 0.45);
 
 export interface GovernorOptions {
