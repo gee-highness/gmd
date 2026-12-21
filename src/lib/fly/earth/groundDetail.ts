@@ -8,6 +8,14 @@ import type { TileId } from './geo';
 /** Shared by every ground tile; the Earth layer sets them each frame from the height above ground. */
 export const detailUniforms = { uDetail: { value: 0 }, uNear: { value: 0 }, /** 0 bare .. 1 thick with grass, where the camera is */ uLush: { value: 0 } };
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The Launch Hall's lift shaft is cut out of the ground: world -> hall coordinates, and whether the cut is on (docs/fly/36). */
+export const holeUniforms = { uHoleOn: { value: 0 }, uHoleInv: { value: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as number[] } } };
+/** Adds the cut to any ground material's shader (the picture tiles do it inline in groundDetail). */
+export function cutHole(shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void {
+	Object.assign(shader.uniforms, holeUniforms);
+	shader.vertexShader = 'varying vec3 vHoleW;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHoleW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+	shader.fragmentShader = 'varying vec3 vHoleW; uniform float uHoleOn; uniform mat4 uHoleInv;\n' + shader.fragmentShader.replace('void main() {', 'void main() {\n if (uHoleOn > 0.5) { vec3 hp = (uHoleInv * vec4(vHoleW, 1.0)).xyz; if (abs(hp.x) < 111.5 && hp.z > 8.5 && hp.z < 231.5 && hp.y < 600.0) discard; }');
+}
 export function setDetailHeight(agl: number): void {
 	detailUniforms.uDetail.value = 1 - smooth(6000, 20000, agl);
 	detailUniforms.uNear.value = 1 - smooth(800, 1300, agl);
@@ -73,9 +81,9 @@ const APPLY = `
 export function groundDetail<M extends T.Material>(material: M, id: TileId): M {
 	const size = WORLD / 2 ** id.z, origin = [((id.x * size) % PERIOD), ((id.y * size) % PERIOD)];
 	material.onBeforeCompile = (shader) => {
-		Object.assign(shader.uniforms, detailUniforms, { uOrigin: { value: { x: origin[0], y: origin[1] } }, uSize: { value: size } });
-		shader.vertexShader = 'varying vec2 vGround; uniform vec2 uOrigin; uniform float uSize;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = uOrigin + uv * uSize;');
-		shader.fragmentShader = NOISE + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + APPLY);
+		Object.assign(shader.uniforms, detailUniforms, holeUniforms, { uOrigin: { value: { x: origin[0], y: origin[1] } }, uSize: { value: size } });
+		shader.vertexShader = 'varying vec2 vGround; varying vec3 vHoleW; uniform vec2 uOrigin; uniform float uSize;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vGround = uOrigin + uv * uSize;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vHoleW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+		shader.fragmentShader = NOISE + 'varying vec3 vHoleW; uniform float uHoleOn; uniform mat4 uHoleInv;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (uHoleOn > 0.5) { vec3 hp = (uHoleInv * vec4(vHoleW, 1.0)).xyz; if (abs(hp.x) < 111.5 && hp.z > 8.5 && hp.z < 231.5 && hp.y < 600.0) discard; }\n' + APPLY);
 	};
 	material.customProgramCacheKey = () => 'ground-detail';
 	return material;

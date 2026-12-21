@@ -3,6 +3,7 @@
 // pixel are blended with a smooth weight, and a slow brightness drift is laid over the colour so far-off ground never shows the same patch twice.
 // Applied to a material with `deTile(THREE, material)`: no new textures, no change to UVs, safe on any MeshStandardMaterial.
 import type * as T from 'three';
+import { cutHole } from '../earth/groundDetail';
 
 const GLSL = /* glsl */ `
 vec4 dtHash4(vec2 p){ return fract(sin(vec4(1.0+dot(p,vec2(37.0,17.0)), 2.0+dot(p,vec2(11.0,47.0)), 3.0+dot(p,vec2(41.0,29.0)), 4.0+dot(p,vec2(23.0,31.0))))*103.0); }
@@ -32,11 +33,12 @@ const isSoftwareGL = (renderer: T.WebGLRenderer): boolean => {
 /** Swap the texture lookups in a shader chunk for the de-tiled ones. */
 const swap = (chunk: string, samplers: string[]) => samplers.reduce((c, s) => c.replace(new RegExp(`texture2D\\(\\s*${s}\\s*,`, 'g'), 'dtSample(' + s + ','), chunk);
 
-export function deTile(THREE: typeof T, material: T.MeshStandardMaterial, o: { macro?: boolean } = {}): T.MeshStandardMaterial {
+export function deTile(THREE: typeof T, material: T.MeshStandardMaterial, o: { macro?: boolean; /** the ground is cut away over the Launch Hall's lift shaft */ hole?: boolean } = {}): T.MeshStandardMaterial {
 	if (typeof window === 'undefined') return material;
 	const prev = material.onBeforeCompile;
 	material.onBeforeCompile = (shader, renderer) => {
 		prev?.call(material, shader, renderer);
+		if (o.hole) cutHole(shader);
 		if (isSoftwareGL(renderer)) return;
 		const C = THREE.ShaderChunk as Record<string, string>;
 		let f = shader.fragmentShader;
@@ -46,7 +48,7 @@ export function deTile(THREE: typeof T, material: T.MeshStandardMaterial, o: { m
 		if (material.roughnessMap) f = f.replace('#include <roughnessmap_fragment>', swap(C.roughnessmap_fragment!, ['roughnessMap']));
 		shader.fragmentShader = f;
 	};
-	material.customProgramCacheKey = () => 'detile' + (o.macro === false ? '0' : '1');
+	material.customProgramCacheKey = () => 'detile' + (o.macro === false ? '0' : '1') + (o.hole ? 'h' : '');
 	material.needsUpdate = true;
 	return material;
 }

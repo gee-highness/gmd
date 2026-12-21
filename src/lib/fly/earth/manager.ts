@@ -13,7 +13,7 @@ import { type SelectedTile, selectTiles } from './quadtree';
 import { type HeightTile, TerrainField } from './terrarium';
 import { buildTileGeometry, type TileGeometry } from './tileMesh';
 import { ancestors, imageryFor } from './imagery';
-import { groundDetail } from './groundDetail';
+import { cutHole, groundDetail } from './groundDetail';
 import type { LocalFrame } from './frame';
 import { Budget, ResourceTracker, geometryBytes } from '../stream';
 import { bodyTextureJob, latLonSphere, type TextureJob } from '../worlds/render';
@@ -112,11 +112,11 @@ export class EarthManager {
 		const cheap = !!opts.cheapMaterials;
 		const make = (roughness: number, back: boolean): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial => {
 			const common = { vertexColors: true, side: THREE.FrontSide, polygonOffset: back, polygonOffsetFactor: back ? 3 : 0, polygonOffsetUnits: back ? 3 : 0 };
-			if (cheap) return new THREE.MeshLambertMaterial(common);
+			if (cheap) { const l = new THREE.MeshLambertMaterial(common); l.onBeforeCompile = (s) => cutHole(s); l.customProgramCacheKey = () => 'cut'; return l; }
 			const m = new THREE.MeshStandardMaterial({ ...common, roughness, metalness: 0 });
 			if (roughness <= 0.5) { const wt = sharedTextures(THREE, 'water', { size: 256, repeat: 160 }); m.normalMap = wt.normalMap; m.roughnessMap = wt.roughnessMap; m.normalScale.set(0.35, 0.35); } // sea ripples
 			if (roughness > 0.5) { const dt = sharedTextures(THREE, 'soil', { size: 256, repeat: 48 }); m.normalMap = dt.normalMap; m.roughnessMap = dt.roughnessMap; m.normalScale.set(0.6, 0.6); } // fine ground relief under the imagery
-			return deTile(THREE, m, { macro: false });
+			return deTile(THREE, m, { macro: false, hole: true });
 		};
 		// "back" variants are used for coarse ancestors shown in place of a tile that is still loading: pushed behind the finer neighbours.
 		const set = { land: make(0.96, false), sea: make(0.12, false), landBack: make(0.96, true), seaBack: make(0.12, true) };

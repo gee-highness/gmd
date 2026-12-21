@@ -5,7 +5,8 @@ import type * as T from 'three';
 import { pbrMaterial, scaleUV, type SurfaceKind } from '@/lib/fly/gfx/pbr';
 import { PALETTE } from '@/lib/fly/ui/style';
 import { DOORS, GANTRY, PROPS, ROOMS, SCREENS, WALLS, WALL_T, roomAt, type Door, type Prop, type Screen } from '@/lib/fly/base/layout';
-import { buildElevator, LIFT_SCALE } from './elevator';
+import { buildElevator, FLOOR_Y, LIFT_SCALE, SHAFT } from './elevator';
+import { buildHallShell, type HallShell } from './hallShell';
 import { loadShipModel } from '@/lib/fly/ship/models';
 import type { ShipModel } from '@/lib/fly/ship/models';
 import type { Elevator } from './elevator';
@@ -17,7 +18,7 @@ import { loadGame } from '@/lib/fly/game/store';
 
 type Three = typeof T;
 export interface BaseFrame { t: number; x: number; z: number; /** base-side bay doors 0..1 from the landing sequence (1 once you are home) */ bay: number; near: string | null }
-export interface BaseScene { root: T.Group; ship: ShipModel; elevator: Elevator; update(f: BaseFrame): void; dispose(): void }
+export interface BaseScene { root: T.Group; ship: ShipModel; elevator: Elevator; /** the great hall's walls and roof (docs/fly/36) */ hall: HallShell; update(f: BaseFrame): void; dispose(): void }
 export interface BaseOptions { /** where on the lift platform the ship is parked, which way it faces and how long it is */ shipZ?: number; shipYaw?: number; shipLength?: number }
 const LEN = [10, 22, 40, 80, 160] as const;
 const hexN = (s: string) => parseInt(s.slice(1), 16);
@@ -34,7 +35,7 @@ function screenTexture(THREE: Three, s: Screen): T.CanvasTexture {
 }
 
 export async function buildBase(THREE: Three, scene: T.Scene, shipId: string, opts: BaseOptions = {}): Promise<BaseScene> {
-	const root = new THREE.Group(); scene.add(root); const dispose: { dispose(): void }[] = [];
+	const root = new THREE.Group(); root.position.y = FLOOR_Y; scene.add(root); const dispose: { dispose(): void }[] = [];
 	const pb = (k: SurfaceKind, o: Parameters<typeof pbrMaterial>[2] = {}) => { const r = pbrMaterial(THREE, k, { size: 512, ...o }); dispose.push(r); return r.material; };
 	const wallM = pb('plaster', { color: 0xf0e2cf }), panelM = pb('hullPanel', { tint: 0xc9d0dc }), plateM = pb('diamondPlate', { color: 0xaab2c0 }), dark = pb('darkMetal'), steel = pb('brushedSteel', { color: 0xc4ccd8 });
 	const floorOf = { plate: plateM, concrete: pb('concrete', { color: 0xcdbfae }), panel: pb('hullPanel', { tint: 0x8d97a8 }) };
@@ -100,7 +101,8 @@ export async function buildBase(THREE: Three, scene: T.Scene, shipId: string, op
 	root.add(new THREE.HemisphereLight(0xffe0c0, 0x2a2040, 0.55));
 	// bay doors (the big pair on the gantry wall) are handled as the last leaf pair
 	// the lift shaft beyond the gantry: the real elevator at the bottom, with the pilot's ship parked on it
-	const elev = buildElevator(THREE, scene, { northWall: false }); elev.root.position.set(0, 30 * LIFT_SCALE - 0.06, 20 + 100); elev.update(0, 0, 0, false);
+	const elev = buildElevator(THREE, scene, { northWall: false, hall: true }); elev.root.position.set(0, FLOOR_Y - SHAFT.deckTop * LIFT_SCALE, 20 + 100) /* the pad's deck is the hall floor (the elevator hangs from the scene, not from the hall root) */; elev.update(0, 0, 0, false);
+	const hall = buildHallShell(THREE); root.add(hall.group);
 	const ship = await loadShipModel(THREE, shipId, opts.shipLength ?? LEN[rosterById(shipId)?.size ?? 1]); ship.setGear(1); ship.root.position.set(0, ship.foot, opts.shipZ ?? 20 + 100); ship.root.rotation.y = opts.shipYaw ?? Math.PI; scene.add(ship.root);
 	// tool robots: a body, a lens, two folded arms and a thruster ring; the Vault's tier decides how many
 	const robots: { g: T.Group; arms: T.Object3D[] }[] = [];
@@ -113,7 +115,7 @@ export async function buildBase(THREE: Three, scene: T.Scene, shipId: string, op
 	const bayLeaf = leaves.find((l) => l.door.id === 'bay-gantry')!;
 
 	return {
-		root, ship, elevator: elev,
+		root, ship, elevator: elev, hall,
 		update(f) {
 			for (const l of leaves) { const d = l.door, dist = Math.hypot(f.x - d.x, f.z - d.z); l.target = d.id === 'bay-gantry' ? Math.min(f.bay, dist < 6 ? 1 : f.bay) : dist < 3.2 ? 1 : 0; l.open += (l.target - l.open) * Math.min(1, 0.06 + 0.1); const lw = d.width / 2, slide = l.open * (lw - 0.05);
 				if (d.along === 'x') { l.a.position.set(d.x - lw / 2 - slide, (d.id === 'bay-gantry' ? 5.2 : 2.6) / 2, d.z); l.b.position.set(d.x + lw / 2 + slide, (d.id === 'bay-gantry' ? 5.2 : 2.6) / 2, d.z); } else { l.a.position.set(d.x, 1.3, d.z - lw / 2 - slide); l.b.position.set(d.x, 1.3, d.z + lw / 2 + slide); } }
@@ -122,6 +124,6 @@ export async function buildBase(THREE: Three, scene: T.Scene, shipId: string, op
 			void bayLeaf; for (const m of spin) m.rotation.y = f.t * 0.6;
 			for (const [id, sc] of screens) sc.mat.color.setScalar(id === f.near ? 1.6 : 1);
 		},
-		dispose() { gone = true; scene.remove(root); scene.remove(ship.root); ship.dispose(); elev.dispose(); for (const d of dispose) d.dispose(); },
+		dispose() { gone = true; scene.remove(root); scene.remove(ship.root); ship.dispose(); elev.dispose(); hall.dispose(); for (const d of dispose) d.dispose(); },
 	};
 }

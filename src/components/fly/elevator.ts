@@ -9,7 +9,9 @@ export interface Elevator { root: THREE_NS.Group; platform: THREE_NS.Group; upda
 /** The platform is 200 m x 200 m (base platform 36 units x LIFT_SCALE): room for a 160 m S4 capital ship with margin all round. */
 export const PLATFORM_M = 200;
 export const LIFT_SCALE = PLATFORM_M / SHAFT.platform;
-export function buildElevator(THREE: T, scene: THREE_NS.Scene, o: { northWall?: boolean } = {}): Elevator {
+/** Height of the shaft's concrete deck above the shaft floor, in Vault units: the Launch Hall's floor stands on it (docs/fly/36). */
+export const FLOOR_Y = 30 * LIFT_SCALE - 0.06 + SHAFT.deckTop * LIFT_SCALE;
+export function buildElevator(THREE: T, scene: THREE_NS.Scene, o: { northWall?: boolean; /** the pad is the floor of a hall whose public wing stands on its north side: no slab or hazard band there */ hall?: boolean } = {}): Elevator {
 	const k = LIFT_SCALE, root = new THREE.Group(); root.scale.setScalar(k); scene.add(root);
 	const { half, depth, deckTop, bay, platform: P } = SHAFT, own: { dispose(): void }[] = [], add = <O extends THREE_NS.Object3D>(o: O) => { root.add(o); return o; };
 	const pb = (k: SurfaceKind, o: Parameters<typeof pbrMaterial>[2] = {}) => { const r = pbrMaterial(THREE, k, { size: 512, ...o }); own.push(r); return r.material; };
@@ -19,11 +21,11 @@ export function buildElevator(THREE: T, scene: THREE_NS.Scene, o: { northWall?: 
 	const hzMat = (_rx: number, _ry: number) => haz;
 	// Surface slab with a square opening (four strips) and a hazard frame around it.
 	const slab = (x: number, z: number, w: number, d: number) => { const m = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(w, 1, d), 1.4), conc); m.position.set(x, deckTop - 0.5, z); add(m); };
-	const S = 160; slab(0, -(half + S / 2), S * 2, S); slab(0, half + S / 2, S * 2, S); slab(-(half + S / 2), 0, S, half * 2); slab(half + S / 2, 0, S, half * 2);
-	for (const [x, z, w, d] of [[0, -half - 1.5, half * 2 + 6, 3], [0, half + 1.5, half * 2 + 6, 3], [-half - 1.5, 0, 3, half * 2], [half + 1.5, 0, 3, half * 2]] as const) { const f = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(w, d), 1.5), hzMat(w / 6, d / 6)); f.rotation.x = -Math.PI / 2; f.position.set(x, deckTop + 0.02, z); add(f); }
+	const S = 160; if (!o.hall) slab(0, -(half + S / 2), S * 2, S); slab(0, half + S / 2, S * 2, S); slab(-(half + S / 2), 0, S, half * 2); slab(half + S / 2, 0, S, half * 2);
+	for (const [x, z, w, d] of ([[0, -half - 1.5, half * 2 + 6, 3], [0, half + 1.5, half * 2 + 6, 3], [-half - 1.5, 0, 3, half * 2], [half + 1.5, 0, 3, half * 2]] as const).filter((_, i) => !(o.hall && i === 0))) { const f = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(w, d), 1.5), hzMat(w / 6, d / 6)); f.rotation.x = -Math.PI / 2; f.position.set(x, deckTop + 0.02, z); add(f); }
 	// Hatch leaves: two heavy plates that slide apart.
-	const leafG = scaleUV(new THREE.BoxGeometry(half + 0.4, 0.8, half * 2 + 0.4), 0.9), leafL = new THREE.Mesh(leafG, plate), leafR = new THREE.Mesh(leafG, plate); leafL.position.y = leafR.position.y = deckTop + 0.45; add(leafL); add(leafR);
-	for (const leaf of [leafL, leafR]) { const e = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(1.6, 0.9, half * 2 + 0.4), 1.5), hzMat(0.3, 6)); e.position.x = leaf === leafL ? half / 2 : -half / 2; leaf.add(e); }
+	const leafG = scaleUV(new THREE.BoxGeometry(half + 0.4, 0.15, half * 2 + 0.4), 0.9), leafL = new THREE.Mesh(leafG, plate), leafR = new THREE.Mesh(leafG, plate); leafL.position.y = leafR.position.y = deckTop - 0.085 /* a hair under the floor round it: no flicker where they meet */; add(leafL); add(leafR);
+	for (const leaf of [leafL, leafR]) { const e = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(1.6, 0.16, half * 2 + 0.4), 1.5), hzMat(0.3, 6)); e.position.y = 0.005; e.position.x = leaf === leafL ? half / 2 : -half / 2; leaf.add(e); }
 	// Shaft walls (the two walls facing the camera are left out as a cutaway), guide rails and light strips.
 	const wallH = Math.abs(bay) + 1; for (const [x, z, ry] of (o.northWall === false ? [[-half, 0, Math.PI / 2]] : [[-half, 0, Math.PI / 2], [0, -half, 0]]) as readonly (readonly [number, number, number])[]) { const w = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(half * 2, wallH), 1.2), dark); w.position.set(x, bay / 2 - 0.5, z); w.rotation.y = ry; add(w); for (let k = -3; k <= 3; k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.4 : 0.4, wallH, 0.4), metal); r.position.set(x + (ry ? 0.3 : k * 5.5), bay / 2 - 0.5, z + (ry ? k * 5.5 : 0.3)); add(r); } for (let y = deckTop - 2; y > bay; y -= 4) { const l = new THREE.Mesh(new THREE.BoxGeometry(ry ? 0.2 : 1.6, 0.25, ry ? 1.6 : 0.2), glow); l.position.set(x + (ry ? 0.35 : 0), y, z + (ry ? 0 : 0.35)); add(l); } }
 	const bayFloor = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(half * 2, 1, half * 2), 0.9), plate); bayFloor.position.y = bay - 0.5; add(bayFloor);

@@ -15,6 +15,8 @@ import { enuBasis, geodeticToEcef, setSphereDatum } from '../earth/geo';
 import { createSky } from '../earth/skyShader';
 import { createClouds } from '../earth/clouds';
 import { cover, createVegetation } from './vegetation';
+/** the Launch Hall's footprint, with its storage block and the apron round it (metres from the pad) */
+const HALL_CLEAR_M = 330;
 import { createPrecipitation, weatherAt, type Weather } from './weather';
 import { isWater } from '../sim/spaceflight';
 import { lightingFor } from '../earth/lighting';
@@ -22,7 +24,7 @@ import { gastRad, sunEcef } from '../earth/sun';
 import { ecefToGeodetic, upAt } from '../earth/geo';
 import { procHeightTile, procImage } from '../earth/procWorld';
 import { localColourUrl, localPhotoUrl, LOCAL_WORLD_ZOOM } from '../earth/localData';
-import { detailUniforms, setDetailHeight } from '../earth/groundDetail';
+import { detailUniforms, holeUniforms, setDetailHeight } from '../earth/groundDetail';
 import { procTileOff, type OffTile } from '../earth/procClient';
 import { createLife, type LifeView } from '@/components/fly/onFoot';
 import type { WalkInput } from '../base/walker';
@@ -107,12 +109,15 @@ export class EarthLayer {
 	setShow(buildings: boolean, imagery: boolean) { this.buildings.root.visible = buildings; this.manager.imageryEnabled = imagery; }
 	/** the light at the ship's height and the Sun's elevation (auto-exposure included): what turns night from black into moonlit ground */
 	get lighting() { return this.lit; }
+	/** where the Launch Hall stands (degrees): no trees, no city inside it (docs/fly/36) */
+	private hall: [number, number] | null = null; private hole = new THREE.Matrix4();
+	private inHall(la: number, lo: number) { const h = this.hall; if (!h) return false; return Math.hypot((la - h[0]) * 111_195, (lo - h[1]) * 111_195 * Math.cos((h[0] * Math.PI) / 180)) < HALL_CLEAR_M; }
 	life: ReturnType<typeof createLife> | null = null; private dummy = new THREE.Object3D(); private idQ = new THREE.Quaternion(); private tmpP = new THREE.Vector3(); private rq = new THREE.Quaternion();
 
 	/** The Vault, its lift and walking about the surface: the same life the Earth scene had, hung from this layer. */
 	startLife(o: { shipId: string; onView: (v: LifeView) => void; onScreen: (tab: string) => void; say: (t: string) => void }) {
 		if (this.life) return this.life;
-		this.life = createLife({ THREE, scene: this.root as unknown as THREE.Scene, frame: this.frame, terrain: this.manager.terrain, solids: this.buildings.solids, shipId: o.shipId, kestrelLength: 12, onView: o.onView, onHome: (la, lo) => this.buildings.keepOut([[la, lo]], 100), onScreen: o.onScreen, say: o.say });
+		this.life = createLife({ THREE, scene: this.root as unknown as THREE.Scene, frame: this.frame, terrain: this.manager.terrain, solids: this.buildings.solids, shipId: o.shipId, kestrelLength: 12, onView: o.onView, onHome: (la, lo) => { this.hall = [la, lo]; this.buildings.keepOut([[la, lo]], HALL_CLEAR_M); }, onScreen: o.onScreen, say: o.say });
 		return this.life;
 	}
 	/** Run the life for a frame. While it has the stage (Vault, lift, on foot) it also sets the real camera; returns true then. */
@@ -138,6 +143,8 @@ export class EarthLayer {
 		this.root.matrix.makeBasis(this.v.set(...ex), new THREE.Vector3(...ey), new THREE.Vector3(...ez)).setPosition(tr[0], tr[1], tr[2]);
 		this.root.matrixWorldNeedsUpdate = true; this.root.visible = true;
 		this.inv.copy(this.root.matrix).invert(); this.qInv.setFromRotationMatrix(this.inv);
+		// the lift shaft is cut out of the ground under the Launch Hall
+		{ const h = this.life?.hall; if (h) { h.updateMatrix(); const hm = this.hole.copy(h.matrix).invert().multiply(this.inv); holeUniforms.uHoleInv.value.elements = hm.elements.slice(); holeUniforms.uHoleOn.value = 1; } else holeUniforms.uHoleOn.value = 0; }
 		// the camera in local coordinates
 		const lc = this.localCam; lc.position.copy(camera.position).applyMatrix4(this.inv); lc.quaternion.copy(this.qInv).multiply(camera.quaternion);
 		lc.fov = camera.fov; lc.aspect = camera.aspect; lc.near = camera.near; lc.far = camera.far; lc.updateProjectionMatrix(); lc.updateMatrixWorld(true);
@@ -169,7 +176,7 @@ export class EarthLayer {
 		this.rain.update(w, lc.position, p.agl, daylight, p.t / 1000);
 		const a2 = this.frame.anchor, camLat = (cg.lat * 180) / Math.PI, camLon = (cg.lon * 180) / Math.PI;
 		detailUniforms.uLush.value = Math.min(1, cover(camLat, camLon, under).grass); /* the ground turns green where grass grows */
-		this.vegetation.update({ height: (la, lo) => this.manager.field.height(lo, la), open: (la, lo) => !isWater('Earth', la, lo) && this.buildings.solids.roofAt((la * Math.PI) / 180, (lo * Math.PI) / 180, 1e5) === null },
+		this.vegetation.update({ height: (la, lo) => this.manager.field.height(lo, la), open: (la, lo) => !isWater('Earth', la, lo) && !this.inHall(la, lo) && this.buildings.solids.roofAt((la * Math.PI) / 180, (lo * Math.PI) / 180, 1e5) === null },
 			camLat, camLon, Math.max(0, cg.h - under), (la, lo, h, out) => this.frame.toLocal(out.set(...geodeticToEcef((la * Math.PI) / 180, (lo * Math.PI) / 180, h)), out), `${a2.x}|${a2.y}|${a2.z}`, Math.hypot(...w.wind), p.t / 1000, daylight * (1 - 0.35 * w.cover), [latD, lonD]);
 		this.clouds.update(lc.position, [camEcef.x, camEcef.y, camEcef.z], this.frame.basis, Math.sin((this.lit.sunElevation * Math.PI) / 180), Date.now() / 1000);
 	}
