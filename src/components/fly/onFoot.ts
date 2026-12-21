@@ -125,6 +125,12 @@ export function createLife(d: LifeDeps) {
 		/** Start in the Vault under this pad. Returns the apron height the ship should stand on. */
 		startInVault(latDeg: number, lonDeg: number, headingDeg: number, level?: number): number {
 			const lat = (latDeg * Math.PI) / 180, lon = (lonDeg * Math.PI) / 180;
+			/* the hall already built on the way in is kept when you land within 30 m of it, facing the same way: no second build, and it does not shift under you */
+			if (vault && home && apron && Math.abs(home.heading - headingDeg) < 1 && Math.hypot((lat - home.lat) * 6371000, (lon - home.lon) * 6371000 * Math.cos(lat)) < 30) {
+				stopSiren?.(); stopSiren = null; blend = 1; hangar = newHangar(); d.onHome(degrees(home.lat), degrees(home.lon));
+				stage = 'vault'; walker = newWalker(WAKE.x, WAKE.z, WAKE.yaw); ready = true; building = false; view();
+				return apron.h;
+			}
 			if (vault) { vault.base.dispose(); scene.remove(vault.holder); vault = null; }
 			stopSiren?.(); stopSiren = null; blend = 1; hangar = newHangar();
 			apron = { lat, lon, h: level ?? padHeight(lat, lon) };
