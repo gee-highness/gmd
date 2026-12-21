@@ -1,0 +1,68 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds 2185 for Windows, macOS and Linux on GitHub's own machines and attaches the downloads to a release.
+# Nothing is uploaded from a personal computer.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows, ext: zip }
+          - { os: macos-latest, name: macos, ext: tar.gz }
+          - { os: ubuntu-latest, name: linux, ext: tar.gz }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      FLY_DIST: .next-desktop
+      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: ${{ github.workspace }}/scripts/offline-fonts.cjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/next/dist/bin/next build
+      - name: Package
+        shell: bash
+        run: |
+          set -e
+          out="2185-${{ matrix.name }}"
+          mkdir -p "$out"
+          cp -r .next-desktop "$out/.next-desktop"; rm -rf "$out/.next-desktop/cache"
+          cp -r public package.json next.config.ts "$out/"
+          npm prune --omit=dev
+          cp -r node_modules "$out/node_modules"
+          if [ "${{ matrix.name }}" = windows ]; then
+            cp "$(which node)" "$out/node.exe"; cp scripts/release/play.ps1 "$out/play.ps1"; cp scripts/release/2185.cmd "$out/2185.cmd"
+            7z a "$out.zip" "$out" > /dev/null
+          else
+            cp "$(which node)" "$out/node"; cp scripts/release/play.sh "$out/play.sh"; chmod +x "$out/play.sh" "$out/node"
+            tar czf "$out.tar.gz" "$out"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 2185-${{ matrix.name }}
+          path: 2185-${{ matrix.name }}.${{ matrix.ext }}
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
