@@ -6,7 +6,7 @@ import type * as T from 'three';
 import type { TileId } from './geo';
 
 /** Shared by every ground tile; the Earth layer sets them each frame from the height above ground. */
-export const detailUniforms = { uDetail: { value: 0 }, uNear: { value: 0 } };
+export const detailUniforms = { uDetail: { value: 0 }, uNear: { value: 0 }, /** 0 bare .. 1 thick with grass, where the camera is */ uLush: { value: 0 } };
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function setDetailHeight(agl: number): void {
 	detailUniforms.uDetail.value = 1 - smooth(6000, 20000, agl);
@@ -16,7 +16,7 @@ export function setDetailHeight(agl: number): void {
 const WORLD = 40075016.686, PERIOD = 1048576;
 
 const NOISE = `
-varying vec2 vGround; uniform float uDetail; uniform float uNear;
+varying vec2 vGround; uniform float uDetail; uniform float uNear; uniform float uLush;
 float gdHash(vec2 c, float per){ c = mod(c, per); vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float gdNoise(vec2 m, float cell){ vec2 q = m / cell; vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); float per = ${PERIOD}.0 / cell;
  return mix(mix(gdHash(i, per), gdHash(i+vec2(1,0), per), f.x), mix(gdHash(i+vec2(0,1), per), gdHash(i+vec2(1,1), per), f.x), f.y); }
@@ -53,6 +53,16 @@ const APPLY = `
    d *= 1.0 + (1.0 - water) * (0.55 * (region - 0.5) + 0.35 * (broad - 0.5));
    diffuseColor.rgb = mix(diffuseColor.rgb, d * (diffuseColor.rgb + 0.02) / (soft + 0.02), uDetail * (1.0 - uNear) ) ;
    diffuseColor.rgb = mix(diffuseColor.rgb, d, uDetail * uNear);
+   // grassland: where grass grows the ground itself is green, clumped and flecked like a sward, so it reads as covered past the last tuft
+   float turf = uLush * uDetail * (1.0 - water) * (1.0 - snow);
+   if (turf > 0.001) {
+    float clump = gdNoise(m, 16.0) * 0.55 + mix(0.5, gdNoise(m, 4.0), 1.0 - smoothstep(1.5, 6.0, fw)) * 0.45;
+    float blade = mix(0.5, gdNoise(vec2(m.x * 4.0, m.y), 1.0), 1.0 - smoothstep(0.15, 0.7, fw));
+    vec3 sward = mix(vec3(0.028, 0.062, 0.012), vec3(0.105, 0.175, 0.032), clamp(clump * 1.6 - 0.3 + (blade - 0.5) * 0.7, 0.0, 1.0));
+    sward = mix(sward, vec3(0.17, 0.155, 0.055), smoothstep(0.58, 0.76, broad) * 0.55);          // drier patches
+    sward *= clamp(dot(c, vec3(0.3, 0.6, 0.1)) * 5.0, 0.7, 1.35) * (0.85 + 0.3 * region);        // still the lie of the land under it
+    diffuseColor.rgb = mix(diffuseColor.rgb, sward, turf * smoothstep(0.24, 0.5, gdNoise(m + 137.0, 256.0) * 0.5 + region * 0.5 + uLush * 0.35));
+   }
   }
  }
 #endif

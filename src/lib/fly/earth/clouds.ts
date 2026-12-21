@@ -35,7 +35,7 @@ void main() {
 const fragment = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform vec3 uCam; uniform mat3 uBasis; uniform float uTime, uSun, uFade;
+uniform vec3 uCam; uniform mat3 uBasis; uniform float uTime, uSun, uFade; uniform float uCover, uStorm;
 varying vec3 vRel;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) {
@@ -50,14 +50,16 @@ void main() {
 	vec3 drift = vec3(uTime * 12.0, 0.0, uTime * 5.0); // wind, m/s
 	float weather = noise((p + drift) / 90000.0);          // fair and overcast regions
 	float shape = fbm((p + drift) / 4200.0);
-	float cover = smoothstep(0.66 - weather * 0.3, 0.86 - weather * 0.2, shape);
+	float near = 1.0 - smoothstep(60000.0, 220000.0, length(vRel)); // the weather overhead, not the whole planet's
+	float lean = (uCover - 0.5) * 0.55 * near;
+	float cover = smoothstep(0.66 - weather * 0.3 - lean, 0.86 - weather * 0.2 - lean, shape);
 	float dist = length(vRel);
 	float alpha = cover * uFade * (1.0 - smoothstep(${(REACH * 0.45).toFixed(1)}, ${(REACH * 0.95).toFixed(1)}, dist)) * smoothstep(20.0, 500.0, dist);
 	if (alpha < 0.01) discard;
 	float day = smoothstep(-0.1, 0.25, uSun);
 	float dusk = smoothstep(-0.12, 0.02, uSun) * (1.0 - smoothstep(0.02, 0.3, uSun));
 	float thick = smoothstep(0.6, 0.95, shape); // thick middles are greyer
-	vec3 col = mix(vec3(0.015, 0.02, 0.035), vec3(0.86, 0.88, 0.92) - thick * 0.22, day) + dusk * vec3(0.55, 0.2, 0.04);
+	vec3 col = mix(vec3(0.015, 0.02, 0.035), (vec3(0.86, 0.88, 0.92) - thick * 0.22) * (1.0 - uStorm * 0.6 * near), day) + dusk * vec3(0.55, 0.2, 0.04);
 	gl_FragColor = vec4(col, alpha * 0.92);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
@@ -65,6 +67,8 @@ void main() {
 
 export interface Clouds {
 	mesh: THREE.Mesh;
+	/** how much of the sky the weather here has covered, and how dark it is (0..1) */
+	weather(cover: number, storm: number): void;
 	/** `camLocal`/`camEcef`: the camera in the render frame and on the planet; `sun`: sine of the sun's elevation. */
 	update(camLocal: THREE.Vector3, camEcef: Vec3, basis: THREE.Matrix4, sun: number, seconds: number): void;
 	dispose(): void;
@@ -73,11 +77,12 @@ export interface Clouds {
 export function createClouds(low = false): Clouds {
 	const disc = cloudDisc(low ? 24 : 40, low ? 48 : 96);
 	const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(disc.pos, 3)); geo.setIndex(disc.idx);
-	const uniforms = { uHeight: { value: CLOUD_ALT }, uCam: { value: new THREE.Vector3() }, uBasis: { value: new THREE.Matrix3() }, uTime: { value: 0 }, uSun: { value: 1 }, uFade: { value: 1 } };
+	const uniforms = { uHeight: { value: CLOUD_ALT }, uCam: { value: new THREE.Vector3() }, uBasis: { value: new THREE.Matrix3() }, uTime: { value: 0 }, uSun: { value: 1 }, uFade: { value: 1 }, uCover: { value: 0.5 }, uStorm: { value: 0 } };
 	const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: vertex, fragmentShader: fragment, defines: { OCTAVES: low ? 3 : 5 }, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 	const mesh = new THREE.Mesh(geo, mat); mesh.name = 'clouds'; mesh.frustumCulled = false; mesh.renderOrder = 2;
 	return {
 		mesh,
+		weather(cover, storm) { uniforms.uCover.value = cover; uniforms.uStorm.value = storm; },
 		update(camLocal, camEcef, basis, sun, seconds) {
 			const alt = ecefToGeodetic(camEcef[0], camEcef[1], camEcef[2]).h;
 			const fade = 1 - Math.min(1, Math.max(0, (alt - FADE_ALT * 0.5) / (FADE_ALT * 0.5)));

@@ -17,6 +17,8 @@ export function createMemory<T>(seconds = 30, every = 1) {
 		back(now: number, ago: number): T | null {
 			if (!moments.length) return null;
 			let i = moments.length - 1;
+			/* flight time: nothing is recorded once you have crashed, so the minute spent reading the crash screen is not "ago" */
+			now = Math.min(now, moments[i]!.at + every);
 			while (i > 0 && now - moments[i]!.at < ago) i--;
 			const m = moments[i]!;
 			moments.length = i;

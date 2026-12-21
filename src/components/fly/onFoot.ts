@@ -15,6 +15,7 @@ import { buildBase, type BaseScene } from './baseScene';
 import { LIFT_SCALE } from './elevator';
 import { createSoundscape } from '@/lib/fly/fx/soundscape';
 import { createPlayerBody } from '@/lib/fly/npc/body';
+import { createLag } from '@/lib/fly/camera/follow';
 
 type Three = typeof import('three');
 export type Stage = 'fly' | 'vault' | 'lift' | 'surface';
@@ -31,6 +32,9 @@ export function createLife(d: LifeDeps) {
 	/* third person: your own body, in a holder whose axes are the floor's (x east, y up, z south) */
 	const body = createPlayerBody(THREE), bodyFloor = new THREE.Group(), basisM = new THREE.Matrix4(), axX = new THREE.Vector3(), axY = new THREE.Vector3(), axZ = new THREE.Vector3(); bodyFloor.add(body.group); scene.add(bodyFloor);
 	let third = true, moving = false;
+	/* the camera lets you move off before it comes after you */
+	const lag = createLag(), lagged = new THREE.Vector3();
+	const trail = (cam: import('three').Camera, dt: number) => { const l = lag(dt, walker.x, walker.z); cam.position.add(lagged.set(l.x, 0, l.z).applyQuaternion(bodyFloor.quaternion)); };
 	let lastShip: T.Vector3 | null = null, dir = 1; const lt = () => (dir > 0 ? liftT : LIFT_SECONDS - liftT);
 	let stage: Stage = 'fly', walker: Walker = newWalker(), liftT = 0, blend = 1, prompt = '', ready = true, frozen = false, stopSiren: (() => void) | null = null, disposed = false;
 	// work lights for the ride up: the shaft is otherwise unlit until the hatch lets daylight down
@@ -152,6 +156,8 @@ export function createLife(d: LifeDeps) {
 			if (!home || !vault || !lastShip || lastShip.distanceTo(tmp.set(...geodeticToEcef(home.lat, home.lon, apron?.h ?? 0))) > 400) { d.say('The lift is on your home pad: land there first'); return; }
 			dir = -1; liftT = 0; stopSiren = sound.alarm(); sound.hatch(); setStage('lift'); d.say('Lowering to the Vault');
 		},
+		/** The ship has been brought to where you stand: put yourself a few paces from it again. */
+		summon() { if (stage !== 'surface') return; walker = newWalker(0, shipLen * 0.6 + 2, walker.yaw); fall = { h: Number.NaN, vy: 0, grounded: true }; },
 		/** Climb out of a landed ship. */
 		getOut(landed: boolean) {
 			if (stage !== 'fly') return;
@@ -206,6 +212,7 @@ export function createLife(d: LifeDeps) {
 					bodyFloor.position.copy(vault.holder.position); bodyFloor.quaternion.copy(vault.holder.quaternion);
 					body.show(dt, t, walker.x, 0, walker.z, walker.yaw, !!input.run);
 					cam.position.add(tmp.set(0.35, 0.35, 2.3).applyQuaternion(cam.quaternion)); /* over the right shoulder, close: it is indoors */
+					trail(cam, dt);
 				}
 				const s = screenAt(walker.x, walker.z, walker.yaw);
 				setPrompt(canBoard(walker, SHIP_SPOT, shipLen) ? 'Board your ship' : s ? (s.opens === 'launch' ? 'Launch console' : s.label) : '');
@@ -247,6 +254,7 @@ export function createLife(d: LifeDeps) {
 					bodyFloor.quaternion.setFromRotationMatrix(basisM.makeBasis(axX, axY, axZ));
 					body.show(dt, t, 0, 0, 0, walker.yaw, !!input.run, walker.x, walker.z);
 					cam.position.add(tmp.set(0.45, 0.3, 4.6).applyQuaternion(cam.quaternion));
+					trail(cam, dt);
 				}
 				setPrompt(canBoard(walker, { x: 0, z: 0 }, shipLen) && fall.h - datum < 3 ? 'Board your ship' : '');
 				return true;

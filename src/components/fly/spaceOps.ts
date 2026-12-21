@@ -60,15 +60,14 @@ export function createSpaceOps(d: { THREE: typeof T; scene: T.Scene; say(text: s
 		/** Countermeasures out: each missile rolls for whether it chases them instead. */
 		decoy(back: T.Vector3) {
 			if (decoys <= 0) { d.say('No countermeasures left'); return; }
-			decoys--; life.decoy(back); let off = 0;
+			if (!loadCached()?.flags.unlimitedAmmo) decoys--; life.decoy(back); let off = 0;
 			shots = shots.map((m) => { if (m.target !== 'me' || m.fooled) return m; const r = Math.hypot(...m.pos); const fooled = fooledBy(m.seeker, 'flare', r, Math.random()) || fooledBy(m.seeker, 'chaff', r, Math.random()); if (fooled) off++; return { ...m, fooled }; });
 			d.say(off ? `${off} missile${off > 1 ? 's' : ''} gone after the decoys` : 'Flares and chaff away');
 		},
 		fire(target: Contact | undefined, nose: V3) {
-			if (!target?.locked) { d.say('No lock: keep the nose on the target'); return; }
 			if (rack <= 0) { d.say('Missile rack empty: dock or land at a settlement'); return; }
-			rack--; shots.push(launch(nextShot++, [0, 0, 0], [0, 0, 0], nose, 'em', target.id)); d.say(`Missile away at ${target.ship.name}`);
-			if (!target.hostile) offence('assault');
+			if (!loadCached()?.flags.unlimitedAmmo) rack--; shots.push(launch(nextShot++, [0, 0, 0], [0, 0, 0], nose, 'em', target?.locked ? target.id : '')); d.say(target?.locked ? `Missile away at ${target.ship.name}` : 'Missile away, unguided');
+			if (target?.locked && !target.hostile) offence('assault');
 		},
 		/** A contact was destroyed, by guns or missile. */
 		destroyed(c: Contact) { if (c.hostile) pay({ type: 'kill' }); else offence('piracy'); },
@@ -99,7 +98,7 @@ export function createSpaceOps(d: { THREE: typeof T; scene: T.Scene; say(text: s
 			}
 			if (site) {
 				const p = surfacePoint(s.ref, s.jd, site.lat, site.lon, heightAt(site.body, site.lat, site.lon));
-				sitePos = [p[0] - s.pos[0], p[1] - s.pos[1], p[2] - s.pos[2]];
+				{ const pl = Math.hypot(p[0], p[1], p[2]) || 1, k = 1 - (c.foot - 0.3) / pl; /* the drawn ground hangs `foot` below the ship's origin (its gear stands on it): the pad goes there too, or you walk underneath it */ sitePos = [p[0] * k - s.pos[0], p[1] * k - s.pos[1], p[2] * k - s.pos[2]]; }
 				const up = [p[0], p[1], p[2]] as V3, ul = Math.hypot(...up) || 1, u: V3 = [up[0] / ul, up[1] / ul, up[2] / ul];
 				const height = sitePos[0] * u[0] + sitePos[1] * u[1] + sitePos[2] * u[2];
 				range = Math.hypot(sitePos[0] - u[0] * height, sitePos[1] - u[1] * height, sitePos[2] - u[2] * height, sf ? sf.agl : 0);
@@ -119,9 +118,12 @@ export function createSpaceOps(d: { THREE: typeof T; scene: T.Scene; say(text: s
 			/* missiles, both ways */
 			const kept: Missile[] = [];
 			for (const m of shots) {
-				const tgt = m.target === 'me' ? null : contacts.find((x) => x.id === m.target && x.hull > 0);
-				if (m.target !== 'me' && !tgt) continue;
-				const r = stepMissile(m, (tgt?.pos ?? [0, 0, 0]) as V3, (tgt ? tgt.vel : [0, 0, 0]) as V3, dt);
+				let tgt = m.target === 'me' ? null : contacts.find((x) => x.id === m.target && x.hull > 0);
+				if (m.target && m.target !== 'me' && !tgt) continue;
+				/* unguided: it flies straight and goes off against whatever it meets */
+				if (!m.target) tgt = contacts.find((x) => x.hull > 0 && Math.hypot(x.pos[0] - m.pos[0], x.pos[1] - m.pos[1], x.pos[2] - m.pos[2]) < 60 + Math.hypot(...m.vel) * dt);
+				const r = !m.target && tgt ? { missile: null, hit: true } : stepMissile(m.target ? m : { ...m, fooled: true }, (tgt?.pos ?? [0, 0, 0]) as V3, (tgt ? tgt.vel : [0, 0, 0]) as V3, dt);
+				if (!m.target && r.missile) r.missile = { ...r.missile, fooled: false };
 				if (r.hit) {
 					if (tgt) { const hull = Math.max(0, tgt.hull - 0.65); contacts = contacts.map((x) => (x.id === tgt.id ? { ...x, hull } : x)); d.say(hull <= 0 ? `${tgt.ship.name} destroyed` : `Missile hit on ${tgt.ship.name}`); if (hull <= 0) this.destroyed(tgt); }
 					else { d.hit(m.pos, 140); d.say('Missile hit'); }

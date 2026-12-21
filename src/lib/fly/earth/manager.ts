@@ -17,7 +17,7 @@ import { groundDetail } from './groundDetail';
 import type { LocalFrame } from './frame';
 import { Budget, ResourceTracker, geometryBytes } from '../stream';
 import { bodyTextureJob, latLonSphere, type TextureJob } from '../worlds/render';
-import { loadRealMap } from '../worlds/realMaps';
+import { loadEarthGlobe, loadRealMap } from '../worlds/realMaps';
 
 export const MAX_TERRAIN_ZOOM = 13;
 const UNDERFOOT_ZOOM = 13;
@@ -49,12 +49,19 @@ interface Rec {
 	abort?: AbortController; wantedAt: number; lastUsed: number; priority: number;
 	img: 'none' | 'loading' | 'done' | 'failed'; imgAbort?: AbortController; /** when the picture last failed: it is asked for again a little later */ imgFailedAt?: number;
 	synthetic: boolean; fallback: boolean; sea: boolean; failedAt: number;
+	/** when its picture went on, while it is still fading in */ fadeAt?: number;
+	/** the picture it wears, for finer tiles to borrow a window of */ pic?: { base: THREE.Texture; z: number; bitmap: boolean };
+	/** a coarser tile's picture, worn until its own comes */ loan?: { from: string; mat: THREE.Material; map: THREE.Texture };
+	/** drawn behind it while its own picture fades in */ under?: THREE.Mesh;
 }
 
 export interface ManagerStats { resident: number; displayed: number; loading: number; queued: number; failed: number; offline: boolean; ready: number; underfootReady: boolean; imagery: number }
 
 import { procHeightTile } from './procWorld';
 const flatTile = (id: TileId): HeightTile => procHeightTile(id); /* no map data: a whole planet made from noise, not a flat plate */
+
+/** From this height the globe under the tiles is drawn; a tile's picture takes this long to fade in. */
+const GLOBE_FROM = 8000, FADE_MS = 700;
 
 export class EarthManager {
 	readonly root = new THREE.Group();
@@ -112,7 +119,11 @@ export class EarthManager {
 			return deTile(THREE, m, { macro: false });
 		};
 		// "back" variants are used for coarse ancestors shown in place of a tile that is still loading: pushed behind the finer neighbours.
-		return { land: make(0.96, false), sea: make(0.12, false), landBack: make(0.96, true), seaBack: make(0.12, true) };
+		const set = { land: make(0.96, false), sea: make(0.12, false), landBack: make(0.96, true), seaBack: make(0.12, true) };
+		/* until its picture arrives a land tile wears its stand-in tint: brought down to the picture's own level (measured: 4-5x brighter otherwise, so
+		   loading ground showed as pale hard-edged blocks). The picture's material sets its colour back to white. */
+		set.land.color.setRGB(0.3, 0.26, 0.18); set.landBack.color.setRGB(0.3, 0.26, 0.18);
+		return set;
 })();
 
 		this.budget = opts.budget ?? new Budget('high');
@@ -123,16 +134,19 @@ export class EarthManager {
 
 	get stats(): ManagerStats { return this.stats_; }
 
+	/** camera height, m: from GLOBE_FROM up, the whole-Earth globe is there to be seen through any gap */
+	private alt = 0;
 	private updateGlobe(frame: LocalFrame, camEcef: Vec3) {
 		const alt = Math.hypot(camEcef[0], camEcef[1], camEcef[2]) - 6_371_000;
-		if (alt < 8000) { if (this.globe) this.globe.mesh.visible = false; return; }
+		this.alt = alt;
+		if (alt < GLOBE_FROM) { if (this.globe) this.globe.mesh.visible = false; return; }
 		if (!this.globe) {
 			const W = 512, H = 256, px = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) { px[i * 4] = 24; px[i * 4 + 1] = 58; px[i * 4 + 2] = 96; px[i * 4 + 3] = 255; } /* ocean blue until painted */
 			const job = bodyTextureJob('Earth', W, H, px), tex = new THREE.DataTexture(new Uint8Array(px.buffer), W, H, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = true; tex.wrapS = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
 			const sph = latLonSphere(128, 64), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(sph.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(sph.uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(sph.pos, 3)); g.setIndex(new THREE.BufferAttribute(sph.idx, 1));
 			const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
 			const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.scale.set(6_378_137 - 3500, 6_378_137 - 3500, 6_356_752 - 3500); /* just under the tiles' chords */
-			this.root.add(mesh); this.tracker.track(g, 'earth', 'geometry'); this.tracker.track(mat, 'earth', 'material'); const gl0 = { mesh, job, tex, done: false }; this.globe = gl0; /* the real Blue Marble replaces the painted stand-in as soon as it has loaded (the same map the space view uses) */ void loadRealMap('Earth').then((map) => { if (!map || this.globe !== gl0) return; gl0.done = true; tex.image = map as never; tex.needsUpdate = true; });
+			this.root.add(mesh); this.tracker.track(g, 'earth', 'geometry'); this.tracker.track(mat, 'earth', 'material'); const gl0 = { mesh, job, tex, done: false }; this.globe = gl0; /* the real Blue Marble replaces the painted stand-in as soon as it has loaded (the same map the space view uses) */ void loadEarthGlobe().then((m) => m ?? loadRealMap('Earth')).then((map) => /* the very picture the planet wears in space, so nothing changes colour on the way down */ { if (!map || this.globe !== gl0) return; gl0.done = true; tex.dispose(); /* the map is far bigger than the stand-in: the card needs a new picture, not a write into the old one */ tex.image = map as never; tex.needsUpdate = true; });
 		}
 		const gl = this.globe; gl.mesh.visible = true; frame.toLocal([0, 0, 0], gl.mesh.position); gl.mesh.quaternion.copy(frame.qInv);
 		if (!gl.done) { gl.done = gl.job.step(2.5); (gl.tex.image.data as unknown as Uint8Array).set(new Uint8Array(gl.job.pixels.buffer)); gl.tex.needsUpdate = true; }
@@ -229,9 +243,13 @@ export class EarthManager {
 		for (const r of this.recs.values()) if (r.state === 'loading' && r.abort && r.priority === Infinity && now - r.wantedAt > 2000) { r.abort?.abort(); r.state = 'idle'; r.abort = undefined; this.active = Math.max(0, this.active - 1); }
 		// Imagery for displayed tiles
 		if (this.imageryEnabled && this.deps.loadImage) {
-			for (const r of this.recs.values()) {
+			/* every tile in view asks, drawn or not (a blank one is not drawn from height, so waiting for that would wait for ever), most wanted first */
+			const want = new Set<Rec>();
+			for (const r of this.recs.values()) if (r.mesh?.visible) want.add(r);
+			for (const t of this.selected) { const r = this.recs.get(tileKey(t.id)); if (r?.mesh) want.add(r); }
+			for (const r of [...want].sort((x, y) => x.priority - y.priority)) {
 				if (this.activeImages >= (this.opts.maxImageConcurrent ?? 4)) break;
-				if (r.mesh?.visible && (r.img === 'none' || (r.img === 'failed' && now - (r.imgFailedAt ?? 0) > 4000))) this.startImage(r);
+				if (r.img === 'none' || (r.img === 'failed' && now - (r.imgFailedAt ?? 0) > 4000)) this.startImage(r);
 			}
 		}
 		this.evict(now);
@@ -312,39 +330,66 @@ export class EarthManager {
 				this.tracker.track(base, 'earth', 'texture', 256 * 256 * 4 * 1.33);
 				this.textures.set(key, base);
 			}
-			const map = imageryFor(r.id, res.tile.z);
-			const tex = base.clone(); tex.needsUpdate = true;
 			// an ImageBitmap is never flipped on upload, so a crop of a parent tile is counted from the top, not the bottom
 			const bitmap = typeof ImageBitmap !== 'undefined' && res.image instanceof ImageBitmap;
-			tex.repeat.set(map.repeat, map.repeat); tex.offset.set(map.offsetX, bitmap ? 1 - map.offsetY - map.repeat : map.offsetY);
-			tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-			const mat = (r.mesh.material as THREE.MeshStandardMaterial).clone(); // a satellite picture is one picture: no de-tiling shader, which shuffles it into a repeating pattern and moves places around
-			mat.vertexColors = false; mat.map = tex; mat.color.set(0xffffff); groundDetail(mat, r.id); mat.needsUpdate = true;
+			r.pic = { base, z: res.tile.z, bitmap };
+			const tex = this.window(r.id, r.pic);
+			const mat = ((r.sea ? this.mats.sea : this.mats.land) as THREE.MeshStandardMaterial).clone(); // a satellite picture is one picture: no de-tiling shader, which shuffles it into a repeating pattern and moves places around
+			mat.vertexColors = false; mat.map = tex; mat.color.set(0xffffff); groundDetail(mat, r.id);
+			/* a picture of the sea already has its own shine: a mirror finish on top flashes white squares as tiles arrive */
+			if (r.sea && mat.isMeshStandardMaterial) { mat.roughness = 0.75; mat.roughnessMap = null; mat.normalMap = null; }
+			/* arrive gently over whatever is there now, never with a snap */
+			if (this.alt >= GLOBE_FROM || r.loan) { r.fadeAt = performance.now(); mat.transparent = true; mat.opacity = 0; }
+			mat.needsUpdate = true;
 			this.tracker.track(mat, 'earth', 'material'); this.tracker.track(tex, 'earth', 'texture');
 			r.mesh.material = mat; r.img = 'done';
 		}
 	}
 
 	// ---------------------------------------------------------------- display
+	/** the nearest coarser tile that is wearing its picture */
+	private pictured(id: TileId): Rec | undefined {
+		for (const a of ancestors(id)) { const r = this.recs.get(tileKey(a)); if (r?.mesh && r.pic && r.img === 'done' && r.fadeAt === undefined) return r; }
+		return undefined;
+	}
+
 	private show(frame: LocalFrame, now: number) {
 		for (const r of this.recs.values()) if (r.mesh) { r.mesh.visible = false; r.fallback = false; }
 		let displayed = 0, ready = 0;
 		const shown = new Set<string>();
-		for (const s of this.selected) {
-			let r: Rec | undefined = this.recs.get(tileKey(s.id));
-			let usedFallback = false;
-			if (!r?.mesh) {
-				r = undefined;
-				for (const a of ancestors(s.id)) { const ar = this.recs.get(tileKey(a)); if (ar?.mesh) { r = ar; usedFallback = true; break; } }
-			} else ready++;
-			if (!r?.mesh || shown.has(r.key)) continue;
-			shown.add(r.key); r.lastUsed = now; r.fallback = usedFallback;
+		const pictures = this.imageryEnabled && !!this.deps.loadImage, globe = this.alt >= GLOBE_FROM, stamp = performance.now();
+		const draw = (r: Rec, coarser: boolean) => {
+			if (!r.mesh || shown.has(r.key)) return;
+			shown.add(r.key); r.lastUsed = now; r.fallback = coarser;
 			r.mesh.visible = true; displayed++;
 			frame.toLocal(r.geo!.center, r.mesh.position);
 			r.mesh.quaternion.copy(frame.qInv);
 			r.mesh.renderOrder = r.id.z;
-			if (r.img === 'done') { const mat = r.mesh.material as THREE.MeshStandardMaterial; if (mat.polygonOffset !== usedFallback) { mat.polygonOffset = usedFallback; mat.polygonOffsetFactor = usedFallback ? 3 : 0; mat.polygonOffsetUnits = usedFallback ? 3 : 0; } }
-			else r.mesh.material = r.sea ? (usedFallback ? this.mats.seaBack : this.mats.sea) : usedFallback ? this.mats.landBack : this.mats.land;
+			if (r.img === 'done') {
+				const mat = r.mesh.material as THREE.MeshStandardMaterial;
+				if (mat.polygonOffset !== coarser) { mat.polygonOffset = coarser; mat.polygonOffsetFactor = coarser ? 3 : 0; mat.polygonOffsetUnits = coarser ? 3 : 0; }
+				if (r.fadeAt !== undefined) {
+					const k = (stamp - r.fadeAt) / FADE_MS; mat.opacity = Math.min(1, k);
+					if (k >= 1) { r.fadeAt = undefined; mat.transparent = false; mat.needsUpdate = true; this.repay(r); }
+					/* the borrowed picture stays behind, on the very same ground, while its own fades in */
+					else if (r.loan && !r.under) { r.under = new THREE.Mesh(r.mesh.geometry, r.loan.mat); r.under.frustumCulled = r.mesh.frustumCulled; r.under.renderOrder = r.id.z - 0.5; r.mesh.add(r.under); }
+				} else if (r.loan) this.repay(r);
+			} else r.mesh.material = r.sea ? (coarser ? this.mats.seaBack : this.mats.sea) : coarser ? this.mats.landBack : this.mats.land;
+		};
+		for (const s of this.selected) {
+			const own = this.recs.get(tileKey(s.id));
+			if (own?.mesh) ready++;
+			if (own?.mesh) {
+				if (!pictures || own.img === 'done') { draw(own, false); continue; }
+				const from = this.pictured(s.id);
+				/* no picture anywhere yet: high up, the globe under the tiles shows the right one, so draw nothing; low down, the ground must be there */
+				if (from) { const worn = this.lend(own, from); draw(own, false); own.mesh.material = worn; } else if (!globe) draw(own, false);
+				continue;
+			}
+			const back = pictures ? this.pictured(s.id) : undefined;
+			if (back) { draw(back, true); continue; }
+			if (pictures && globe) continue;
+			for (const a of ancestors(s.id)) { const ar = this.recs.get(tileKey(a)); if (ar?.mesh) { draw(ar, true); break; } }
 		}
 		this.stats_.displayed = displayed;
 		this.stats_.ready = this.selected.length ? ready / this.selected.length : 1;
@@ -364,8 +409,35 @@ export class EarthManager {
 		}
 	}
 
+	/** the part of a picture that lies over tile `id` */
+	private window(id: TileId, pic: NonNullable<Rec['pic']>): THREE.Texture {
+		const map = imageryFor(id, pic.z), tex = pic.base.clone(); tex.needsUpdate = true;
+		tex.repeat.set(map.repeat, map.repeat); tex.offset.set(map.offsetX, pic.bitmap ? 1 - map.offsetY - map.repeat : map.offsetY);
+		tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+		return tex;
+	}
+
+	/** this tile's own shape, wearing `from`'s picture until its own arrives: never a coarser shape over finer ground */
+	private lend(r: Rec, from: Rec): THREE.Material {
+		if (r.loan?.from !== from.key) {
+			this.repay(r);
+			const map = this.window(r.id, from.pic!), mat = ((r.sea ? this.mats.sea : this.mats.land) as THREE.MeshStandardMaterial).clone();
+			mat.vertexColors = false; mat.map = map; mat.color.set(0xffffff); groundDetail(mat, r.id);
+			if (r.sea && mat.isMeshStandardMaterial) { mat.roughness = 0.75; mat.roughnessMap = null; mat.normalMap = null; }
+			this.tracker.track(mat, 'earth', 'material'); this.tracker.track(map, 'earth', 'texture');
+			r.loan = { from: from.key, mat, map };
+		}
+		return r.loan.mat;
+	}
+
+	private repay(r: Rec) {
+		if (r.under) { r.mesh?.remove(r.under); r.under = undefined; }
+		if (r.loan) { this.tracker.release(r.loan.map); this.tracker.release(r.loan.mat); r.loan = undefined; }
+	}
+
 	private drop(r: Rec) {
 		r.abort?.abort(); r.imgAbort?.abort();
+		if (r.mesh && r.loan) { if (r.mesh.material === r.loan.mat) r.mesh.material = this.mats.land; this.repay(r); }
 		if (r.mesh) {
 			this.root.remove(r.mesh);
 			this.tracker.release(r.mesh.geometry);

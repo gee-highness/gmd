@@ -1,14 +1,14 @@
 // src/lib/fly/game/loadout.ts - what you hold on foot, chosen from a radial wheel (hold Tab, or hold L1 on a pad; aim at a slot; let go).
 // Pure, so the slot picking is unit-tested. Empty slots are kept so the wheel keeps its shape as items are added.
-export type HeldId = 'hands' | 'torch' | 'lantern';
+import { ARMS } from './arsenal';
+export type HeldId = 'hands' | 'torch' | 'lantern' | (typeof ARMS)[number]['id'];
 export interface WheelItem { id: HeldId | null; name: string; icon: string; blurb: string }
 
 export const WHEEL: readonly WheelItem[] = [
 	{ id: 'hands', name: 'Hands', icon: '✋', blurb: 'Nothing in your hands' },
 	{ id: 'torch', name: 'Torch', icon: '🔦', blurb: 'A beam from your hand: light what you look at' },
 	{ id: 'lantern', name: 'Lantern', icon: '🏮', blurb: 'A soft light all around you' },
-	{ id: null, name: 'Empty', icon: '＋', blurb: 'No item here yet' },
-	{ id: null, name: 'Empty', icon: '＋', blurb: 'No item here yet' },
+	...ARMS.map((a): WheelItem => ({ id: a.id, name: a.name, icon: a.icon, blurb: a.blurb })),
 	{ id: null, name: 'Empty', icon: '＋', blurb: 'No item here yet' },
 ];
 

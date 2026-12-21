@@ -9,12 +9,12 @@ export const TIERS: Tier[] = [
 	{ id: 4, name: 'Ultra', pixelRatio: 2, terrainSeg: 129, shadows: true, atmosphere: true, bloom: true, drawCalls: 700, triangles: 6_000_000, contacts: 12 },
 ];
 export const tierById = (id: number) => TIERS[Math.max(0, Math.min(4, Math.round(id)))];
-/** Governor: step down after sustained slow frames (> 24 ms avg over 60 samples), step up after sustained fast ones (< 12 ms over 240). Thermal/battery guard caps at T2. */
+/** Governor: step down after sustained slow frames (> 20 ms avg over 60 samples), step up after sustained fast ones (< 12 ms over 240). Thermal/battery guard caps at T2. */
 export class Governor {
 	tier: number; private slow = 0; private fast = 0; private n = 0; constructor(tier = 2, private cap = 4) { this.tier = tier; }
 	setThermal(hot: boolean) { this.cap = hot ? 2 : 4; if (this.tier > this.cap) this.tier = this.cap; }
 	sample(ms: number): number {
-		this.n++; if (ms > 24) this.slow++; else this.slow = Math.max(0, this.slow - 1); if (ms < 12) this.fast++; else this.fast = 0;
+		this.n++; if (ms > 20) this.slow++; else this.slow = Math.max(0, this.slow - 1); if (ms < 12) this.fast++; else this.fast = 0;
 		if (this.slow >= 60 && this.tier > 0) { this.tier--; this.slow = 0; this.fast = 0; } else if (this.fast >= 240 && this.tier < this.cap) { this.tier++; this.fast = 0; this.slow = 0; }
 		return this.tier;
 	}

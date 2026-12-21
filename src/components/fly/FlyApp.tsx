@@ -48,7 +48,7 @@ type Mode = 'hangar' | 'arena' | 'earth' | 'vault' | 'space' | 'yard' | 'base' |
 /**
  * /fly shows the hangar (inspect the ship), the test arena, or the real Earth (`?mode=earth`, optionally `&place=` or `&lat=&lon=`).
  * The whole page is a landscape, fullscreen experience: on phones the first tap enters fullscreen and locks landscape (where the browser
- * allows it), a portrait screen shows a "turn your phone" cover, and everywhere there is a fullscreen button (and the F key).
+ * allows it), a portrait screen shows a "turn your phone" cover, and everywhere there is a fullscreen button (and F11).
  */
 /** The Earth is the space scene standing on the ground: one scene from the pad to deep space. It starts at the chosen place (the Vault's pick, else home). */
 function EarthInSpace({ onBack }: { onBack: () => void }) {
@@ -69,6 +69,8 @@ export default function FlyApp() {
   // Earth <-> space: the scene you are leaving stays on top, still flying, until the next one has drawn; then it fades and is thrown away.
   const [leaving, setLeaving] = useState<Mode | null>(null), [fading, setFading] = useState(false);
   useEffect(() => { const ready = () => { setBooting(false); setFading(true); }; window.addEventListener('fly:worldReady', ready); return () => window.removeEventListener('fly:worldReady', ready); }, []);
+  const [load, setLoad] = useState<{ pct: number; step: string }>({ pct: 0, step: 'Waking up' });
+  useEffect(() => { const h = (e: Event) => setLoad((e as CustomEvent<{ pct: number; step: string }>).detail); window.addEventListener('fly:loading', h); return () => window.removeEventListener('fly:loading', h); }, []);
   useEffect(() => { if (!leaving) return; const t = window.setTimeout(() => { setLeaving(null); setFading(false); }, fading ? (leaving === 'earth' ? 3000 : 700) : 20000); return () => window.clearTimeout(t); }, [leaving, fading]);
   const [wakeN, setWakeN] = useState(0);
   const [full, setFull] = useState(false);
@@ -113,7 +115,7 @@ export default function FlyApp() {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey || (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
-      if (e.key === 'f' || e.key === 'F') void toggleFull();
+      if (e.key === 'F11') { e.preventDefault(); void toggleFull(); } /* F is the guns */
     };
     window.addEventListener('keydown', key);
     return () => { document.removeEventListener('fullscreenchange', on); window.removeEventListener('keydown', key); };
@@ -149,10 +151,10 @@ export default function FlyApp() {
       {home && <HomeScreen onStation={() => { setHome(false); go('space'); }} onContinue={() => setHome(false)} onEarth={() => { setHome(false); go('earth'); }} onNew={() => { clearSpot(); try { localStorage.removeItem('fly.save.v2'); localStorage.removeItem('fly.tutorial.v1'); const o = JSON.parse(localStorage.getItem('fly.settings.v1') ?? '{}'); delete o.homeHub; localStorage.setItem('fly.settings.v1', JSON.stringify(o)); } catch { /* ignore */ } window.location.href = '/fly'; }} />}
       {welcome && <Welcome onDone={() => { clearSpot(); setWelcome(false); setNewGame(true); }} />}
       {newGame && <NewGameSteps onDone={() => setNewGame(false)} />}
-      {booting && !welcome && !newGame && !home && <Flex position="fixed" inset={0} zIndex={35} align="center" justify="center" direction="column" gap={2} bg="#040b14" data-testid="boot"><Text className="holo-text" fontSize="xl" fontWeight={800}>2185</Text><Text fontSize="sm" color="content.muted">Waking up…</Text></Flex>}
+      {booting && !welcome && !newGame && !home && <Flex position="fixed" inset={0} zIndex={35} align="center" justify="center" direction="column" gap={2} bg="#040b14" data-testid="boot"><Text className="holo-text" fontSize="xl" fontWeight={800}>2185</Text><Text fontSize="sm" color="content.muted" data-testid="boot-step">{load.step}…</Text><Box w="min(60vw, 320px)" h="6px" borderRadius="full" bg="whiteAlpha.200" overflow="hidden" role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={load.pct}><Box h="100%" w={`${load.pct}%`} bg="cyan.300" transition="width .3s" /></Box><Text fontSize="xs" color="content.muted">{load.pct}%</Text></Flex>}
       {(mode === null || welcome || newGame ? [] : leaving && leaving !== mode ? [mode, leaving] : [mode]).map((m) => <Box key={m === 'earth' || m === 'space' ? 'fly' + wakeN : m} position="fixed" inset={0} zIndex={m === leaving ? 2 : 1} opacity={m === leaving && fading ? 0 : 1} style={m === leaving && leaving === 'earth' ? { transitionDuration: '2.8s', transitionTimingFunction: 'ease-in-out' } : undefined} pointerEvents={m === leaving && leaving !== mode ? 'none' : 'auto'} transition="opacity 0.6s">{scene(m)}</Box>)}
       <IconButton
-        position="fixed" zIndex={30} size="sm" variant="glass" onClick={toggleFull} aria-pressed={full} aria-label={full ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'} title={full ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} data-testid="fullscreen-button"
+        position="fixed" zIndex={30} size="sm" variant="glass" onClick={toggleFull} aria-pressed={full} aria-label={full ? 'Exit fullscreen (F11)' : 'Enter fullscreen (F11)'} title={full ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} data-testid="fullscreen-button"
         icon={full ? <FiMinimize2 aria-hidden="true" /> : <FiMaximize2 aria-hidden="true" />}
         top="10px" right="10px" minW="32px" h="32px" borderRadius="full"
         opacity={awake ? 0.75 : 0} pointerEvents={awake ? 'auto' : 'none'} transition="opacity 0.4s" _hover={{ opacity: 1 }} _focusVisible={{ opacity: 1, pointerEvents: 'auto' }}

@@ -17,7 +17,7 @@ export function createWorldLife(THREE: Three, scene: T.Scene) {
 
 	/* ---- pad and hangar, built to sit on the ground at y = 0 */
 	const port = new THREE.Group(); port.visible = false; scene.add(port);
-	const pad = new THREE.Mesh(new THREE.CylinderGeometry(22, 23, 0.4, 48), dark); pad.position.y = -0.25; port.add(pad);
+	const pad = new THREE.Mesh(new THREE.CylinderGeometry(22, 23, 0.4, 48), pbr('darkMetal', 0x6a7686, 16)); /* its own texture repeat: at the hull's 2 the 44 m disc smeared into radial streaks */ pad.position.y = -0.25; port.add(pad);
 	const ring = new THREE.Mesh(new THREE.TorusGeometry(19, 0.25, 8, 96), warm); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; port.add(ring);
 	for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; box(port, [0.5, 1.1, 0.5], [Math.cos(a) * 23.5, 0.55, Math.sin(a) * 23.5], cool); }
 	const hangar = new THREE.Group(); hangar.position.set(0, 0, -52); port.add(hangar);
@@ -39,7 +39,7 @@ export function createWorldLife(THREE: Three, scene: T.Scene) {
 	});
 
 	/* ---- missiles */
-	const shots = Array.from({ length: 8 }, () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 3, 8).rotateX(Math.PI / 2), hull)); const flame = new THREE.Mesh(new THREE.ConeGeometry(0.6, 5, 8).rotateX(-Math.PI / 2).translate(0, 0, -4), warm); g.add(flame); g.visible = false; scene.add(g); return g; });
+	const shots = Array.from({ length: 8 }, () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 6, 8).rotateX(Math.PI / 2), hull)); const flame = new THREE.Mesh(new THREE.ConeGeometry(1.2, 14, 8).rotateX(-Math.PI / 2).translate(0, 0, -9), warm); g.add(flame); const halo = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); halo.position.z = -4; g.add(halo); /* a glow round it and a long flame: seen from far off */ g.visible = false; scene.add(g); return g; });
 	const flares = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), warm); m.visible = false; scene.add(m); return { m, v: new THREE.Vector3(), life: 0 }; });
 
 	/* ---- the concourse */

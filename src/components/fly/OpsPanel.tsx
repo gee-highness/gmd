@@ -35,6 +35,22 @@ function Market({ place, a }: { place: string; a: OpsActions }) {
 		<B onClick={() => deal('buy', id)}>Buy {Math.round(buyPrice(m, id))}</B><B onClick={() => deal('sell', id)} off={!g.cargo[id]}>Sell {Math.round(sellPrice(m, id))}</B></Flex>)}</Box>);
 }
 
+/** Traffic control, weapons, the mining beam and contracts: shown by the Ops button and on the Band. */
+export function OpsConsole({ v, a }: { v: OpsView; a: OpsActions }) {
+	return (<>
+			{v.tower && <Box mb={2}><Text fontWeight={700}>{v.tower.name} control · {v.tower.phase === 'idle' ? 'not called' : v.tower.phase === 'queued' ? 'waiting for a pad' : `pad ${v.tower.pad}`} · {(v.range / 1000).toFixed(1)} km</Text>
+				<Flex gap={1} mt={1}><B onClick={a.call} id="ops-call">Call control</B>{(v.tower.phase === 'down' || v.tower.phase === 'hangared') && <B onClick={a.hangar} id="ops-hangar">{v.tower.phase === 'hangared' ? 'Bring ship out' : 'Put in hangar'}</B>}</Flex></Box>}
+			{v.canBoard && <Box mb={2}><B onClick={a.enter} id="ops-enter">Go inside</B></Box>}
+			{!v.earth && <><Text fontWeight={700}>Weapons · {v.missiles} missiles · {v.decoys} decoys</Text>
+			<Flex gap={1} mt={1} mb={2}><B onClick={a.fire} id="ops-fire">Fire missile (])</B><B onClick={a.decoy} id="ops-decoy">Decoys (=)</B></Flex></>}
+			{v.landed && !v.earth && <Box mb={2}><Text fontWeight={700}>Mining beam · {Math.round(v.drill.rock)} kg left in the rock · {v.ore} kg in the hold</Text>
+				<Box position="relative" h="10px" mt={1} bg="whiteAlpha.200" borderRadius="3px" data-testid="drill-gauge"><Box position="absolute" top={0} bottom={0} left={`${BAND.low * 100}%`} w={`${(BAND.high - BAND.low) * 100}%`} bg="rgba(125,255,176,.35)" /><Box h="100%" w={`${Math.min(100, v.drill.heat * 100)}%`} bg={v.drill.hot ? '#ff7d7d' : '#ffb454'} borderRadius="3px" opacity={0.85} /></Box>
+				<Box mt={1}><Button size="xs" className="holo-btn" isDisabled={v.drill.hot || v.drill.rock <= 0} onPointerDown={() => a.mine(true)} onPointerUp={() => a.mine(false)} onPointerLeave={() => a.mine(false)} data-testid="ops-mine">{v.drill.hot ? 'Cooling…' : 'Hold to fire the beam'}</Button></Box></Box>}
+			<Text fontWeight={700}>Contracts</Text><Jobs v={v} a={a} />
+			{v.stars > 0 && <Box mt={2}><B onClick={a.payFine}>Pay fine {v.fine.toLocaleString()} cr</B></Box>}
+	</>);
+}
+
 export default function OpsPanel({ v, a }: { v: OpsView; a: OpsActions }) {
 	const [open, setOpen] = useState(false);
 	if (v.inHall) return (<>
@@ -58,16 +74,7 @@ export default function OpsPanel({ v, a }: { v: OpsView; a: OpsActions }) {
 		</Box></Box>}
 		<Box position="fixed" right="8px" bottom="10px" zIndex={12}><B onClick={() => setOpen((o) => !o)} id="ops-toggle">Ops{v.jobs.length ? ` (${v.jobs.length})` : ''}</B></Box>
 		{open && <Box position="fixed" right="8px" bottom="44px" zIndex={12} w="min(320px, 92vw)" maxH="60vh" overflowY="auto"><Box className="holo" p={3} fontSize="xs" data-testid="ops-panel">
-			{v.tower && <Box mb={2}><Text fontWeight={700}>{v.tower.name} control · {v.tower.phase === 'idle' ? 'not called' : v.tower.phase === 'queued' ? 'waiting for a pad' : `pad ${v.tower.pad}`} · {(v.range / 1000).toFixed(1)} km</Text>
-				<Flex gap={1} mt={1}><B onClick={a.call} id="ops-call">Call control</B>{(v.tower.phase === 'down' || v.tower.phase === 'hangared') && <B onClick={a.hangar} id="ops-hangar">{v.tower.phase === 'hangared' ? 'Bring ship out' : 'Put in hangar'}</B>}</Flex></Box>}
-			{v.canBoard && <Box mb={2}><B onClick={a.enter} id="ops-enter">Go inside</B></Box>}
-			{!v.earth && <><Text fontWeight={700}>Weapons · {v.missiles} missiles · {v.decoys} decoys</Text>
-			<Flex gap={1} mt={1} mb={2}><B onClick={a.fire} id="ops-fire">Fire missile (])</B><B onClick={a.decoy} id="ops-decoy">Decoys (=)</B></Flex></>}
-			{v.landed && !v.earth && <Box mb={2}><Text fontWeight={700}>Mining beam · {Math.round(v.drill.rock)} kg left in the rock · {v.ore} kg in the hold</Text>
-				<Box position="relative" h="10px" mt={1} bg="whiteAlpha.200" borderRadius="3px" data-testid="drill-gauge"><Box position="absolute" top={0} bottom={0} left={`${BAND.low * 100}%`} w={`${(BAND.high - BAND.low) * 100}%`} bg="rgba(125,255,176,.35)" /><Box h="100%" w={`${Math.min(100, v.drill.heat * 100)}%`} bg={v.drill.hot ? '#ff7d7d' : '#ffb454'} borderRadius="3px" opacity={0.85} /></Box>
-				<Box mt={1}><Button size="xs" className="holo-btn" isDisabled={v.drill.hot || v.drill.rock <= 0} onPointerDown={() => a.mine(true)} onPointerUp={() => a.mine(false)} onPointerLeave={() => a.mine(false)} data-testid="ops-mine">{v.drill.hot ? 'Cooling…' : 'Hold to fire the beam'}</Button></Box></Box>}
-			<Text fontWeight={700}>Contracts</Text><Jobs v={v} a={a} />
-			{v.stars > 0 && <Box mt={2}><B onClick={a.payFine}>Pay fine {v.fine.toLocaleString()} cr</B></Box>}
+			<OpsConsole v={v} a={a} />
 		</Box></Box>}
 	</>);
 }

@@ -395,6 +395,12 @@ export class SolarScene {
 		});
 	}
 
+	/** Where a heliocentric scene point (AU) falls on the canvas, for marks of our own (the game map's ship). Call after render(). */
+	project(p: V3): { x: number; y: number; visible: boolean } {
+		const o = this.focusPosition(), v = new THREE.Vector3(p[0] - o[0], p[1] - o[1], p[2] - o[2]).project(this.camera), w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+		return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, visible: v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 };
+	}
+
 	/** Distance from the camera to the focus body's centre and, for Earth, altitude. */
 	get focusDistanceAu() { return this.distanceAu; }
 	get earthRadiusAu() { return EARTH_RADIUS_AU; }

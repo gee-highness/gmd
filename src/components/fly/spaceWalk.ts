@@ -9,6 +9,7 @@ import { patchHeight, type terrainPatch } from '@/lib/fly/worlds/render';
 import { createPlayerBody } from '@/lib/fly/npc/body';
 import { surfaceOf, type SpaceState } from '@/lib/fly/sim/spaceflight';
 import { createSoundscape } from '@/lib/fly/fx/soundscape';
+import { createLag } from '@/lib/fly/camera/follow';
 import type { SpaceSpot } from '@/lib/fly/game/resume';
 
 type Three = typeof import('three');
@@ -62,6 +63,7 @@ export function createSpaceWalk(d: { THREE: Three; scene: T.Scene; say(text: str
 
 	/* third person on another world: your body stands in a holder turned to the ground you are on */
 	const body = createPlayerBody(THREE), bodyFloor = new THREE.Group(), bodyM = new THREE.Matrix4(); bodyFloor.add(body.group); d.scene.add(bodyFloor);
+	const lag = createLag();
 	let third = true; /* outside the ship you see yourself; V looks through your own eyes */
 
 	const api = {
@@ -72,6 +74,8 @@ export function createSpaceWalk(d: { THREE: Three; scene: T.Scene; say(text: str
 		/** Metres to raise the drawn ground so the resting ship stands on it. */
 		get shift() { return shift; },
 		/** Open the hatch: onto the ground if the ship is resting, outside on a tether if it is above the air. */
+		/** The ship has been brought to where you stand: put yourself a few paces from it again. */
+		summon() { if (mode === 'walk') { walker = newWalker(0, hull() + 3, walker.yaw); fall = { h: Number.NaN, vy: 0, grounded: true }; } else if (mode === 'eva') floater = { x: 0, y: 1.5, z: hull() + 1.5, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0 }; },
 		exit(s: SpaceState, shipSize: number): boolean {
 			size = shipSize;
 			if (mode !== 'none') return false;
@@ -152,6 +156,7 @@ export function createSpaceWalk(d: { THREE: Three; scene: T.Scene; say(text: str
 				bodyFloor.position.copy(camera.position).addScaledVector(Y, -(EYE + (fall.grounded ? Math.sin(walker.bob) * 0.025 : 0)));
 				body.show(dt, performance.now() / 1000, 0, 0, 0, walker.yaw, input.run, walker.x, walker.z);
 				camera.position.add(new THREE.Vector3(0.45, 0.3, 4.6).applyQuaternion(camera.quaternion));
+				const l = lag(dt, walker.x, walker.z); camera.position.add(new THREE.Vector3(l.x, 0, l.z).applyQuaternion(bodyFloor.quaternion));
 			}
 			view(canBoard(walker, { x: 0, z: 0 }, size) && Math.hypot(walker.x, walker.z) < hull() + BODY_RADIUS + 3 ? 'Board your ship' : '');
 			return true;

@@ -16,7 +16,7 @@ describe('render helpers', () => {
 	});
 	it('textures every kind of body', () => { for (const id of ['Moon', 'Earth', 'Jupiter', 'Pluto'] as const) { const t = bodyTexture(id, 32, 16); expect(t.length).toBe(32 * 16 * 4); expect(t[3]).toBe(255); } void bodyById; });
 	it('ETA matches the flip-and-burn formula', () => { expect(etaSeconds(5.9e12, 0, 17)).toBeCloseTo(2 * Math.sqrt(5.9e12 / 17), -2); expect(etaSeconds(0, 0, 17)).toBe(0); });
-	it('limits warp near the ground and frees it in deep space', () => { expect(warpLimit(100, false)).toBe(1); expect(warpLimit(1e5, false)).toBe(5); expect(warpLimit(null, false)).toBeGreaterThan(1e5); expect(patchHalf(10)).toBe(1500); expect(patchHalf(1e9)).toBe(600_000); });
+	it('limits warp near the ground and frees it in deep space', () => { expect(warpLimit(100, false)).toBe(1); expect(warpLimit(5e4, false)).toBe(5); expect(warpLimit(2.4e5, false)).toBe(100); expect(warpLimit(2.4e5, true)).toBe(5); expect(warpLimit(null, false)).toBeGreaterThan(1e5); expect(patchHalf(10)).toBe(1500); expect(patchHalf(1e9)).toBe(600_000); });
 });
 
 describe('painting a body texture over several frames', () => {

@@ -14,12 +14,15 @@ import { SkyTraffic } from '../earth/future/traffic';
 import { enuBasis, geodeticToEcef, setSphereDatum } from '../earth/geo';
 import { createSky } from '../earth/skyShader';
 import { createClouds } from '../earth/clouds';
+import { cover, createVegetation } from './vegetation';
+import { createPrecipitation, weatherAt, type Weather } from './weather';
+import { isWater } from '../sim/spaceflight';
 import { lightingFor } from '../earth/lighting';
 import { gastRad, sunEcef } from '../earth/sun';
 import { ecefToGeodetic, upAt } from '../earth/geo';
 import { procHeightTile, procImage } from '../earth/procWorld';
 import { localColourUrl, localPhotoUrl, LOCAL_WORLD_ZOOM } from '../earth/localData';
-import { setDetailHeight } from '../earth/groundDetail';
+import { detailUniforms, setDetailHeight } from '../earth/groundDetail';
 import { procTileOff, type OffTile } from '../earth/procClient';
 import { createLife, type LifeView } from '@/components/fly/onFoot';
 import type { WalkInput } from '../base/walker';
@@ -57,6 +60,9 @@ export class EarthLayer {
 	private manager: EarthManager; private buildings: BuildingsLayer; private sky: ReturnType<typeof createSky>; private clouds: ReturnType<typeof createClouds>;
 	readonly localCam = new THREE.PerspectiveCamera(); private inv = new THREE.Matrix4(); private qInv = new THREE.Quaternion(); private v = new THREE.Vector3();
 	private sunAt = -1e9; private sunE = new THREE.Vector3(); private gast = 0; private litAt = -1e9; private lit = lightingFor(100, 30);
+	private vegetation: ReturnType<typeof createVegetation>; private rain: ReturnType<typeof createPrecipitation>;
+	/** the weather where the ship is */
+	weather: Weather | null = null;
 	private traffic: SkyTraffic; private district: { id: string; kit: ReturnType<typeof buildHubKit>; ecef: V3; q: THREE.Quaternion } | null = null; private shipLocal = new THREE.Vector3();
 	private mEcef3 = new THREE.Matrix3(); private mInertial = new THREE.Matrix3(); private rz = new THREE.Matrix3(); private anchored = false;
 	/** the picture-and-physics height of the ground at (lat, lon) degrees: what the tiles show, so it is also what the ship lands on */
@@ -72,6 +78,8 @@ export class EarthLayer {
 		this.buildings.reach = low ? 3 : 4; this.root.add(this.buildings.root);
 		this.sky = createSky(low ? 'low' : 'high'); this.root.add(this.sky.mesh);
 		this.clouds = createClouds(low); this.root.add(this.clouds.mesh);
+		this.vegetation = createVegetation(low); this.root.add(this.vegetation.group);
+		this.rain = createPrecipitation(low); this.root.add(this.rain.group);
 		this.traffic = new SkyTraffic({ count: low ? 200 : 520 }); this.root.add(this.traffic.mesh);
 		this.ground = (la, lo) => this.manager.field.height(lo, la);
 	}
@@ -92,6 +100,9 @@ export class EarthLayer {
 	}
 
 	get stats() { return this.manager.stats; }
+	get plantsBusy() { return this.vegetation.busy; }
+	/** buildings around you still being made (the loading screen waits for them) */
+	get buildingsBusy() { return this.buildings.stats.loading; }
 	/** the Assists panel's switches: the drawn buildings and the satellite colour on the ground */
 	setShow(buildings: boolean, imagery: boolean) { this.buildings.root.visible = buildings; this.manager.imageryEnabled = imagery; }
 	/** the light at the ship's height and the Sun's elevation (auto-exposure included): what turns night from black into moonlit ground */
@@ -151,6 +162,15 @@ export class EarthLayer {
 		this.frame.toLocal(new THREE.Vector3(shipEcef[0], shipEcef[1], shipEcef[2]), this.shipLocal);
 		const bst = this.buildings.stats;
 		this.traffic.update(p.t / 1000, this.shipLocal, this.shipLocal.y - p.agl, latD, lonD, p.agl, bst.cells > 0 ? bst.buildings / bst.cells / 220 : 0);
+		/* the weather here, and what grows under us */
+		const under = this.manager.field.height(lonD, latD) ?? 0, w = (this.weather = weatherAt(latD, lonD, p.jd * 24, under));
+		const daylight = Math.max(0, Math.min(1, (this.lit.sunElevation + 6) / 20));
+		this.clouds.weather(w.cover, Math.max(w.rain, w.snow * 0.5));
+		this.rain.update(w, lc.position, p.agl, daylight, p.t / 1000);
+		const a2 = this.frame.anchor, camLat = (cg.lat * 180) / Math.PI, camLon = (cg.lon * 180) / Math.PI;
+		detailUniforms.uLush.value = Math.min(1, cover(camLat, camLon, under).grass); /* the ground turns green where grass grows */
+		this.vegetation.update({ height: (la, lo) => this.manager.field.height(lo, la), open: (la, lo) => !isWater('Earth', la, lo) && this.buildings.solids.roofAt((la * Math.PI) / 180, (lo * Math.PI) / 180, 1e5) === null },
+			camLat, camLon, Math.max(0, cg.h - under), (la, lo, h, out) => this.frame.toLocal(out.set(...geodeticToEcef((la * Math.PI) / 180, (lo * Math.PI) / 180, h)), out), `${a2.x}|${a2.y}|${a2.z}`, Math.hypot(...w.wind), p.t / 1000, daylight * (1 - 0.35 * w.cover), [latD, lonD]);
 		this.clouds.update(lc.position, [camEcef.x, camEcef.y, camEcef.z], this.frame.basis, Math.sin((this.lit.sunElevation * Math.PI) / 180), Date.now() / 1000);
 	}
 
@@ -164,5 +184,5 @@ export class EarthLayer {
 	}
 
 	hide() { this.root.visible = false; }
-	dispose() { setSphereDatum(null); this.life?.dispose(); this.district?.kit.dispose(); this.traffic.dispose(); this.manager.dispose(); this.buildings.dispose(); this.sky.dispose(); }
+	dispose() { setSphereDatum(null); this.life?.dispose(); this.district?.kit.dispose(); this.traffic.dispose(); this.vegetation.dispose(); this.rain.dispose(); this.manager.dispose(); this.buildings.dispose(); this.sky.dispose(); }
 }

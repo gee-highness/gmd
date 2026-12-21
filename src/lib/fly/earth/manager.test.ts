@@ -115,4 +115,24 @@ describe('EarthManager streaming', () => {
 		expect(m2.stats.imagery).toBe(0); expect(m2.stats.displayed).toBeGreaterThan(0);
 		m2.dispose();
 	});
+
+	it('a fine tile waiting for its picture keeps its own shape: no coarser ground is laid over it', async () => {
+		const lat = 46, lon = 7.7, alt = 1500, r = rig(lat, lon, alt), img = { width: 4, height: 4, close() {} } as unknown as ImageBitmap;
+		let release: (() => void) | null = null; const gate = new Promise<void>((res) => (release = res));
+		const m = new EarthManager({
+			loadHeights: async (id) => { if (id.z > 8) await gate; return fixture(id); },
+			loadImage: (id) => (id.z > 8 ? new Promise<null>(() => {}) : Promise.resolve({ image: img, tile: id })),
+		});
+		let now = 0;
+		const run = async (n: number) => { for (let i = 0; i < n; i++) { now += 150; m.pinUnderfoot(lat, lon, alt); m.update(r.frame, r.camera, r.cam, 800, now); await tick(); } };
+		await run(80); release!();
+		for (let i = 0; i < 60 && !(m.stats.ready > 0.99 && m.stats.loading === 0); i++) await run(20);
+		await run(20);
+		const shown = [...(m as unknown as { recs: Map<string, { id: TileId; mesh?: THREE.Mesh }> }).recs.values()].filter((x) => x.mesh?.visible);
+		const over = shown.filter((a) => shown.some((b) => b.id.z > a.id.z && b.id.x >> (b.id.z - a.id.z) === a.id.x && b.id.y >> (b.id.z - a.id.z) === a.id.y));
+		expect(shown.some((x) => x.id.z > 8)).toBe(true);
+		expect(over.map((x) => x.id.z)).toEqual([]);
+		expect(shown.filter((x) => x.id.z > 8).every((x) => !!(x.mesh!.material as THREE.MeshStandardMaterial).map)).toBe(true);
+		m.dispose();
+	}, 30_000);
 });

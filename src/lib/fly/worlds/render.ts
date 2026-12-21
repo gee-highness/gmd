@@ -67,7 +67,7 @@ export function latLonSphere(nLon = 64, nLat = 32) {
 		const lat = Math.PI / 2 - (j / nLat) * Math.PI, lon = -Math.PI + (i / nLon) * 2 * Math.PI;
 		pos.push(Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)); uv.push(i / nLon, 1 - j / nLat);
 	}
-	for (let j = 0; j < nLat; j++) for (let i = 0; i < nLon; i++) { const a = j * (nLon + 1) + i, b = a + nLon + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+	for (let j = 0; j < nLat; j++) for (let i = 0; i < nLon; i++) { const a = j * (nLon + 1) + i, b = a + nLon + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } /* anticlockwise seen from outside */
 	return { pos: new Float32Array(pos), uv: new Float32Array(uv), idx: new Uint32Array(idx) };
 }
 /** How sharply a patch's spacing opens out from its centre so that neighbouring points there are `near` metres apart. */
@@ -129,6 +129,7 @@ export function etaSeconds(d: number, vc: number, a: number): number {
 /** Largest time-warp factor that is safe: slow near surfaces and in air, free in deep space. */
 export function warpLimit(agl: number | null, thrusting: boolean): number {
 	if (agl === null) return thrusting ? 1e5 : 1e6;
-	if (agl < 2e4) return 1; if (agl < 2e5) return 5; if (agl < 2e6) return 50; return thrusting ? 1e4 : 1e6;
+	/* above the air (about 100 km) a coasting ship is on a plain orbit, so it can run fast; burning engines keep it slower */
+	if (agl < 2e4) return 1; if (agl < 1e5) return 5; if (agl < 5e5) return thrusting ? 5 : 100; if (agl < 2e6) return thrusting ? 50 : 1000; return thrusting ? 1e4 : 1e6;
 }
 export const WARPS = [1, 5, 10, 50, 100, 1e3, 1e4, 1e5, 1e6];

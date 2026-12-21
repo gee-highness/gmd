@@ -82,7 +82,9 @@ export function jumpPoint(j: Jump, jd: number, u: number): V3 {
 	if (j.fromRef === j.dest.body) { // same world: go round it, well above the ground
 		const c = helioPos(j.dest.body, jd), R = radiusOf(j.dest.body), r0 = norm(j.from), r1 = norm(end), a = unit(j.from), b = unit(end);
 		const bulge = Math.max(20_000, 0.12 * R * Math.acos(Math.max(-1, Math.min(1, dot(a, b))))) * Math.sin(Math.PI * u);
-		return add(c, scale(slerp(a, b, u), r0 + (r1 - r0) * u + bulge));
+		/* climb first and turn over later (and the other way round coming down): leaving, the first move is straight up, not across the ground */
+		const turn = u * u * (3 - 2 * u), lift = r1 > r0 ? 1 - (1 - u) * (1 - u) : u * u;
+		return add(c, scale(slerp(a, b, turn), r0 + (r1 - r0) * lift + bulge));
 	}
 	const p0 = add(helioPos(j.fromRef, jd), j.from), p3 = add(helioPos(j.dest.body, jd), end), dist = norm(sub(p3, p0));
 	const out = j.fromRef === 'Sun' ? unit(sub(p3, p0)) : unit(j.from);

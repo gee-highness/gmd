@@ -59,7 +59,19 @@ import OpsPanel, { type OpsActions } from './OpsPanel';
 import { SERVICES, refuel as buyFuel, repairCost } from '@/lib/fly/game/stations';
 import { CABIN, CABIN_START, buildCabin, cabinSpecFor, cabinStep, type CabinPos, type CabinSpec } from '@/lib/fly/ship/cabin';
 import HoloMap, { type HoloShip } from './HoloMap';
+import GameMap from './GameMap';
+import { describe as describeWeather } from '@/lib/fly/space/weather';
+import { climbNeeded, steerRound } from '@/lib/fly/sim/avoid';
+import WeaponBar from './WeaponBar';
+import { load as loadMind } from '@/lib/fly/wrist/junoMind';
+import type { JunoOrder } from './JunoMenu';
 import { createMemory } from '@/lib/fly/game/rewind';
+import { makeSafe } from '@/lib/fly/sim/safeRewind';
+import { autoAimOn, pickTarget, setAutoAim } from '@/lib/fly/sim/autoaim';
+import { PlantGovernor } from '@/lib/fly/space/plantGov';
+import { setPlantBudget } from '@/lib/fly/space/vegetation';
+import { alive as foeAlive, burst, droneAim, firstHit, hurt, makeFoe, newVitals, nextShot, recover, segmentHit, wave, wound, DRONE_SHOT, type Foe } from '@/lib/fly/game/foes';
+import { armOf, loaded, pull, reload as reloadArm, scatter, tick as tickArm, type Trigger } from '@/lib/fly/game/arsenal';
 import { isRelaxed } from '@/lib/fly/game/ease';
 import { orbitView } from '@/lib/fly/hud/orbitGlobe';
 import { requestVaultStart } from '@/lib/fly/base/walker';
@@ -118,6 +130,8 @@ import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
 import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
 import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
 import { createStreaks, quantumSound } from '@/lib/fly/ship/quantumFx';
+import { hazeDensity, hazeOnly } from '@/lib/fly/space/haze';
+import { camPrefs, createChase, setFixedCamera } from '@/lib/fly/camera/follow';
 import { geodeticToEcef, rad } from '@/lib/fly/earth/geo';
 import QuantumMenu from './QuantumMenu';
 import { jdFromUnixMs } from '@/lib/astro/julian';
@@ -150,14 +164,17 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const [juno, setJuno] = useState<JunoState | null>(null);
   const isTouch = useTouchDevice(), touchIn = useRef<FlightInput>({ ...NO_INPUT }), touchOn = useRef(false); touchOn.current = isTouch; /* touch sticks feed the same analogue path the gamepad uses */
   const [compass, setCompass] = useState<number | null>(null);
+  const [veil, setVeil] = useState(false), veilSince = useRef(0); /* after a jump to new coordinates: the ground streams in behind this, not in front of you */
   const offlineRef = useRef(false);
   const [extras, setExtras] = useState<'log' | 'assists' | null>(null), showRef = useRef({ buildings: true, imagery: true, hover: true }); /* the logbook and the assists panel; what they switch */
   const [onboard, setOnboard] = useState<number>(() => { try { return loadPrefs().firstFlightDone ? ONBOARDING_DONE : 0; } catch { return ONBOARDING_DONE; } }), onboardShown = useRef<number | null>(null), viewSwitched = useRef(false), onboardRef = useRef(onboard); onboardRef.current = onboard;
   const [photo, setPhoto] = useState(false), [photoFov, setPhotoFov] = useState(0), photoRef = useRef({ on: false, fov: 0 }); photoRef.current = { on: photo, fov: photoFov }; /* photo mode: no HUD, your own field of view */
   const [minimapOn, setMinimapOn] = useState(() => { try { return loadFlightSettings().minimapOn; } catch { return false; } }), [where, setWhere] = useState<{ lat: number; lon: number; agl: number } | null>(null), trailRef = useRef<[number, number][]>([]);
   const [coords, setCoords] = useState(''), [coordError, setCoordError] = useState('');
-  const [wheel, setWheel] = useState({ open: false, hover: -1 }), [held, setHeld] = useState<HeldId>('hands'), heldRef = useRef<HeldId>('hands'); heldRef.current = held; /* the item wheel (on foot) and what is in your hand */
-  const [holo, setHolo] = useState(false);
+  const [wheel, setWheel] = useState({ open: false, hover: -1 }), [ammo, setAmmo] = useState(''), [held, setHeld] = useState<HeldId>('hands'), heldRef = useRef<HeldId>('hands'); heldRef.current = held; /* the item wheel (on foot) and what is in your hand */
+  const [holo, setHolo] = useState(false), [closeUp, setCloseUp] = useState(false); /* the map: the /stars Solar System first, the surface and orbit map from there */
+  useEffect(() => { if (!holo) setCloseUp(false); }, [holo]);
+  useEffect(() => { const h = () => setHolo(true); window.addEventListener('fly:gamemap', h); return () => window.removeEventListener('fly:gamemap', h); }, []);
   const [afoot, setAfoot] = useState(false);
   const [lifeView, setLifeView] = useState<LifeView>({ stage: 'fly', prompt: '', ready: true }), [panel, setPanel] = useState<string | null>(null), [lifeNote, setLifeNote] = useState('');
   const lifeAct = useRef<() => void>(() => {}), panelRef = useRef<string | null>(null); panelRef.current = panel;
@@ -171,7 +188,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const pausedRef = useRef(false); const [paused, setPausedS] = useState(false); const setPaused = (v: boolean) => { pausedRef.current = v; setPausedS(v); };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setPaused(!pausedRef.current); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const [perf, setPerf] = useState<{ fps: number; ms: number; calls: number; tris: number; tier: string } | null>(null); const perfOn = useRef(false); const [help, setHelp] = useState(false); const [perfShown, setPerfShown] = useState(false);
-  const act = useRef<{ standUp: () => void; holo: () => HoloShip; plan: (at: 'apo' | 'peri', radius: number) => void; ops: OpsActions; moments: () => { at: number; state: unknown }[]; rewind: () => void; mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; teleport: (lat: number, lon: number) => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
+  const act = useRef<{ juno: (o: JunoOrder) => string; standUp: () => void; holo: () => HoloShip; plan: (at: 'apo' | 'peri', radius: number) => void; ops: OpsActions; moments: () => { at: number; state: unknown }[]; rewind: () => void; mode: (m: 'SCM' | 'NAV') => void; pips: (i: 0 | 1 | 2) => void; engage: (on: boolean) => void; sas: (m: Sas) => void; throttle: (v: number) => void; warp: (d: number) => void; restart: () => void; teleport: (lat: number, lon: number) => void; setDest: (id: string) => void; routeAdd: (id: string) => void; routeClear: () => void; routeFly: () => void } | null>(null);
   const options = useMemo(() => BODIES.filter((b) => b.id !== 'Earth' || true).map((b) => ({ b, sites: sitesOn(b.id) })), []);
   useEffect(() => { act.current?.setDest(dest); }, [dest]);
   // Juno (the Band) drives the autopilot through window events: { kind: 'course', dest } | { kind: 'engage', on } | { kind: 'warp', dir }
@@ -189,6 +206,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: perfStage() < 1, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(gfx(window.devicePixelRatio || 1).pr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 1e9);
+      const haze = new THREE.FogExp2(0x000000, 0); scene.fog = haze; let hazeAt = 0; /* from the start, so no material is rebuilt later */
       let envH: { dispose(): void } | null = null; void setupLook(THREE, renderer, scene, { intensity: 0.25, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
       const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
       fit(); const ro = new ResizeObserver(fit); ro.observe(el); const gone = () => { if (!dead) return false; alive = false; try { ro.disconnect(); renderer.dispose(); canvas.remove(); } catch { /* already gone */ } return true; }; /* unmounted during the sliced set-up: free what exists so far */
@@ -259,6 +277,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128; { const g = glowCv.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.15, 'rgba(255,220,150,.55)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); scene.add(glow);
       // Planet textures: a small preview at once, the sharp version painted a few milliseconds per frame (never a freeze).
+      let earthMapPending = false; /* the loading screen waits for the real map of the Earth */
       const textures = new Map<string, import('three').DataTexture>(); const painting: { id: BodyId; tex: import('three').DataTexture; job: ReturnType<typeof bodyTextureJob>; shownAt: number; small: boolean }[] = [];
       const texFor = (id: BodyId) => {
         let t = textures.get(id);
@@ -269,7 +288,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           // a quarter-size pass first (a fraction of a second), then the full one over the top
           painting.push({ id, tex: t, job: bodyTextureJob(id, 128, 64), shownAt: performance.now(), small: true }, { id, tex: t, job: bodyTextureJob(id, w, h, new Uint8ClampedArray(t.image.data!.buffer)), shownAt: performance.now(), small: false });
           // a real map downloaded for this world replaces the painted one
-          const own = t; void (id === 'Earth' ? loadEarthGlobe().then((m) => m ?? loadRealMap(id)) : loadRealMap(id)).then((map) => {
+          const own = t; if (id === 'Earth') earthMapPending = true; void (id === 'Earth' ? loadEarthGlobe().then((m) => m ?? loadRealMap(id)) : loadRealMap(id)).then((map) => {
+            if (id === 'Earth') earthMapPending = false;
             if (!map || textures.get(id) !== own) return;
             for (let i = painting.length - 1; i >= 0; i--) if (painting[i].id === id) painting.splice(i, 1);
             own.dispose(); own.image = map as never; if (id === 'Earth') { own.generateMipmaps = true; own.minFilter = THREE.LinearMipmapLinearFilter; own.magFilter = THREE.LinearFilter; own.anisotropy = 8; } own.needsUpdate = true; if (id === 'Earth') earthFx.setMap(own);
@@ -306,6 +326,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let flat: { lat: number; lon: number } | null = null, stripAt = 0, stripSlope = 0; const dust = new Dust(), dustFloor = new THREE.Group(); dustFloor.add(dust.points); dustFloor.visible = false; scene.add(dustFloor); const ring = createTouchRing(THREE); scene.add(ring.mesh);
       let bodyLayer: import('@/lib/fly/space/bodyLayer').BodyLayer | null = null, bodyLayerLoading = false; /* the same tile pipeline for every other landable world */
       let earthLayer: import('@/lib/fly/space/earthLayer').EarthLayer | null = null, earthLayerLoading = false, vaultPending = !resumed && !legacyEarth && (takeVaultStart() || params.get('start') === 'vault'), lifeStarted = false, noteTimer = 0;
+      const walkKeys = new Set<string>(); /* held while walking outside: its own set, so your legs never work the ship's controls */
       const lifeOn = () => !!earthLayer?.life && earthLayer.life.stage !== 'fly'; const lifeKeys = new Set<string>(); /* the keys held while the life has the stage: kept apart so the ship never feels them */
       let patchN = 101; /* grid size of the ground patch: five levels by height, full detail near the ground and whenever you walk on it */
       let patch: { mesh: import('three').Mesh; id: BodyId; lat: number; lon: number; half: number; near: number } | null = null;
@@ -317,7 +338,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
 
       await yieldFrame(); if (gone()) return;
       // ── controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-      const att = new THREE.Quaternion(), keys = new Set<string>(); let camYaw = 0.4, camPitch = 0.25, camDist = 46;
+      const att = new THREE.Quaternion(), keys = new Set<string>(); let camYaw = 0.4, camPitch = 0.25, camDist = 46; const chase = createChase(THREE);
       const simple = loadFlightSettings().simpleControls;
       /** Hovering close to a solid surface, throttle idle: the simple keys move the ship like a hovercraft. */
       let hoverPref = loadFlightSettings().hoverAssist, flown = false; { const p0 = loadFlightSettings(); showRef.current = { buildings: p0.buildingsOn, imagery: p0.imageryOn, hover: p0.hoverAssist }; }
@@ -345,12 +366,13 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (e.type === 'keydown' && !e.repeat && k === 'm' && !nd) { setMinimapOn((v) => !v); return; }
         if ((lifeOn() || walkOut.mode !== 'none') && k === 'k') { if (e.type === 'keydown' && !e.repeat) toggleLamps(); return; } /* the ship's lights work from outside too */
         if ((lifeOn() || walkOut.mode !== 'none') && k === 'Tab') { e.preventDefault(); if (e.type === 'keydown') { if (!e.repeat) openWheel(); } else closeWheel(true); return; }
+        if ((lifeOn() || walkOut.mode !== 'none') && k === 'r' && handArm()) { if (e.type === 'keydown' && !e.repeat) { trig = reloadArm(trig, handArm()!); say('Reloading'); } return; }
         if (lifeOn()) { // the Vault, the lift or the surface walk: the keys move you, E uses what you face
           if (e.type === 'keyup') lifeKeys.delete(k); else { lifeKeys.add(k); if (!e.repeat && (k === 'e' || k === 'Enter')) lifeAct.current(); if (k === ' ' || k.startsWith('Arrow')) e.preventDefault(); }
           return;
         }
         if (walkOut.mode !== 'none') { // on foot: the keys move you, not the ship
-          if (e.type === 'keyup') keys.delete(k); else { keys.add(k); if (!e.repeat && k === 'v') walkOut.toggleView(); if (!e.repeat && (k === 'e' || k === 'Enter')) { if (walkOut.board()) keys.clear(); } if (k === ' ' || k.startsWith('Arrow')) e.preventDefault(); }
+          if (e.type === 'keyup') { walkKeys.delete(k); keys.delete(k); } else { walkKeys.add(k); if (!e.repeat && k === 'v') walkOut.toggleView(); if (!e.repeat && (k === 'e' || k === 'Enter')) { if (walkOut.board()) { walkKeys.clear(); keys.clear(); } } if (k === ' ' || k.startsWith('Arrow')) e.preventDefault(); }
           return;
         }
         if (e.type === 'keydown' && !e.repeat && k === 'o') { stepOut(); return; }
@@ -367,11 +389,10 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (e.type === 'keyup') { keys.delete(k); if (k === 'b') { bHeld = 0; bDone = false; } return; } keys.add(k);
         if (k === 'z') throttle = 1; if (k === 'x') throttle = 0; if (k === 'g') api.engage(!auto); if (k === '/') { if (!target) say('Match velocity needs a target (U to aim at it)'); else { matchOn = !matchOn; say(matchOn ? 'Match velocity ON: the ship burns to match the target' : 'Match velocity off'); } } if (k === '\\') { if (limitV > 0) { limitV = 0; say('Speed limiter off'); } else { limitV = Math.max(5, Math.round(norm(s.vel))); say(`Speed limiter ON at ${fmtSpeed(limitV)}`); } }
         if (k === 'l') { if (s.ref === 'Sun' || s.landed || !bodyById(s.ref as BodyId).landable) say('Nothing solid below to land on'); else { landAssist = !landAssist; say(landAssist ? 'Landing for you. L or any flight key takes over' : 'Land assist off'); } } if (k === 't') sas = 'prograde'; if (k === 'r') sas = 'retro'; if (k === 'y') sas = 'radial'; if (k === 'u') sas = 'target'; if (k === 'c') sas = 'free';
-        if (k === 'v' && !e.repeat) { viewSwitched.current = true; seatView = !seatView; look.reset(true); say(seatView ? 'Seat view' : 'Outside view'); }
+        if (k === 'v' && !e.repeat) cycleCamera();
         if (k === 'k' && !e.repeat && e.type === 'keydown' && !(nd && !ndExec)) { toggleLamps(); return; }
         if (k === 'h' && !e.repeat && e.type === 'keydown') { if (!simple) say('Hover assist needs the simple controls (Menu > Settings)'); else { hoverOn = !hoverOn; say(hoverOn ? 'Hover assist on' : 'Hover assist off'); } }
-        if (k === 'Tab') { e.preventDefault(); setHolo(true); } if (k === 'n') { learn('node'); if (nd) { nd = null; ndExec = false; say('Maneuver node removed'); } else if (!s.landed) { try { nd = presetRaise(s, 'apo', Math.max(1, orbitInfo(muOf(s.ref), s.pos, s.vel).apo) * 1.0001); nd.prograde = 0; } catch { nd = { inS: 120, prograde: 0, normal: 0, radial: 0 }; } if (!Number.isFinite(nd.inS)) nd.inS = 120; say('Maneuver node placed'); } } if (nd && !ndExec) { const st = e.shiftKey ? 100 : 10; if (k === 'i') nd.prograde += st; if (k === 'k') nd.prograde -= st; if (k === 'l') nd.radial += st; if (k === 'j') nd.radial -= st; if (k === '8') nd.normal += st; if (k === '7') nd.normal -= st; if (k === 'p') nd.inS += e.shiftKey ? 600 : 60; if (k === ';') nd.inS = Math.max(5, nd.inS - (e.shiftKey ? 600 : 60)); } if (k === 'm' && nd) { ndExec = !ndExec; ndDone = 0; auto = false; circ = false; say(ndExec ? 'Executing maneuver node' : 'Node execution cancelled'); } if (k === '5' || k === '6') { try { const g = loadGame(), sc = (g.science ??= newScience()), b = bodyById(s.ref as BodyId), sf = surfaceOf(s), agl = sf ? sf.agl : norm(s.pos), atmo = airDensity(b, 100) > 0 ? 100_000 : 0; const sit = situationOf(!!s.landed, agl, atmo, b.radiusKm * 1000); let tot = 0; for (const x of EXPERIMENTS) tot += runExperiment(sc, x.id, b.id, sit, k === '5' ? 'recover' : 'transmit').gained; saveGame(g); say(tot > 0 ? `Science +${tot.toFixed(1)} (${sc.points.toFixed(0)} total) · ${b.name} ${sit.replace('-', ' ')}` : 'No new science here'); learn('science'); learn(`science:${b.id}`); } catch { say('Science unavailable'); } } if (k === '9') { rdv = (rdv + 1) % 3; auto = false; circ = false; say(['Rendezvous aids off', 'Match velocity with the nearest object', 'Rendezvous approach to the nearest object'][rdv]); } if (k === '3') { scoopOn = !scoopOn; say(scoopOn ? 'Fuel scoop deployed' : 'Fuel scoop retracted'); } if (k === '4') { try { if (s.ref === 'Sun') { say('No world to scan'); } else { const b = bodyById(s.ref as BodyId), g = loadGame(), sc = ((g.scans ??= {})[b.id] ??= newScan()), r = rosterOf(shipId), res = launchProbe(sc, b.id, norm(s.pos) - radiusOf(s.ref), r?.slots.scanner ?? 1); if (res.step?.revealed.length) say(`Probe found: ${res.step.revealed.map((f) => FEATURE_NAME[f.kind]).join(', ')}`); else say(res.note); if (res.step?.reward) { g.credits += res.step.reward.credits; g.earned += res.step.reward.credits; (g.science ??= newScience()).points += res.step.reward.science; say(`${b.name} fully mapped: +${res.step.reward.credits.toLocaleString()} cr, +${res.step.reward.science} science`); } saveGame(g); scanCache = null; learn(`scan:${b.id}`); } } catch { say('Scan unavailable'); } } if (k === '0') { try { const t = salvNear, ro = rosterOf(shipId); if (!t) say('No salvage target in range'); else { const gr = canGrapple(t.d, t.sz, t.rel, ro?.slots.tool ?? 0, t.kind); if (!gr.ok) say(gr.reason); else { const g = loadGame(), log = (g.salvage ??= newSalvage()), got = takeDebris(log, t.id, t.kind, t.mass); if (got) { removedDeb.add(t.id); ops.event({ type: 'salvage' }); { const cc = Math.round(got.credits * crewP.salvageMul); g.credits += cc; g.earned += cc; } if (got.science) (g.science ??= newScience()).points += got.science; saveGame(g); learn('salvage'); logEvent('salvage', t.name); careerDo((cr) => cBump(cr, 'salvaged')); say(`Salvaged ${t.name}: +${got.credits.toLocaleString()} cr${got.science ? `, +${got.science} science` : ''} (${log.total} removed)`); } } } } catch { say('Salvage unavailable'); } } if (k === 'o') { if (mode !== 'NAV') setMode('NAV'); circ = !circ; auto = false; say(circ ? 'Circularising…' : 'Circularise cancelled'); } if (k === '[') { cargoSecured = !cargoSecured; crates.list = crates.list.map((c) => ({ ...c, secured: cargoSecured })); say(cargoSecured ? 'Cargo secured' : 'Cargo released'); } if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f' && fireCd <= 0 && !contacts.find((x) => x.id === sel)?.locked) say(sel ? 'No lock yet: point the nose at the target until it says LOCK, then fire' : 'No target: L1 + ○ (or T) picks the nearest ship, aim at it, then R1 (or F)');
-        if (k === 'f' && fireCd <= 0) { const c = contacts.find((x) => x.id === sel); if (c && c.locked) { contacts = contacts.map((x) => x.id === c.id ? applyHit(x, 0.25) : x); fireCd = 1.5; rumble.fire(); if (!c.hostile) ops.offence('assault'); { const nc = contacts.find((x) => x.id === c.id); if (nc && nc.hull <= 0) { ops.destroyed(nc); const ms = 4000 * (1 + nc.ship.size * 3); fx.spawn([s.pos[0] + nc.pos[0], s.pos[1] + nc.pos[1], s.pos[2] + nc.pos[2]], [...s.vel] as V3, shipExplosionEnergy(ms, ms * 0.4, 0), ms, 0, ++boomSeed * 31); } } say(`Hit ${c.ship.name}`); } else say('No lock'); } if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') { /* Esc opens the pause overlay (see the effect near the top) */ };
+        if (k === 'Tab') { e.preventDefault(); setHolo(true); } if (k === 'n') { learn('node'); if (nd) { nd = null; ndExec = false; say('Maneuver node removed'); } else if (!s.landed) { try { nd = presetRaise(s, 'apo', Math.max(1, orbitInfo(muOf(s.ref), s.pos, s.vel).apo) * 1.0001); nd.prograde = 0; } catch { nd = { inS: 120, prograde: 0, normal: 0, radial: 0 }; } if (!Number.isFinite(nd.inS)) nd.inS = 120; say('Maneuver node placed'); } } if (nd && !ndExec) { const st = e.shiftKey ? 100 : 10; if (k === 'i') nd.prograde += st; if (k === 'k') nd.prograde -= st; if (k === 'l') nd.radial += st; if (k === 'j') nd.radial -= st; if (k === '8') nd.normal += st; if (k === '7') nd.normal -= st; if (k === 'p') nd.inS += e.shiftKey ? 600 : 60; if (k === ';') nd.inS = Math.max(5, nd.inS - (e.shiftKey ? 600 : 60)); } if (k === 'm' && nd) { ndExec = !ndExec; ndDone = 0; auto = false; circ = false; say(ndExec ? 'Executing maneuver node' : 'Node execution cancelled'); } if (k === '5' || k === '6') { try { const g = loadGame(), sc = (g.science ??= newScience()), b = bodyById(s.ref as BodyId), sf = surfaceOf(s), agl = sf ? sf.agl : norm(s.pos), atmo = airDensity(b, 100) > 0 ? 100_000 : 0; const sit = situationOf(!!s.landed, agl, atmo, b.radiusKm * 1000); let tot = 0; for (const x of EXPERIMENTS) tot += runExperiment(sc, x.id, b.id, sit, k === '5' ? 'recover' : 'transmit').gained; saveGame(g); say(tot > 0 ? `Science +${tot.toFixed(1)} (${sc.points.toFixed(0)} total) · ${b.name} ${sit.replace('-', ' ')}` : 'No new science here'); learn('science'); learn(`science:${b.id}`); } catch { say('Science unavailable'); } } if (k === '9') { rdv = (rdv + 1) % 3; auto = false; circ = false; say(['Rendezvous aids off', 'Match velocity with the nearest object', 'Rendezvous approach to the nearest object'][rdv]); } if (k === '3') { scoopOn = !scoopOn; say(scoopOn ? 'Fuel scoop deployed' : 'Fuel scoop retracted'); } if (k === '4') { try { if (s.ref === 'Sun') { say('No world to scan'); } else { const b = bodyById(s.ref as BodyId), g = loadGame(), sc = ((g.scans ??= {})[b.id] ??= newScan()), r = rosterOf(shipId), res = launchProbe(sc, b.id, norm(s.pos) - radiusOf(s.ref), r?.slots.scanner ?? 1); if (res.step?.revealed.length) say(`Probe found: ${res.step.revealed.map((f) => FEATURE_NAME[f.kind]).join(', ')}`); else say(res.note); if (res.step?.reward) { g.credits += res.step.reward.credits; g.earned += res.step.reward.credits; (g.science ??= newScience()).points += res.step.reward.science; say(`${b.name} fully mapped: +${res.step.reward.credits.toLocaleString()} cr, +${res.step.reward.science} science`); } saveGame(g); scanCache = null; learn(`scan:${b.id}`); } } catch { say('Scan unavailable'); } } if (k === '0') { try { const t = salvNear, ro = rosterOf(shipId); if (!t) say('No salvage target in range'); else { const gr = canGrapple(t.d, t.sz, t.rel, ro?.slots.tool ?? 0, t.kind); if (!gr.ok) say(gr.reason); else { const g = loadGame(), log = (g.salvage ??= newSalvage()), got = takeDebris(log, t.id, t.kind, t.mass); if (got) { removedDeb.add(t.id); ops.event({ type: 'salvage' }); { const cc = Math.round(got.credits * crewP.salvageMul); g.credits += cc; g.earned += cc; } if (got.science) (g.science ??= newScience()).points += got.science; saveGame(g); learn('salvage'); logEvent('salvage', t.name); careerDo((cr) => cBump(cr, 'salvaged')); say(`Salvaged ${t.name}: +${got.credits.toLocaleString()} cr${got.science ? `, +${got.science} science` : ''} (${log.total} removed)`); } } } } catch { say('Salvage unavailable'); } } if (k === 'o') { if (mode !== 'NAV') setMode('NAV'); circ = !circ; auto = false; say(circ ? 'Circularising…' : 'Circularise cancelled'); } if (k === '[') { cargoSecured = !cargoSecured; crates.list = crates.list.map((c) => ({ ...c, secured: cargoSecured })); say(cargoSecured ? 'Cargo secured' : 'Cargo released'); } if (k === 'h' || k === '?') setHelp((v) => !v); if (k === 'F3') { e.preventDefault(); perfOn.current = !perfOn.current; setPerfShown(perfOn.current); if (!perfOn.current) setPerf(null); } if (k === 't') { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; } if (k === 'f') cannon(); if (k === 'F5') { e.preventDefault(); api.pips(0); } if (k === 'F6') { e.preventDefault(); api.pips(1); } if (k === 'F7') { e.preventDefault(); api.pips(2); } if (k === '.') api.warp(1); if (k === ',') api.warp(-1); if (k === 'Escape') { /* Esc opens the pause overlay (see the effect near the top) */ };
       };
       window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
       /* the pad: sticks go to padSt, buttons are sent through the same key handler as the keyboard */
@@ -395,6 +416,61 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let cabin3: import('three').Group | null = null, cabinAt: CabinPos = CABIN_START, cabinSpec: CabinSpec = CABIN; const cabinKeys = new Set<string>();
       const sit = () => { if (!cabin3) return; shipGroup.visible = !exploded; scene.remove(cabin3); cabin3.traverse((o) => { (o as import('three').Mesh).geometry?.dispose(); }); cabin3 = null; cabinKeys.clear(); look.reset(true); setAfoot(false); say('Back in the seat'); };
       const standUp = () => { if (cabin3 || walkOut.mode !== 'none' || crashed || jump || !shipModel) return; seatView = true; keys.clear(); throttle = 0; cabinSpec = cabinSpecFor(rosterOf(shipId)); cabin3 = buildCabin(THREE, ((r) => (r ? lookOf(r) : undefined))(rosterOf(shipId)), rosterOf(shipId)); scene.add(cabin3); shipGroup.visible = false; /* the cabin is the whole of the ship you can see */ cabinAt = CABIN_START; look.reset(true); setAfoot(true); say('Out of the seat. WASD walks, drag looks, - sits down'); };
+      /* ── hand weapons on foot: the item wheel picks one, the left mouse button (or R2) fires, R reloads ── */
+      let trig: Trigger = loaded(armOf('pistol')!), trigFor = '', pulled = false, shotSeq = 0, ammoShown = '';
+      const bolts: { m: import('three').Mesh; v: import('three').Vector3; left: number; blast: boolean; dmg: number; arm: import('@/lib/fly/game/arsenal').Arm }[] = [];
+      /* hostile drones: they appear while you carry a weapon on foot, weave about you, and fall to your shots */
+      const drones: { foe: Foe; mesh: import('three').Mesh; base: import('three').Vector3; ph: number; cool: number }[] = [], enemyBolts: { m: import('three').Mesh; v: import('three').Vector3; left: number }[] = [], vit = newVitals(), enemyMat = new THREE.MeshBasicMaterial({ color: 0xff4040, fog: false, toneMapped: false, transparent: true, opacity: 0.95 }), flash = new THREE.PointLight(0xffc070, 0, 14), gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.42), new THREE.MeshStandardMaterial({ color: 0x2a323c, metalness: 0.7, roughness: 0.4 })); let shotSince = 99, hpShown = -1, ac: AudioContext | null = null;
+      /* a short synthesised crack: no sound files needed */
+      const blip = (freq: number, len: number, vol = 0.12, kind: OscillatorType = 'square') => { try { ac ??= new AudioContext(); const o = ac.createOscillator(), g = ac.createGain(); o.type = kind; o.frequency.setValueAtTime(freq, ac.currentTime); o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.3), ac.currentTime + len); g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + len); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len); } catch { /* no audio */ } };
+      gun.position.set(0.2, -0.2, -0.55); gun.visible = false; camera.add(gun); flash.position.set(0.2, -0.15, -1.2); camera.add(flash);
+      const sparks: { m: import('three').Mesh; life: number; grow: number }[] = [];
+      const droneGeo = new THREE.OctahedronGeometry(1.1, 1), droneMat = () => new THREE.MeshBasicMaterial({ color: 0xff3a3a, fog: false, toneMapped: false }), sparkGeo = new THREE.SphereGeometry(1, 8, 6);
+      let droneId = 0, waveNo = 0, droneWait = 3, kills = 0;
+      const spark = (at: import('three').Vector3, size: number, colour: number, grow: number, life = 0.35) => { const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.position.copy(at); m.scale.setScalar(size); scene.add(m); sparks.push({ m, life, grow }); };
+      const clearDrones = () => { for (const d of drones) { scene.remove(d.mesh); (d.mesh.material as import('three').Material).dispose(); } drones.length = 0; };
+      const killDrone = (d: (typeof drones)[number]) => { spark(d.mesh.position, 2.5, 0xffa040, 9, 0.5); blip(90, 0.5, 0.2, 'sawtooth'); kills++; say(`Drone down · ${kills}`); rumble.fire(); };
+      const droneHit = (d: (typeof drones)[number], at: import('three').Vector3, dmg: number) => { spark(at, 0.5, 0xfff2c0, 5, 0.18); blip(900, 0.05, 0.07, 'triangle'); if (hurt(d.foe, dmg) ) killDrone(d); };
+      const droneFrame = (dt: number, t: number, armed: boolean) => {
+        gun.visible = armed; gun.position.z += (-0.55 - gun.position.z) * Math.min(1, dt * 14); flash.intensity = Math.max(0, flash.intensity - dt * 60); shotSince += dt; recover(vit, dt);
+        if (!armed) { if (drones.length) clearDrones(); for (const b of enemyBolts) scene.remove(b.m); enemyBolts.length = 0; droneWait = 3; vit.hp = vit.max; return; }
+        if (!drones.some((d) => foeAlive(d.foe))) { clearDrones(); droneWait -= dt; if (droneWait <= 0) { waveNo++; droneWait = 12; const c = camera.position; for (const p of wave(waveNo, [c.x, c.y, c.z])) { const foe = makeFoe(++droneId, p, 60 + waveNo * 8), mesh = new THREE.Mesh(droneGeo, droneMat()); mesh.position.set(...p); scene.add(mesh); drones.push({ foe, mesh, base: mesh.position.clone(), ph: droneId * 1.7, cool: 2 + droneId % 3 }); } say('Hostile drones close'); } }
+        for (const d of drones) { if (!foeAlive(d.foe)) { scene.remove(d.mesh); continue; } const a = t * 0.35 + d.ph, c = camera.position; d.base.lerp(new THREE.Vector3(c.x + Math.cos(a) * 24, c.y + 5 + Math.sin(t * 0.8 + d.ph) * 2, c.z + Math.sin(a) * 24), Math.min(1, dt * 0.4));
+          d.cool -= dt; if (d.cool <= 0) { d.cool = nextShot(d.foe, ++droneId); const dir = droneAim(d.foe.pos, [camera.position.x, camera.position.y - 0.4, camera.position.z], droneId); if (dir) { const m = new THREE.Mesh(sparkGeo, enemyMat); m.scale.set(0.22, 0.22, 1.6); m.position.copy(d.mesh.position); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...dir)); scene.add(m); enemyBolts.push({ m, v: new THREE.Vector3(...dir).multiplyScalar(DRONE_SHOT.speed), left: DRONE_SHOT.range / DRONE_SHOT.speed + 0.3 }); blip(520, 0.12, 0.05, 'sawtooth'); } }
+          d.mesh.position.copy(d.base); d.mesh.rotation.y += dt * 2; d.foe.pos = [d.mesh.position.x, d.mesh.position.y, d.mesh.position.z]; d.foe.flash = Math.max(0, d.foe.flash - dt);
+          (d.mesh.material as import('three').MeshBasicMaterial).color.setHex(d.foe.flash > 0 ? 0xffffff : d.foe.hp < d.foe.max * 0.4 ? 0xff9a2a : 0xff3a3a); d.mesh.scale.setScalar(0.8 + 0.2 * (d.foe.hp / d.foe.max)); }
+        for (let i = enemyBolts.length - 1; i >= 0; i--) { const b = enemyBolts[i]!, from = b.m.position.clone(); b.m.position.addScaledVector(b.v, dt); b.left -= dt; const c = camera.position, hit = segmentHit([from.x, from.y, from.z], [b.m.position.x, b.m.position.y, b.m.position.z], [c.x, c.y - 0.4, c.z], 0.9) >= 0;
+          if (hit || b.left <= 0) { scene.remove(b.m); enemyBolts.splice(i, 1); if (hit) { shotSince = 0; rumble.fire(); blip(150, 0.25, 0.18, 'sawtooth'); if (wound(vit, DRONE_SHOT.damage)) { say('Knocked out: the drones pull back'); clearDrones(); for (const x of enemyBolts) scene.remove(x.m); enemyBolts.length = 0; vit.hp = vit.max; droneWait = 8; } } } }
+        for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]!; s.life -= dt; s.m.scale.addScalar(s.grow * dt); (s.m.material as import('three').MeshBasicMaterial).opacity = Math.max(0, s.life * 2.5); if (s.life <= 0) { scene.remove(s.m); (s.m.material as import('three').Material).dispose(); sparks.splice(i, 1); } }
+      };
+      const explode = (b: (typeof bolts)[number]) => { const at = b.m.position; spark(at, 1, 0x9dff7a, 18, 0.4); for (const f of burst(drones.map((d) => d.foe), b.arm, [at.x, at.y, at.z])) { const d = drones.find((x) => x.foe === f); if (d) killDrone(d); } for (const d of drones) if (foeAlive(d.foe)) d.foe.flash = 0.1; };
+      const boltGeo = new THREE.SphereGeometry(1, 8, 6), boltMats = new Map<number, import('three').MeshBasicMaterial>();
+      const handArm = () => { const a = armOf(heldRef.current); return a && (walkOut.mode !== 'none' || lifeOn()) ? a : undefined; };
+      const armFrame = (dt: number) => {
+        const a = handArm();
+        if (a && trigFor !== a.id) { trig = loaded(a); trigFor = a.id; }
+        if (a) {
+          trig = tickArm(trig, a, dt);
+          if (pulled && !wheelOn) { const r = pull(trig, a); trig = r.t; if (r.fired) { shotSeq++; rumble.fire(); flash.intensity = 6; blip(a.blast ? 110 : a.id === 'rail' ? 260 : 380 + a.speed * 0.2, a.blast ? 0.3 : 0.1, 0.1); gun.position.z = -0.5; const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            for (const d of scatter([fwd.x, fwd.y, fwd.z], a, shotSeq)) {
+              let mat = boltMats.get(a.colour); if (!mat) { mat = new THREE.MeshBasicMaterial({ color: a.colour, fog: false, toneMapped: false }); boltMats.set(a.colour, mat); }
+              const m = new THREE.Mesh(boltGeo, mat), v = new THREE.Vector3(...d); m.position.copy(camera.position).addScaledVector(fwd, 0.8).add(new THREE.Vector3(0.18, -0.16, 0).applyQuaternion(camera.quaternion));
+              m.scale.set(a.size, a.size, a.size * (a.blast ? 1.2 : 14)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v); scene.add(m); bolts.push({ m, v: v.multiplyScalar(a.speed), left: a.range / a.speed, blast: a.blast, dmg: a.damage, arm: a });
+            }
+            if (!a.auto) pulled = false;
+          } else if (pulled && trig.reloading > 0 && trig.mag <= 0) { /* empty: it reloads itself */ } }
+        }
+        for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i]!, from = b.m.position.clone(); b.m.position.addScaledVector(b.v, dt); b.left -= dt;
+          const h = firstHit(drones.map((d) => d.foe), [from.x, from.y, from.z], [b.m.position.x, b.m.position.y, b.m.position.z]);
+          if (h) { const d = drones.find((x) => x.foe === h.foe)!, dir = b.v.clone().normalize(); b.m.position.copy(from).addScaledVector(dir, h.at); if (b.blast) explode(b); else droneHit(d, b.m.position, b.dmg); scene.remove(b.m); bolts.splice(i, 1); continue; }
+          if (b.left <= 0) { if (b.blast) explode(b); scene.remove(b.m); bolts.splice(i, 1); } }
+        droneFrame(dt, performance.now() / 1000, !!a);
+        const txt = a ? `${a.name}  ♥ ${Math.ceil(vit.hp)}  ${trig.reloading > 0 ? 'reloading…' : `${trig.mag}/${a.mag}`}${kills ? `  ·  ${kills} down` : ''}` : '';
+        if (txt !== ammoShown) { ammoShown = txt; setAmmo(txt); }
+      };
+      const armDown = (e: MouseEvent) => { if (e.button === 0 && handArm() && !wheelOn) pulled = true; };
+      const armUp = (e: MouseEvent) => { if (e.button === 0) pulled = false; };
+      window.addEventListener('mousedown', armDown); window.addEventListener('mouseup', armUp);
       /* the item wheel: hold Tab (or L1 on a pad), point at a slot with the mouse (or the right stick), let go */
       let wheelOn = false, wheelHover = -1, padWheel = false, padHeld0 = 0;
       const openWheel = () => { if (wheelOn) return; wheelOn = true; wheelHover = -1; setWheel({ open: true, hover: -1 }); };
@@ -403,7 +479,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       window.addEventListener('mousemove', onWheelMove);
       const stopLook = attachLook(canvas, {
         drag: (dx, dy) => { if (lifeOn()) { earthLayer?.life?.drag(dx, dy); return; } if (walkOut.mode !== 'none') { walkOut.drag(dx, dy); return; } if (cabin3 || ops.inHall) { look.drag(dx, dy, true); return; } if (seatView) { look.drag(dx, dy, true); return; } camYaw -= dx * 0.006; camPitch = Math.max(-1.3, Math.min(1.3, camPitch + dy * 0.006)); },
-        scale: (k) => { if (walkOut.mode !== 'none' || seatView) look.scale(k, true); else camDist = Math.max(12, Math.min(3000, camDist * k)); },
+        scale: (k) => { if (walkOut.mode !== 'none' || seatView) look.scale(k, true); else camDist = Math.max(12, Math.min(400, camDist * k)); /* farther than this the ship is a speck and the ground hides what you are doing */ },
         reset: () => { look.reset(true); if (!seatView && walkOut.mode === 'none') { camYaw = 0.4; camPitch = 0.25; camDist = 46; } },
       });
 
@@ -470,9 +546,40 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const learn = (ev: string) => { try { const g = loadGame(), c = (g.codex ??= newCodex()), ch = discover(c, ev); if (ch.length) { saveGame(g); say(`Codex: ${ch.map((e) => e.title).join(', ')}`); } } catch { /* no save */ } };
       const fuelCap = Math.max(s.ship.fuelKg, 1); learn('start'); learn(`visit:${String(s.ref)}`);
       const setMode = (m: 'SCM' | 'NAV') => { if (m === mode) return; mode = m; if (m === 'SCM') { auto = false; pendingAuto = false; warpI = 0; say('SCM: manoeuvre mode'); } else say('NAV: spooling drive…'); };
+      /* ── leaving the ground: straight up until we are clear of everything standing round us, and only then away ── */
+      let depart: { dest: string | null; alt: number; t: number } | null = null;
+      /** The height (same datum as surfaceOf().alt) that clears the tallest thing within 250 m. */
+      const clearHeight = (): number => {
+        const sf = surfaceOf(s)!; let top = sf.terrain;
+        const city = s.ref === 'Earth' ? solids() : null, per = (radiusOf(s.ref) * Math.PI) / 180, kx = per * Math.max(0.05, Math.cos((sf.lat * Math.PI) / 180));
+        for (let e = -250; e <= 250; e += 20) for (let n = -250; n <= 250; n += 20) {
+          const la = sf.lat + n / per, lo = sf.lon + e / kx;
+          top = Math.max(top, city?.roofAt((la * Math.PI) / 180, (lo * Math.PI) / 180, 1e5) ?? -1e9, e % 100 === 0 && n % 100 === 0 ? heightAt(s.ref as BodyId, la, lo) : -1e9);
+        }
+        return Math.max(top + 70, sf.terrain + 150);
+      };
+      const climbOut = (dest: string | null): boolean => {
+        if (s.ref === 'Sun' || !bodyById(s.ref as BodyId).landable) return false;
+        const sf = surfaceOf(s); if (!sf || sf.agl > 1500) return false;
+        const alt = clearHeight(); if (sf.alt >= alt - 5) return false;
+        depart = { dest, alt, t: 0 }; s.landed = null; landedAt = null; auto = false; pendingAuto = false; matchOn = false; landAssist = false; circ = false; throttle = 0; warpI = 0; keys.clear();
+        return true;
+      };
+      const departFrame = (h: number): boolean => {
+        if (!depart) return false;
+        if (crashed || s.ref === 'Sun' || walkOut.mode !== 'none' || keys.has('s') || keys.has('x') || keys.has('l')) { depart = null; return false; }
+        const sf = surfaceOf(s)!, left = depart.alt - sf.alt; depart.t += h;
+        const up = unit(s.pos), gv = groundVelocity(s.ref, s.jd, s.pos), v = Math.max(3, Math.min(70, 6 + depart.t * 22, left * 1.2 + 4));
+        s.vel = [gv[0] + up[0] * v, gv[1] + up[1] * v, gv[2] + up[2] * v]; s.pos = [s.pos[0] + s.vel[0] * h, s.pos[1] + s.vel[1] * h, s.pos[2] + s.vel[2] * h]; s.jd += h / 86400; s.landed = null;
+        level(); bodyW[0] = bodyW[1] = bodyW[2] = 0; attTarget = null; driveThrust = 0.7;
+        if (left <= 2) { const to = depart.dest; depart = null; s.vel = groundVelocity(s.ref, s.jd, s.pos); if (to) quantum.current(to); else say('Clear of everything. You have the ship, or choose where to go'); }
+        return true;
+      };
       quantum.current = (id: string) => {
         setQMenu(false); const d = destinationById(id); if (!d || crashed || walkOut.mode !== 'none' || jump) return;
         const no = jumpRefusal(s, d); if (no) { say(no); return; }
+        if (depart) { depart.dest = id; return; }
+        if (climbOut(id)) { say(`Climbing clear first, then ${d.name}`); return; }
         jump = startJump(s, d); auto = false; pendingAuto = false; matchOn = false; landAssist = false; circ = false; throttle = 0; warpI = 0; landedAt = null; keys.clear();
         stopSound(); stopSound = quantumSound(heard.audioMuted ? 0 : heard.audioVolume, 1.5 + SPOOL_S, jump.duration);
         setQOn(`Lining up on ${d.name}`); say(`Quantum drive: ${d.name}. J cancels`);
@@ -496,7 +603,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const dock = (fn: (g: ReturnType<typeof loadGame>) => void) => { try { const g = loadGame(); fn(g); saveGame(g); } catch { /* no save */ } };
       const opsActions: OpsActions = {
         call: () => ops.call(), hangar: () => ops.hangar(), mine: (on) => ops.mine(on), accept: (j) => ops.accept(j), drop: (id) => ops.drop(id), loadCrate: () => ops.loadCrate(), sellOre: () => ops.sellOre(), payFine: () => ops.payFine(), rearm: () => ops.rearm(), say,
-        fire: () => ops.fire(contacts.find((x) => x.id === sel), toEcl(nose())),
+        fire: () => { const t = pickTarget(contacts, sel, unit(toEcl(nose())), autoAimOn()); ops.fire(t && autoAimOn() ? { ...t, locked: true } : contacts.find((x) => x.id === sel), toEcl(nose())); },
         decoy: () => ops.decoy(nose().negate()),
         repair: () => dock((g) => { const base = repairCost(SERVICES.orbit!, sys.hull); if (!base) { say('Nothing needs repair'); return; } const cost = freeAt('repair') ? 0 : base; if (g.credits < cost) { say(`Repairs cost ${cost} cr`); return; } g.credits -= cost; sys = newSystems(rship); say(cost ? `Repaired for ${cost} cr` : 'Repaired free at your station'); }),
         refuel: () => dock((g) => { const free = freeAt('fuel'), r = buyFuel(free ? { ...SERVICES.orbit!, fuelPerKg: 0 } : SERVICES.orbit!, free ? 1e12 : g.credits, Math.max(0, fuelCap - s.ship.fuelKg)); if (r.kg < 1) { say(g.credits < 2 ? 'No credits for fuel' : 'Tanks are full'); return; } g.credits -= r.cost; s.ship.fuelKg += r.kg; say(`${Math.round(r.kg).toLocaleString()} kg of fuel aboard for ${r.cost.toLocaleString()} cr`); }),
@@ -504,7 +611,147 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         leave: toSeat,
       };
       const memory = createMemory<{ ref: SpaceState['ref']; pos: V3; vel: V3; jd: number; landed: SpaceState['landed']; fuel: number; att: [number, number, number, number]; sys: typeof sys }>();
+      /* ── Juno's orders (components/fly/JunoMenu): each does exactly what you would do yourself; she answers in one line ── */
+      let attack = '', attackNext = 0, attackShots = 0, standCheck = 0, decoyNext = 0;
+      const standing = { ...loadMind(localStorage).standing };
+      /** standing orders: she acts without being asked while they are on */
+      const standingFrame = (now: number) => {
+        if (now < standCheck) return; standCheck = now + 700;
+        if (crashed || walkOut.mode !== 'none' || ops.inHall) return;
+        const v = ops.view();
+        if (standing.decoys && v.incoming > 0 && now > decoyNext) { decoyNext = now + 4000; opsActions.decoy(); tell('Missile incoming: decoys away.'); }
+        if (standing.defend && !attack && !s.landed && !jump) { const foe = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (foe) { attack = foe.id; sel = foe.id; attackShots = 0; attackNext = 0; tell(`Enemy close: ${foe.ship.name}. Defending.`); } }
+        if (standing.maintain && s.landed && v.tower && now > decoyNext) { decoyNext = now + 30_000; if (s.ship.fuelKg < fuelCap * 0.9) opsActions.refuel(); if (sys.hull < 0.99) opsActions.repair(); }
+      };
+      const tell = (text: string) => window.dispatchEvent(new CustomEvent('fly:junosay', { detail: { text } }));
+      const pressKey = (key: string, shift = false) => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { key, shiftKey: shift, bubbles: true, cancelable: true })); };
+      const summon = (): string => {
+        if (walkOut.mode === 'walk') { const c = walkOut.centre; if (!c || s.ref === 'Sun') return 'I cannot find a place for it here.'; s.landed = { lat: c.lat, lon: c.lon }; s.pos = surfacePoint(s.ref, s.jd, c.lat, c.lon, heightAt(s.ref as BodyId, c.lat, c.lon)); s.vel = groundVelocity(s.ref, s.jd, s.pos); walkOut.summon(); return 'Your ship is here.'; }
+        if (walkOut.mode === 'eva') { walkOut.summon(); return 'Your ship is here.'; }
+        const life = earthLayer?.life, g = life?.walkerGeo;
+        if (life && life.stage !== 'fly') { if (!g) return 'Your ship is waiting on the lift.'; const lat = (g.lat * 180) / Math.PI, lon = (g.lon * 180) / Math.PI; s.landed = { lat, lon }; s.pos = surfacePoint('Earth', s.jd, lat, lon, heightAt('Earth', lat, lon)); s.vel = groundVelocity('Earth', s.jd, s.pos); life.summon(); return 'Your ship is here.'; }
+        return 'You are already aboard.';
+      };
+      const junoOrder = (o: JunoOrder): string => {
+        if (o.do === 'summon') return summon();
+        if (o.do === 'cease') { attack = ''; standing.defend = false; return 'Holding fire.'; }
+        if (o.do === 'standing') { standing[o.name] = o.on; if (o.name === 'defend' && !o.on) attack = ''; return o.on ? 'Standing order set. I will see to it.' : 'Standing order lifted.'; }
+        const onFoot = walkOut.mode !== 'none' || lifeOn() || !!cabin3 || ops.inHall;
+        if (o.do === 'circularise') { if (walkOut.mode !== 'none' || lifeOn()) return 'Get in the seat first.'; if (s.landed) return 'Take off and reach orbit first.'; if (mode !== 'NAV') setMode('NAV'); circ = !circ; auto = false; return circ ? 'Circularising the orbit.' : 'Circularise cancelled.'; }
+        if (o.do === 'scoop') { scoopOn = !scoopOn; return scoopOn ? 'Fuel scoop out.' : 'Fuel scoop in.'; }
+        if (o.do === 'target') { target1(); return sel ? 'Targeted.' : 'Nothing to target.'; }
+        if (o.do === 'camera') return cycleCamera();
+        if (o.do === 'autoaim') { setAutoAim(!autoAimOn()); return autoAimOn() ? 'Auto-aim on: just fire.' : 'Auto-aim off: guns go where the nose points.'; }
+        if (o.do === 'climb') { if (walkOut.mode !== 'none' || lifeOn()) return 'Get in the seat first.'; return climbOut(null) ? 'Lifting off, above the rooftops.' : 'We are already up and clear.'; }
+        if (o.do === 'weather') { const w = s.ref === 'Earth' ? earthLayer?.weather : null; return w ? `${describeWeather(w)}.` : 'No weather out here.'; }
+        if (onFoot && !(o.do === 'key' && o.key === '-') && o.do !== 'status' && o.do !== 'station') return 'Get in the seat first.';
+        if (crashed) return 'The ship is lost.';
+        switch (o.do) {
+          case 'key': pressKey(o.key, o.shift); return o.reply;
+          case 'attack': {
+            if (s.landed) return 'Lift off first.';
+            const foes = contacts.filter((c) => c.hostile && c.hull > 0); if (!foes.length) return 'No enemy in range.';
+            const c = foes.reduce((a, b) => (Math.hypot(...a.pos) < Math.hypot(...b.pos) ? a : b)); attack = c.id; sel = c.id; attackShots = 0; attackNext = 0; auto = false; circ = false; landAssist = false; matchOn = false;
+            return `Attacking the ${c.ship.name}. Any flight key stops me.`;
+          }
+          case 'course': act.current?.setDest(o.dest); setDest(o.dest); return 'Course set.';
+          case 'engage': if (!target) return 'Choose a course first.'; api.engage(true); return 'Autopilot on.';
+          case 'disengage': api.engage(false); return 'Autopilot off.';
+          case 'routeAdd': api.routeAdd(o.dest); return 'Added to the route.';
+          case 'routeFly': if (!routeQ.length) return 'Add places to the route first.'; api.routeFly(); return 'Flying the route.';
+          case 'routeClear': api.routeClear(); return 'Route cleared.';
+          case 'rewind': api.rewind(); return 'Ten seconds back.';
+          case 'repair': opsActions.repair(); return 'Seeing to the hull.';
+          case 'refuel': opsActions.refuel(); return 'Seeing to the tanks.';
+          case 'rearm': ops.rearm(); return 'Seeing to the racks.';
+          case 'tower': ops.call(); return 'Calling the tower.';
+          case 'hangar': ops.hangar(); return 'Asking for the hangar.';
+          case 'hall': opsActions.enter(); return 'Going in.';
+          case 'mineOn': ops.mine(true); return 'Drill running.';
+          case 'mineOff': ops.mine(false); return 'Drill stopped.';
+          case 'crate': ops.loadCrate(); return 'Loading.';
+          case 'sellOre': ops.sellOre(); return 'Selling.';
+          case 'payFine': ops.payFine(); return 'Settling it.';
+          case 'status': return `Fuel ${Math.round((s.ship.fuelKg / Math.max(1, fuelCap)) * 100)} percent. Hull ${Math.round(sys.hull * 100)} percent. Heat ${Math.round(sys.heat * 100)} percent.`;
+          case 'station': return stn.on && stnRp ? `The ${stnDef.name} is ${Math.round(Math.hypot(...stnRp) / 1000)} km away.` : 'No station near here.';
+        }
+      };
+      const stopAttack = (e: KeyboardEvent) => { if (attack && e.isTrusted && ['w', 'a', 's', 'd', 'q', 'e', ' ', 'shift', 'x', 'l', 'g', 'j'].includes(e.key.toLowerCase())) { attack = ''; tell('You have the ship.'); } };
+      window.addEventListener('keydown', stopAttack);
+      /** One frame of an attack run: nose onto the target, cannon when locked, a missile every third shot. */
+      const attackFrame = (now: number) => {
+        if (!attack) return;
+        const c = contacts.find((x) => x.id === attack);
+        if (!c || c.hull <= 0) { attack = ''; tell('Target destroyed.'); return; }
+        if (s.landed || crashed || jump || walkOut.mode !== 'none') { attack = ''; return; }
+        sel = c.id; attTarget = aim(steerRound(unit(c.pos), c.pos, 150, 350)); /* break off before we ram it */
+        if (c.locked && now > attackNext) { attackNext = now + 1800; attackShots++; if (attackShots % 3 === 0) ops.fire(c, unit(c.pos)); else pressKey('f'); }
+      };
+      /* the guns: they fire whenever you press, straight down the nose; a ship in the way (or the one locked) is hit */
+      const tracers: { line: import('three').Object3D; dir: import('three').Vector3; far: number }[] = [];
+      /* a bright core in a wide glow: a solid bolt that stays visible from far off, not a one-pixel line */
+      const boltCore = new THREE.CylinderGeometry(0.35, 0.35, 40, 6).rotateX(Math.PI / 2), boltHalo = new THREE.CylinderGeometry(1.4, 1.4, 46, 8).rotateX(Math.PI / 2);
+      const boltHot = new THREE.MeshBasicMaterial({ color: 0xfff2c0, fog: false }), boltGlow = new THREE.MeshBasicMaterial({ color: 0xff9a2a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      let tracerSide = 1;
+      const cannon = () => {
+        if (fireCd > 0 || crashed || s.landed || walkOut.mode !== 'none' || lifeOn()) return;
+        const f = toEcl(nose()), range = (c: Contact) => Math.hypot(...c.pos), off = (c: Contact) => Math.acos(Math.max(-1, Math.min(1, dot(unit(c.pos), f))));
+        void off; const hit = pickTarget(contacts, sel, unit(f), autoAimOn()); /* Juno lays the guns on the target: you only fire */
+        fireCd = 0.18; rumble.fire();
+        const dir = hit && autoAimOn() ? new THREE.Vector3(...C(unit(hit.pos))) : nose().normalize(), side = new THREE.Vector3(1, 0, 0).applyQuaternion(att);
+        tracerSide = -tracerSide;
+        const line = new THREE.Group(); line.add(new THREE.Mesh(boltCore, boltHot), new THREE.Mesh(boltHalo, boltGlow)); line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+        line.position.copy(side.multiplyScalar(2.5 * tracerSide)).addScaledVector(dir, 8); line.frustumCulled = false; scene.add(line); tracers.push({ line, dir, far: hit ? range(hit) : 3000 });
+        if (!hit) return;
+        contacts = contacts.map((x) => (x.id === hit.id ? applyHit(x, 0.06) : x)); if (!hit.hostile) ops.offence('assault');
+        const nc = contacts.find((x) => x.id === hit.id);
+        if (nc && nc.hull <= 0) { ops.destroyed(nc); const ms = 4000 * (1 + nc.ship.size * 3); fx.spawn([s.pos[0] + nc.pos[0], s.pos[1] + nc.pos[1], s.pos[2] + nc.pos[2]], [...s.vel] as V3, shipExplosionEnergy(ms, ms * 0.4, 0), ms, 0, ++boomSeed * 31); say(`${nc.ship.name} destroyed`); }
+      };
+      const tracerFrame = (dt: number) => { for (let i = tracers.length - 1; i >= 0; i--) { const t = tracers[i]!; t.line.position.addScaledVector(t.dir, 2500 * dt); t.line.scale.setScalar(Math.max(1, t.line.position.distanceTo(camera.position) / 120)); /* wider with distance so it never thins away */ t.far -= 2500 * dt; if (t.far <= 0) { scene.remove(t.line); tracers.splice(i, 1); } } };
+      /* ── looking where we are going: while Juno or an autopilot is flying, rising ground and buildings ahead are climbed over ── */
+      let junoHands = false, warnedAhead = 0;
+      const hands = (e: Event) => { junoHands = !!(e as CustomEvent<boolean>).detail; };
+      window.addEventListener('fly:junoflying', hands);
+      const lookAhead = (dt: number) => {
+        if (!(auto || landAssist || attack || junoHands) || s.landed || s.ref === 'Sun' || jump || crashed) return;
+        const sf = surfaceOf(s); if (!sf || sf.agl > 3000) return;
+        const ref = s.ref as BodyId, gv = groundVelocity(s.ref, s.jd, s.pos), up = unit(s.pos), rel: V3 = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]], climb = dot(rel, up);
+        const flat: V3 = [rel[0] - up[0] * climb, rel[1] - up[1] * climb, rel[2] - up[2] * climb], M = bodyFrame(ref, s.jd), city = s.ref === 'Earth' ? solids() : null;
+        const ground = (t: number) => {
+          const p: V3 = [s.pos[0] + flat[0] * t, s.pos[1] + flat[1] * t, s.pos[2] + flat[2] * t], b: V3 = [M[0]! * p[0] + M[3]! * p[1] + M[6]! * p[2], M[1]! * p[0] + M[4]! * p[1] + M[7]! * p[2], M[2]! * p[0] + M[5]! * p[1] + M[8]! * p[2]];
+          const la = Math.asin(Math.max(-1, Math.min(1, b[2] / norm(b)))), lo = Math.atan2(b[1], b[0]);
+          return Math.max(heightAt(ref, (la * 180) / Math.PI, (lo * 180) / Math.PI), city?.roofAt(la, lo, 1e5) ?? -1e9);
+        };
+        const need = climbNeeded(sf.alt, climb, norm(flat), ground); if (need === null) return;
+        const push = (need - climb) * Math.min(1, dt * 2.5); if (push <= 0) return;
+        s.vel = [s.vel[0] + up[0] * push, s.vel[1] + up[1] * push, s.vel[2] + up[2] * push];
+        if (performance.now() > warnedAhead) { warnedAhead = performance.now() + 8000; say('Something ahead: climbing over it'); }
+      };
+      /* time warp: ask for it any time; she brings the drive up first, and says why when she cannot go faster */
+      let wantWarp = 0;
+      /* V goes round: relaxed outside, fixed outside, the seat */
+      const cycleCamera = (): string => {
+        viewSwitched.current = true; look.reset(true);
+        if (seatView) { seatView = false; setFixedCamera(false); } else if (!camPrefs.fixed) setFixedCamera(true); else seatView = true;
+        const what = seatView ? 'Seat view' : camPrefs.fixed ? 'Fixed camera' : 'Relaxed camera';
+        say(what); return `${what}.`;
+      };
+      /* pick the nearest ship, without the T key's other job of turning the nose */
+      const target1 = () => { const n = nearest(contacts, [0, 0, 0]); sel = n ? n.id : ''; };
+      window.addEventListener('fly:target', target1);
+      /* cheats from the Band or the Vault terminal that the flight itself has to honour */
+      let cheats = loadGame().flags;
+      const cheated = () => { cheats = loadGame().flags; };
+      window.addEventListener('fly:cheat', cheated);
+      const honourCheats = () => {
+        if (cheats.godMode) { sys.hull = 1; }
+        if (cheats.noHeat) sys.heat = 0;
+        if (cheats.unlimitedFuel) s.ship.fuelKg = fuelCap;
+      };
+      const opsAsk = () => window.dispatchEvent(new CustomEvent('fly:ops', { detail: { v: ops.view(), a: opsActions } }));
+      window.addEventListener('fly:opsask', opsAsk);
       const api = {
+        juno: junoOrder,
         ops: opsActions,
         moments: () => memory.all(),
         standUp: () => (cabin3 ? sit() : standUp()),
@@ -512,13 +759,27 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         /** Burn to move the high or low point of this orbit to `radius`. */
         plan: (at: 'apo' | 'peri', radius: number) => { if (s.landed || s.ref === 'Sun') return; try { nd = presetRaise(s, at, radius); ndDone = 0; ndExec = true; say('Juno flies the burn. Any flight key takes over'); } catch { say('That orbit cannot be reached from here'); } },
         /** Ten seconds ago, whole again. */
-        rewind: () => { const m = memory.back(performance.now() / 1000, 10); if (!m) { say('Nothing to go back to yet'); return; } Object.assign(s, { ref: m.ref, pos: m.pos, vel: m.vel, jd: m.jd, landed: m.landed }); s.ship.fuelKg = m.fuel; att.set(...m.att); sys = m.sys; crashed = null; exploded = false; shipGroup.visible = true; auto = false; landAssist = false; matchOn = false; throttle = 0; warpI = 0; jump = null; setQOn(''); keys.clear(); say('Ten seconds back'); },
+        rewind: () => { const m = memory.back(performance.now() / 1000, 10); if (!m) { say('Nothing to go back to yet'); return; } Object.assign(s, { ref: m.ref, pos: m.pos, vel: m.vel, jd: m.jd, landed: m.landed }); s.ship.fuelKg = m.fuel; att.set(...m.att); sys = m.sys; crashed = null; exploded = false; shipGroup.visible = true; auto = false; landAssist = false; matchOn = false; throttle = 0; warpI = 0; jump = null; setQOn(''); keys.clear();
+          /* and not straight back into the same dive: stopped, level, with room, and held there */
+          if (makeSafe(s)) {
+            const up = new THREE.Vector3(...C(unit(s.pos))), z = new THREE.Vector3(0, 0, 1).applyQuaternion(att).projectOnPlane(up), x = new THREE.Vector3().crossVectors(up, z.normalize());
+            if (x.lengthSq() > 0.5) att.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x.normalize(), up, z));
+            bodyW[0] = bodyW[1] = bodyW[2] = 0; attTarget = null; sas = 'free'; nd = null; ndExec = false; driving = false; if (simple) hoverOn = true; else landAssist = true;
+            say(simple ? 'Ten seconds back, stopped and hovering' : 'Ten seconds back, landing for you');
+          } else say('Ten seconds back'); },
         mode: setMode,
         pips: (i: 0 | 1 | 2) => { if (power[i] >= 4) return; const j = [0, 1, 2].filter((x) => x !== i).sort((a, b) => power[b] - power[a])[0]; if (power[j] <= 0) return; power[i]++; power[j]--; },
         engage: (on: boolean) => { if (on && !target) { say('Choose a destination first'); return; } if (!on) { auto = false; pendingAuto = false; throttle = 0; return; } if (mode !== 'NAV') { setMode('NAV'); pendingAuto = true; return; } auto = true; sas = 'free'; say('Autopilot engaged'); },
         sas: (m: Sas) => { sas = m; auto = false; pendingAuto = false; circ = false; }, throttle: (v: number) => { throttle = v; auto = false; },
-        warp: (d: number) => { warpI = Math.max(0, Math.min(WARPS.length - 1, warpI + d)); },
-        teleport: (lat: number, lon: number) => { if (immersive || s.ref !== 'Earth' || crashed || jump) return; s.pos = surfacePoint('Earth', s.jd, lat, lon, heightAt('Earth', lat, lon) + 400); s.vel = groundVelocity('Earth', s.jd, s.pos); s.landed = null; throttle = 0; auto = false; landAssist = false; say('Moved'); },
+        warp: (d: number) => {
+          if (d < 0) { wantWarp = 0; warpI = Math.max(0, warpI + d); say(`Time x${WARPS[warpI]}`); return; }
+          if (mode !== 'NAV') { setMode('NAV'); wantWarp = 1; say('Warp: bringing the drive up first'); return; }
+          if (spool < 1) { wantWarp++; say('Warp: the drive is still spooling'); return; }
+          const sf = surfaceOf(s), lim = warpLimit(sf ? sf.agl : null, throttle > 0 || auto), next = Math.min(WARPS.length - 1, warpI + d);
+          if (WARPS[next]! > lim) { say(lim === 1 ? 'No warp below 20 km: climb first (J jumps from anywhere)' : `No faster than x${lim} this close to ${bodyById(s.ref as BodyId).name}`); return; }
+          warpI = next; say(`Time x${WARPS[warpI]}`);
+        },
+        teleport: (lat: number, lon: number) => { if (s.ref === 'Earth' && !immersive) { veilSince.current = performance.now(); setVeil(true); } if (immersive || s.ref !== 'Earth' || crashed || jump) return; s.pos = surfacePoint('Earth', s.jd, lat, lon, heightAt('Earth', lat, lon) + 400); s.vel = groundVelocity('Earth', s.jd, s.pos); s.landed = null; throttle = 0; auto = false; landAssist = false; say('Moved'); },
         restart: () => { if (immersive) { clearSpot(); crashed = null; requestVaultStart(); window.dispatchEvent(new CustomEvent('fly:wake')); return; } exploded = false; shipGroup.visible = true; sys = newSystems(rship); Object.assign(s, { ref: spawn0.ref, pos: [...spawn0.pos], vel: [...spawn0.vel], landed: null, ship: { ...TORCH_SHIP } }); crashed = null; landedAt = null; throttle = 0; auto = false; },
         setDest: (id: string) => { target = targetOf(id); if (!target) auto = false; },
         routeAdd: (id: string) => { if (!bodyOfId(id) || routeQ.length >= 8) return; routeQ.push(id); routeKey = ''; }, routeClear: () => { routeQ = []; routeI = 0; routeOn = false; routePlan = null; routeKey = ''; },
@@ -540,20 +801,58 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           else if (e.type === 'out-of-fuel') { auto = false; throttle = 0; say('Out of fuel'); }
         }
       };
-      const gov = new Governor(2); let tierNow = 2, msAcc = 0, nAcc = 0; const baseDpr = gfx(window.devicePixelRatio || 1).pr;
+      const plantGov = new PlantGovernor(0.5), gov = new Governor(2); let tierNow = 2, msAcc = 0, nAcc = 0; const baseDpr = gfx(window.devicePixelRatio || 1).pr;
       // vacuum carries no sound: what you hear is the drive coming through the hull
       const hum = new FlightAudio(), heard = loadFlightSettings(); let humAt = 0; const wake = () => hum.resume(); wake(); window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
       let drawn = 0, readySent = false, leftForEarth = false, savedAt = 0;
+      let shaders: 'no' | 'busy' | 'done' = 'no', loadBest = 0, loadMoved = performance.now();
+      /** What is still to come in before the game is shown: the ship, the ground and its pictures, the buildings, the Vault when you wake there, and the compiled shaders. */
+      /* every picture in the scene, sent to the graphics card a few at a time before you see it: 1 when none is waiting */
+      const uploaded = new WeakSet<import('three').Texture>();
+
+      const upload = (): number => {
+        let all = 0, done = 0, now = 0;
+        scene.traverse((o) => {
+          const m = (o as import('three').Mesh).material; if (!m) return;
+          for (const mat of Array.isArray(m) ? m : [m]) for (const v of Object.values(mat)) {
+            const t = v as import('three').Texture | null; if (!t || !(t as { isTexture?: boolean }).isTexture) continue;
+            all++; if (uploaded.has(t)) { done++; continue; }
+            const im = t.image as { complete?: boolean; width?: number } | undefined; if (!im || im.complete === false || !im.width) continue;
+            if (now < 24) { renderer.initTexture(t); uploaded.add(t); now++; done++; }
+          }
+        });
+        return all && done < all * 0.99 ? (done / all) * 0.9 : 1;
+      };
+      const loadState = (): { pct: number; step: string } => {
+        const L = legacyEarth || s.ref !== 'Earth' ? null : earthLayer, t = L?.stats, needEarth = !legacyEarth && s.ref === 'Earth' && !!surfaceOf(s) && surfaceOf(s)!.agl < 250_000;
+        const parts: [string, number, number][] = [['Ship', shipModel ? 1 : 0, 2]];
+        if (needEarth) {
+          parts.push(['Ground', t ? Math.min(1, t.ready / 0.97) * (t.underfootReady ? 1 : 0.8) : 0, 5]);
+          parts.push(['Ground pictures', t && t.imagery > 0 && t.loading === 0 ? 1 : t ? Math.min(0.9, t.imagery / 120) : 0, 2]);
+          parts.push(['City', L ? (L.buildingsBusy ? 0.3 : 1) : 0, 2]);
+          parts.push(['Earth from space', earthMapPending ? 0.3 : 1, 3]);
+          parts.push(['Plants', L && L.plantsBusy ? 0.3 : 1, 2]);
+          if (vaultPending) parts.push(['The Vault', lifeStarted ? 1 : 0, 2]);
+        }
+        const before = parts.every(([, v]) => v >= 1);
+        if (before && shaders === 'no') { shaders = 'busy'; const c = (renderer as unknown as { compileAsync?: (o: unknown, c: unknown) => Promise<unknown> }).compileAsync; if (c) c.call(renderer, scene, camera).then(() => { shaders = 'done'; }, () => { shaders = 'done'; }); else shaders = 'done'; }
+        parts.push(['Lighting and materials', shaders === 'done' ? 1 : shaders === 'busy' ? 0.5 : 0, 2]);
+        parts.push(['Textures', shaders === 'done' ? upload() : 0, 2]);
+        const total = parts.reduce((a, p) => a + p[2], 0), got = parts.reduce((a, p) => a + p[1] * p[2], 0), next = parts.find(([, v]) => v < 1);
+        return { pct: Math.round((got / total) * 100), step: next ? next[0] : 'Ready' };
+      };
       /** Keep the spot you are at, so the life carries on from here next time. */
       const remember = () => { if (drawn < 3 || leftForEarth) return; if (crashed) { clearSpot(); return; } saveSpot({ scene: 'space', ref: String(s.ref), pos: [...s.pos] as V3, vel: [...s.vel] as V3, jd: s.jd, landed: s.landed, att: [att.x, att.y, att.z, att.w], fuelKg: s.ship.fuelKg, savedAt: Date.now(), ...walkOut.snapshot() }); };
       window.addEventListener('pagehide', remember); window.addEventListener('beforeunload', remember);
+      let nextRatio = 0;
       const loop = (tms: number) => {
         if (tms - humAt > 100) { humAt = tms; hum.update({ thrustFraction: throttle, speedMs: 0, density: 0, muted: heard.audioMuted || pausedRef.current, master: heard.audioVolume }); }
-        raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000); last = tms; if (!alive || pausedRef.current) return;
+        raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000), dtUi = Math.min(0.5, (tms - last) / 1000); /* dtUi: real seconds, for holds and spool-ups that must not stretch when frames are slow */ last = tms; if (!alive || pausedRef.current) return;
+        if (nextRatio) { renderer.setPixelRatio(nextRatio); nextRatio = 0; }
         paintTextures(tms, s.ref);
         if (jumpFromEarth) { const id = jumpFromEarth; jumpFromEarth = ''; quantum.current(id); }
-        if (keys.has('b') && !bDone) { bHeld += dtR; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
-        spool = mode === 'NAV' ? Math.min(1, spool + dtR / 2.5) : Math.max(0, spool - dtR / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
+        if (keys.has('b') && !bDone) { bHeld += dtUi; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
+        spool = mode === 'NAV' ? Math.min(1, spool + dtUi / 2.5) : Math.max(0, spool - dtUi / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
         if (walkOut.mode !== 'none') { throttle = 0; auto = false; warpI = 0; if (s.landed) level(); } // the ground turns: keep the parked ship level with it
         sys = stepSystems(sys, rship, power, throttle, dtR); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys);
         (stnGroup.userData.mech as import('@/lib/fly/ship/kit/mech').Mechanics).update(dtR);
@@ -572,7 +871,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           if (low) { const up = unit(s.pos), gv = groundVelocity(s.ref, s.jd, s.pos), rel: V3 = [s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]], down = -dot(rel, up), side = Math.hypot(rel[0] + up[0] * down, rel[1] + up[1] * down, rel[2] + up[2] * down);
             if (tms - stripAt > 200) { stripAt = tms; stripSlope = slopeAt(groundAround(s.ref as never, sf!.lat, sf!.lon)); }
             { const way = new THREE.Vector3(...C(up)); ring.place(new THREE.Vector3(), way, sf!.agl + foot, Math.max(6, shipLen * 0.6), down <= 4 && side <= 4 && stripSlope <= 18); }
-            if (el) { el.style.display = 'block'; el.textContent = `HEIGHT ${sf!.agl.toFixed(0)} m · DOWN ${down.toFixed(1)} m/s · DRIFT ${side.toFixed(1)} m/s · SLOPE ${stripSlope.toFixed(0)}°${stripSlope > 10 ? ' (steep)' : ''}`; el.style.color = down > 4 || side > 4 || stripSlope > 18 ? '#ffb4a2' : '#e8f6ff'; }
+            if (el) { el.style.display = 'block'; el.textContent = `HEIGHT ${sf!.agl.toFixed(0)} m · ${down < -0.05 ? 'UP' : 'DOWN'} ${Math.abs(down).toFixed(1)} m/s · DRIFT ${side.toFixed(1)} m/s · SLOPE ${stripSlope.toFixed(0)}°${stripSlope > 10 ? ' (steep)' : ''}`; el.style.color = down > 4 || side > 4 || stripSlope > 18 ? '#ffb4a2' : '#e8f6ff'; }
           } else { ring.hide(); if (el) el.style.display = 'none'; }
           const gy = sf ? Math.max(0, sf.agl) : 1e9;
           if (s.ref !== 'Sun' && gy < 40 && !crashed) { const M = bodyFrame(s.ref as BodyId, s.jd), up = unit(s.pos); void M;
@@ -587,7 +886,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           const win = consciousness(cabin.pressure); if (win === Infinity) crewT = Infinity; else { crewT = Number.isFinite(crewT) ? crewT - dtR * (15 / win) : win; if (crewT <= 0 && !exploded && !crashed) { crashed = 'Crew lost to decompression'; auto = false; warpI = 0; throttle = 0; } } }
         /* a hostile ship warns first, and never fires on you while the drive or the landing computer is flying, or once you are down */
         if (jump || s.landed || landAssist || walkOut.mode !== 'none') { enemyCd = Math.max(enemyCd, 8); warned = false; }
-        { const r = ops.frame({ s, landed: !!s.landed, crashed: !!crashed, contacts, station: stn.on && stnRp ? { name: stnDef.name, rel: stnRp, docked: stn.docked } : null, foot }, dtR, tms / 1000); contacts = r.contacts; }
+        { const r = ops.frame({ s, landed: !!s.landed, crashed: !!crashed, contacts, station: stn.on && stnRp ? { name: stnDef.name, rel: stnRp, docked: stn.docked } : null, foot: foot - walkOut.shift }, dtR, tms / 1000); contacts = r.contacts; }
         if (ops.inHall) enemyCd = Math.max(enemyCd, 8);
         if (isRelaxed()) { enemyCd = 8; sys.hull = crashed ? sys.hull : Math.max(sys.hull, 0.9); }
         enemyCd -= dtR; if (enemyCd <= 0) { const e = contacts.find((c) => c.hostile && c.hull > 0 && Math.hypot(...c.pos) < 8000); if (e && !warned) { warned = true; say(`${e.ship.name} is closing in: F to fire back, J to jump away`); enemyCd = 12; } else if (e && Math.random() < 0.4) { ops.incoming(e.pos, e.ship.name); enemyCd = 9; } else if (e) { const d = new THREE.Vector3(...C(unit(e.pos))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), 40 + 20 * e.ship.size); say(`Hit from ${e.ship.name}`); enemyCd = 4; } else { warned = false; enemyCd = 4; } }
@@ -600,21 +899,22 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           if (simple) { // W more power · S less, then brake · A D turn · Space nose up · Shift nose down (near the ground: climb and sink)
             if (landAssist && ['w', 's', 'a', 'd', 'q', 'e', ' ', 'Shift', 'z', 'x'].some((c) => k.has(c))) { landAssist = false; say('You have control'); }
             const low = lowDown();
-            wCmd[0] = low ? 0 : (k.has('Shift') ? 1 : 0) - (k.has(' ') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0);
+            wCmd[0] = low ? 0 : (k.has('Shift') ? 1 : 0) - (k.has(' ') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0);
             if (!low) { if (k.has('w')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('s')) throttle = Math.max(0, throttle - dtR * 0.8); }
           } else {
-            wCmd[0] = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0);
+            wCmd[0] = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0); wCmd[1] = (k.has('a') ? 1 : 0) - (k.has('d') ? 1 : 0); wCmd[2] = (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0);
             if (k.has('Shift')) throttle = Math.min(1, throttle + dtR * 0.8); if (k.has('Control')) throttle = Math.max(0, throttle - dtR * 0.8);
           }
           if ('wasdqe'.split('').some((c) => k.has(c))) sas = 'free';
           // Gamepad: right stick aims, left stick rolls and trims the throttle, R2 accelerates, L2 brakes. Buttons arrive as keys (see padMap).
-          { if (touchOn.current) { const t = touchIn.current; padSt.current = { pitch: -t.pitch, yaw: -t.yaw, roll: t.roll, trim: 0, accel: t.forward }; } const st = padSt.current; if (st && walkOut.mode === 'none' && !cabin3 && !ops.inHall) { const act = Math.abs(st.pitch) + Math.abs(st.yaw) + Math.abs(st.roll) > 0.02;
-            if (simple) { wCmd[0] += lowDown() ? 0 : st.pitch; wCmd[1] += st.yaw; wCmd[2] += st.roll; } else { wCmd[0] += st.pitch; wCmd[1] += st.yaw; wCmd[2] += st.roll; }
+          { if (touchOn.current) { const t = touchIn.current; padSt.current = { pitch: -t.pitch, yaw: -t.yaw, roll: t.roll, trim: 0, accel: t.forward }; } const st = padSt.current; if (st && walkOut.mode === 'none' && !lifeOn() && !cabin3 && !ops.inHall) { const act = Math.abs(st.pitch) + Math.abs(st.yaw) + Math.abs(st.roll) > 0.02;
+            if (simple) { wCmd[0] += lowDown() ? 0 : st.pitch; wCmd[1] += st.yaw; wCmd[2] -= st.roll; } else { wCmd[0] += st.pitch; wCmd[1] += st.yaw; wCmd[2] -= st.roll; }
             const dth = st.accel + st.trim * 0.6; if (dth) throttle = Math.max(0, Math.min(1, throttle + dth * dtR * 0.8)); if (act && !simple) sas = 'free'; } }
         }
         const sf0 = s.ref === 'Sun' ? null : surfaceOf(s), rel = s.ref === 'Sun' ? s.vel : sf0 ? ((): V3 => { const gv = [s.vel[0] - 0, 0, 0]; void gv; return s.vel; })() : s.vel;
         const wantDir = (): V3 | null => { if (sas === 'prograde') return rel; if (sas === 'retro') return [-rel[0], -rel[1], -rel[2]]; if (sas === 'radial') return s.ref === 'Sun' ? null : s.pos; if (sas === 'target' && target) { const ts = targetState(s, target); return [ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]]; } return null; };
         // simulate (with time warp)
+        if (wantWarp && mode === 'NAV' && spool >= 1) { const n = wantWarp; wantWarp = 0; api.warp(n); }
         const lim = mode === 'NAV' && spool >= 1 ? warpLimit(sf0 ? sf0.agl : null, throttle > 0 || auto) : 1; while (WARPS[warpI] > lim && warpI > 0) warpI--; const warp = WARPS[warpI];
         if (jump) {
           const j = jump, was = j.phase, done = stepJump(j, s, dtR);
@@ -647,10 +947,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           { const sp = norm(s.vel); flightMax = Math.max(flightMax, sp); flightKm += sp * dtR / 1000; } if ((ctCd -= dtR) <= 0) { ctCd = 2; try { if (s.ref !== 'Sun') { const g = loadGame(); if (g.contracts?.length) { const b = bodyById(s.ref as BodyId), sf = surfaceOf(s), oi = orbitInfo(muOf(s.ref), s.pos, s.vel), sc = g.science ?? newScience(); let sb = 0; for (const [key, n] of Object.entries(sc.done)) { const [eid, bd, sit] = key.split('|'), ex = EXPERIMENTS.find((x) => x.id === eid); if (ex && bd === b.id) sb += valueOf(ex, b.id, sit as never) * (1 - 0.5 ** n); } const pr = { body: b.id, landed: !!s.landed, apoM: oi.apo, periM: oi.peri, altM: sf ? sf.agl : norm(s.pos), scienceOnBody: sb, bound: oi.bound, returned: !!s.landed, salvaged: g.salvage?.total ?? 0 }; const done = g.contracts.filter((c) => met(c, pr, airDensity(b, 100) > 0 ? 100_000 : 0)); if (done.length) { for (const c of done) { g.credits += c.credits; g.earned += c.credits; (g.science ??= newScience()).points += c.science; g.doneContracts = [...(g.doneContracts ?? []), c.id]; if (g.crew) g.crew = completeLoyalty(g.crew, c.id); learn('contract'); logEvent('contract', c.id); careerDo((cr) => { cBump(cr, 'contracts'); cr.stats.creditsEarned += c.credits; }); say(`Contract complete: ${c.title} · +${c.credits.toLocaleString()} cr · +${c.science} science`); } g.contracts = g.contracts.filter((c) => !done.includes(c)); saveGame(g); } } } } catch { /* no save */ } } while (remaining > 1e-9 && guard++ < 400 && !crashed) {
             const h = Math.min(remaining, Math.max(0.02, suggestDt(s) * (warp > 1 ? 1 : 0.5))), a = maxAccelOf(s);
             if (s.landed) landAssist = false;
+            if (departFrame(h)) { remaining -= h; travelDays += h / 86400; continue; }
             if (driveFrame(h)) { remaining -= h; travelDays += h / 86400; continue; }
             let cmd: { dir: V3; throttle: number; up?: V3 } = { dir: toEcl(nose()), throttle };
             if (nd) nd.inS -= h; if (nd && ndExec && a > 0 && !s.landed) { const f = flyNode(s, nd, ndDone); cmd = { dir: f.dir, throttle: f.throttle }; throttle = f.throttle; attTarget = aim(f.dir); if (f.throttle > 0) ndDone += a * f.throttle * h; if (f.done) { nd = null; ndExec = false; throttle = 0; say('Maneuver complete'); } } else if (rdv > 0 && stnRp && stnRv && a > 0) { const bn = rdv === 1 ? matchVelocity(stnRv, a) : rendezvous(stnRp, stnRv, a); cmd = { dir: bn.dir, throttle: bn.throttle }; throttle = bn.throttle; if (bn.throttle > 0) attTarget = aim(bn.dir); if (bn.done) { say(rdv === 1 ? 'Velocity matched' : 'Rendezvous complete'); rdv = 0; throttle = 0; } } else if (circ && a > 0 && !s.landed) { const c = circularise(s, a); cmd = c.cmd; throttle = c.cmd.throttle; attTarget = aim(c.cmd.dir); if (c.done) { circ = false; throttle = 0; say('Orbit established'); } }
-            else if (auto && target && a > 0) { cmd = autopilot(s, target, a); if (sys.heat > 0.92) heatEase = true; else if (sys.heat < 0.75) heatEase = false; if (heatEase) { cmd = { ...cmd, throttle: cmd.throttle * 0.45 }; if (!eased) { eased = true; say('Autopilot easing the engines: heat'); } } else eased = false; throttle = cmd.throttle; attTarget = aim(cmd.dir); }
+            else if (auto && target && a > 0) { cmd = autopilot(s, target, a); if (s.ref !== 'Sun' && target.kind === 'body' && target.id !== s.ref) cmd = { ...cmd, dir: steerRound(cmd.dir, [-s.pos[0], -s.pos[1], -s.pos[2]], radiusOf(s.ref) * 1.02) }; if (sys.heat > 0.92) heatEase = true; else if (sys.heat < 0.75) heatEase = false; if (heatEase) { cmd = { ...cmd, throttle: cmd.throttle * 0.45 }; if (!eased) { eased = true; say('Autopilot easing the engines: heat'); } } else eased = false; throttle = cmd.throttle; attTarget = aim(cmd.dir); }
             else if (matchOn && target && a > 0 && !s.landed) { const ts = targetState(s, target), mv = matchVel(s.vel, ts.vel, a, h); if (mv.done) { matchOn = false; throttle = 0; say('Velocity matched'); } else { const ad = unit(mv.accel as V3); attTarget = aim(ad); const nz = unit(toEcl(nose())); throttle = dot(nz, ad) > 0.95 ? Math.min(1, norm(mv.accel as V3) / a) : 0; cmd = { dir: nz, throttle }; } }
             else if (landAssist && a > 0 && s.ref !== 'Sun') { const sf = surfaceOf(s)!;
               if (s.landed) { landAssist = false; throttle = 0; cmd = { dir: toEcl(nose()), throttle }; }
@@ -684,7 +985,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
             }
             if (auto && target) { const dg = distanceToGo(s, target); if (target.kind === 'body' && dg < 2000 && norm(relState(target.id, s.ref, s.jd).vel) >= 0 && norm([s.vel[0] - relState(target.id, s.ref, s.jd).vel[0], s.vel[1] - relState(target.id, s.ref, s.jd).vel[1], s.vel[2] - relState(target.id, s.ref, s.jd).vel[2]]) < 5) { auto = false; throttle = 0; warpI = 0; say(`Arrived at ${bodyById(target.id as BodyId).name}`); nextLeg(); } }
           }
-        } else if (landedAt) { s.jd += (dtR * warp) / 86400; }
+        } else if (landedAt) { /* resting with the engines off: still ride the turning ground (stepSpace re-seats a landed ship), or the planet slides away underneath at hundreds of metres a second */ if (s.landed && s.ref !== 'Sun') onEvents(stepSpace(s, { dir: toEcl(nose()), throttle: 0 }, dtR * warp)); else s.jd += (dtR * warp) / 86400; }
         // travel time moves the economy and cools the law's attention
         if (travelDays > 0.04) { try { const g = loadGame(); passTime(g, travelDays); saveGame(g); } catch { /* no save */ } travelDays = 0; }
         // earth hand-back
@@ -693,6 +994,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         // ── draw ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
         const refH = s.ref === 'Sun' ? ([0, 0, 0] as V3) : helioPos(s.ref, s.jd), shipH: V3 = [refH[0] + s.pos[0], refH[1] + s.pos[1], refH[2] + s.pos[2]];
         { const L = shipLen, axial = s.ship.fuelKg > 0 ? (throttle * s.ship.thrustN) / (s.ship.dryKg + s.ship.fuelKg) : 0; crates.list = stepCrates(crates.list, [0, 0, axial], dtR); const mp = massProps([...shipMasses(L, s.ship.dryKg, s.ship.fuelKg), ...cratePoints(crates.list)]); { const sm = sloshMass(s.ship.fuelKg, TORCH_SHIP.fuelKg); const r = stepSlosh(slosh, axial, 3 * bodyW[1], sm, Math.min(dtR, 0.05)); slosh = r.s; sloshTau = r.force * 1.5; } const alpha = 1.3 / (1 + 0.7 * (rship.size ?? 1)); const mt: [number, number, number] = [mp.inertia[0] * alpha, mp.inertia[4] * alpha, mp.inertia[8] * alpha]; const gains = gainsFor(mp.inertia, mt, 2.2);
+          standingFrame(tms);
+          tracerFrame(dtR); armFrame(dtR);
+          lookAhead(dtR);
+          honourCheats();
+          attackFrame(tms);
           if (settle > 0) { settle -= dtR; wCmd[0] = wCmd[1] = wCmd[2] = 0; attTarget = null; }
           if (warp > 1 && attTarget) { att.copy(attTarget); bodyW[0] = bodyW[1] = bodyW[2] = 0; } else {
             const n = Math.max(1, Math.ceil(dtR / 0.02)), h2 = dtR / n; let bq: PQ = [att.x, att.y, att.z, att.w], b: Body = { q: bq, w: [bodyW[0], bodyW[1], bodyW[2]] };
@@ -742,11 +1048,22 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         } else if (patch) patch.mesh.visible = false;
         /* above 1 km the ground is the picture itself (the Blue Marble map); the procedural close-up grain fades in over the last 700 m down */
         if (patch && sf) { const k = Math.min(1, Math.max(0, (1000 - sf.agl) / 700)) * 0.8; if (patchMat.normalScale.x !== k) patchMat.normalScale.set(k, k); }
+        // haze: the ground and what stands on it fade with distance as they would to a person; nothing in space does
+        {
+          const air = refB && sf && !jump ? refB.id : '', wx = s.ref === 'Earth' ? earthLayer?.weather : null, high = sf ? Math.max(0, sf.agl) : 0;
+          haze.density = air ? hazeDensity(air, high, wx ?? {}) : 0;
+          if (haze.density > 0) {
+            const lit = s.ref === 'Earth' && earthLayer ? earthLayer.lighting.fogColor : null, day = sf ? Math.min(1, Math.max(0, (dot(unit(s.pos), unit(sunRel)) + 0.1) * 3)) : 0;
+            if (lit) haze.color.setRGB(lit[0], lit[1], lit[2]); else haze.color.setRGB(refB!.sky[0] * day, refB!.sky[1] * day, refB!.sky[2] * day);
+          }
+          if (tms - hazeAt > 500) { hazeAt = tms; hazeOnly(scene, [earthLayer?.root, bodyLayer?.root, patch?.mesh, objs.get(s.ref as BodyId)?.mesh]); }
+        }
         // sky inside an atmosphere
         let skyF = 0; if (refB && sf) { const rho = airDensity(refB, Math.max(0, sf.alt)), rho0 = airDensity(refB, 0); skyF = rho0 > 0 ? Math.min(1, rho / rho0 * 3) : 0; }
         const dayF = sf ? Math.min(1, Math.max(0, (dot(unit(s.pos), unit(sunRel)) + 0.1) * 3)) : 0, skyC = refB ? refB.sky : [0, 0, 0];
         renderer.setClearColor(new THREE.Color(skyC[0] * skyF * dayF, skyC[1] * skyF * dayF, skyC[2] * skyF * dayF), 1); starMat.opacity = 1 - Math.min(1, Math.max(skyF * dayF * 1.4, refB && refB.pressurePa > 1.2e5 ? skyF : 0)); // thick air hides the stars by night too
         // ship + camera
+        if (s.landed && !jump && !crashed && walkOut.mode === 'none' && s.ref !== 'Sun') att.slerp(levelled(), 1 - Math.exp(-dtR * 3)); /* resting on its feet: roof up, so the view is never rolled sideways */
         shipGroup.quaternion.copy(att); const thr = (driving ? driveThrust : throttle) * (s.ship.fuelKg > 0 ? 1 : 0);
         /* what the engines are doing, as the Earth scene worked it out: hovering they point down and lift (at least a third power), driving they swing aft; landed they idle; yaw and roll split the pods in the model */
         const engines = (() => { const hovering = !s.landed && !driving && lowDown(), hover = s.landed || crashed ? 0 : hovering ? Math.min(1, Math.max(0.35, 0.45 + (keys.has(' ') ? 0.4 : keys.has('Shift') ? -0.15 : 0))) : 0, main = s.ship.fuelKg <= 0 || crashed ? 0 : hovering ? (keys.has('w') ? 0.6 : 0) : thr, tilt = hover > 0 || main > 0 ? Math.atan2(main, hover) : sf && sf.alt < 600 ? 0 : Math.PI / 2; return { hover, main, tilt }; })(); if (shipModel && !jets) jets = shipModel.nozzles.map((n) => { const p = createPlume(THREE, n.r); n.anchor.add(p.group); return { p, kind: n.kind }; }); { const rho = s.ref === 'Sun' ? 0 : airDensity(bodyById(s.ref as BodyId), Math.max(0, norm(s.pos) - radiusOf(s.ref))), lift = engines.hover; for (const j of jets ?? []) j.p.update(j.kind === 'main' ? engines.main : j.kind === 'lift' ? lift : Math.max(engines.main, lift), rho, tms / 1000); }
@@ -754,7 +1071,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           dAtt.copy(lastAtt).invert().multiply(att); lastAtt.copy(att); const rate = 2 / Math.max(1e-3, dtR), near = sf ? (gearIsDown = gearDown(gearIsDown, { agl: sf.agl, speed: sf.speed, climb: sf.vertical, landed: !!s.landed })) : false;
           shipModel.update(Math.min(dtR, 0.1), { gear: jump?.phase === 'approach' ? approachPose(jump.t / approachTo(radiusOf(jump.dest.body)).seconds).gear : near ? 1 : 0, throttle: engines.main, lift: engines.hover, pitch: clamp1(-dAtt.x * rate), yaw: clamp1(-dAtt.y * rate), roll: clamp1(-dAtt.z * rate), radiator: !near && skyF < 0.05 ? 1 : 0, vtol: engines.tilt });
         }
-        const back = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(camDist).applyQuaternion(att);
+        /* a camera that follows: late into turns, level through banks, back and wide at speed, behind you again when the mouse rests */
+        const followed = chase.update(dtR, att, s.ref === 'Sun' ? null : new THREE.Vector3(...C(unit(s.pos))), sf && sf.alt < 30_000 ? 0.75 : 0, sf ? sf.speed : 0, { yaw: camYaw, pitch: camPitch }); camYaw = followed.yaw; camPitch = followed.pitch;
+        const back = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(camDist * followed.dist).applyQuaternion(followed.q);
         const seated = seatView && !!shipModel && walkOut.mode === 'none';
         shipModel?.setFirstPerson(seated); if (seated) plume.visible = false;
         if (cabin3 && (walkOut.mode !== 'none' || crashed || jump || !seated)) sit();
@@ -764,11 +1083,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           const base = new THREE.Vector3(...shipModel!.eye); cabin3.position.copy(base).applyQuaternion(att); cabin3.quaternion.copy(att);
           camera.position.set(base.x + cabinAt.x, base.y + cabinSpec.eye, base.z + cabinAt.z).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI + yaw, 0, 'YXZ'))); }
         else if (seated) { camera.position.set(...shipModel!.eye).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI - look.lookYaw, 0, 'YXZ'))); }
-        else { camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(att); camera.lookAt(0, 0, 0); }
-        const fovWant = photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 82 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55;
+        else { camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(followed.q); camera.lookAt(0, 0, 0); }
+        const fovWant = photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 82 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov;
         if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * Math.min(1, dtR * 8); camera.updateProjectionMatrix(); }
         camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-        { const outside = walkOut.update(dtR, s, keys, att, camera, patch ? { mesh: patch.mesh, tp: (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, half: patch.half, n: patchN } : null, foot, !sf || dot(unit(s.pos), unit(sunRel)) > -0.05, heard.audioMuted || pausedRef.current ? 0 : heard.audioVolume);
+        { const outside = walkOut.update(dtR, s, walkKeys, att, camera, patch ? { mesh: patch.mesh, tp: (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, half: patch.half, n: patchN } : null, foot, !sf || dot(unit(s.pos), unit(sunRel)) > -0.05, heard.audioMuted || pausedRef.current ? 0 : heard.audioVolume);
           const near = outside ? 0.1 : seated ? 0.05 : 0.5; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
           if (outside) { camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); } }
         cone.update(0, 0); if (sf && s.ref !== 'Sun' && refB) { const calm = resolveReducedMotion(loadFlightSettings().reducedMotion); const rho = airDensity(refB, Math.max(0, sf.agl)), vr = sf.speed; cone.update(0, 0); if (rho > 0.05 && vr > 40) { const nz = unit(toEcl(nose())), gv = groundVelocity(s.ref, s.jd, s.pos), rv = unit([s.vel[0] - gv[0], s.vel[1] - gv[1], s.vel[2] - gv[2]] as V3), al = Math.acos(Math.max(-1, Math.min(1, dot(nz, rv)))), sx = sonic(vr / 340, vr / 340, rho, al, vr); if (sx.cone > 0.02) { cone.update(sx.cone, tms / 1000); cone.mesh.quaternion.copy(att); cone.mesh.position.set(0, 0, -shipLen * 0.08).applyQuaternion(att); } if (sx.buffet > 0 && !calm) { camera.position.x += (Math.random() - 0.5) * sx.buffet * 0.25; camera.position.y += (Math.random() - 0.5) * sx.buffet * 0.25; } } }
@@ -822,9 +1141,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         }
         boomAge += dtR; { const ts = boomAge < 8 ? 0.06 + 0.94 * Math.pow(boomAge / 8, 2) : 1; fx.update(dtR * ts, s.pos, (v) => C(v)); } renderer.render(scene, camera);
         /* the loading screen stays until the ground you stand on has drawn (the Earth's tiles take a while to arrive), with a ceiling so a failed load never traps you behind it */
-        if (!readySent && ++drawn >= 3 && (legacyEarth || s.ref !== 'Earth' || !!(earthLayer && earthLayer.stats.underfootReady && earthLayer.stats.displayed > 3) || performance.now() - flightT0 > 90_000)) { readySent = true; window.dispatchEvent(new CustomEvent('fly:worldReady')); }
+        if (!readySent && ++drawn >= 3 && drawn % 6 === 3) { const st = loadState(), now = performance.now(); if (st.pct > loadBest) { loadBest = st.pct; loadMoved = now; } window.dispatchEvent(new CustomEvent('fly:loading', { detail: { pct: loadBest, step: st.step } })); /* never trapped behind the screen: a part that stops moving, or a very slow machine, lets you in */ if (st.pct >= 100 || (now - loadMoved > 60_000 && now - flightT0 > 90_000) || now - flightT0 > 300_000) { readySent = true; window.dispatchEvent(new CustomEvent('fly:worldReady')); } }
         if (tms - savedAt > 2000) { savedAt = tms; remember(); }
-        { msAcc += dtR * 1000; nAcc++; const t2 = gov.sample(dtR * 1000); if (t2 !== tierNow) { tierNow = t2; renderer.setPixelRatio(Math.max(0.5, Math.min(baseDpr, tierById(t2).pixelRatio))); } if (nAcc >= 30) { if (perfOn.current) setPerf({ fps: 1000 / (msAcc / nAcc), ms: msAcc / nAcc, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier: tierById(tierNow).name }); msAcc = 0; nAcc = 0; } }
+        { msAcc += dtR * 1000; nAcc++; const t2 = gov.sample(dtR * 1000); setPlantBudget(plantGov.sample(dtR * 1000)); if (t2 !== tierNow) { tierNow = t2; nextRatio = Math.max(0.5, Math.min(baseDpr, tierById(t2).pixelRatio)); } if (nAcc >= 30) { if (perfOn.current) setPerf({ fps: 1000 / (msAcc / nAcc), ms: msAcc / nAcc, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier: tierById(tierNow).name }); msAcc = 0; nAcc = 0; } }
         { const place = (el: HTMLDivElement | null, w: V3 | null) => { if (!el) return; if (!w) { el.style.display = 'none'; return; } const v = new THREE.Vector3(...C(w)).normalize().multiplyScalar(1000).project(camera); const on = walkOut.mode === 'none' && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; el.style.display = on ? 'block' : 'none'; el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`; };
           const tsb = target ? targetState(s, target) : null; place(brk.current, tsb ? [tsb.pos[0] - s.pos[0], tsb.pos[1] - s.pos[1], tsb.pos[2] - s.pos[2]] : null); const vr: V3 = sf0 ? [s.vel[0] - 0, s.vel[1], s.vel[2]] : s.vel; place(pro.current, norm(vr) > 0.5 ? vr : null); }
         // HUD
@@ -832,7 +1151,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           hudAt = tms; const tgt = target, a = maxAccelOf(s), dg = tgt ? distanceToGo(s, tgt) : NaN, ts = tgt ? targetState(s, tgt) : null;
           const vc = ts ? dot([s.vel[0] - ts.vel[0], s.vel[1] - ts.vel[1], s.vel[2] - ts.vel[2]], unit([ts.pos[0] - s.pos[0], ts.pos[1] - s.pos[1], ts.pos[2] - s.pos[2]])) : 0;
           const m = shipMass(s.ship), sf2 = sf;
-          setOpsView(ops.view());
+          setOpsView(ops.view()); opsAsk();
+          if (veilSince.current) { const st = earthLayer?.stats, el = performance.now() - veilSince.current; if ((el > 800 && (!st || (st.underfootReady && st.ready >= 0.9))) || el > 15_000) { veilSince.current = 0; setVeil(false); } }
           { const pref = showRef.current; if (pref.hover !== hoverPref) { hoverPref = pref.hover; hoverOn = pref.hover; } earthLayer?.setShow(pref.buildings, pref.imagery); offlineRef.current = !!earthLayer?.stats.offline; if (onboardRef.current !== ONBOARDING_DONE && sf2) { const nowMs = performance.now(), nxt = nextOnboardingStep(onboardRef.current, { agl: sf2.agl, event: s.landed && flown ? 'landed' : '' }, viewSwitched.current, onboardShown.current, nowMs, !touchOn.current); if (sf2.agl > 50) flown = true; if (nxt !== onboardRef.current) { onboardRef.current = nxt; if (nxt === ONBOARDING_STEPS.length - 1) onboardShown.current = nowMs; setOnboard(nxt); if (nxt === ONBOARDING_DONE) { try { updateSettings({ firstFlightDone: true }); } catch { /* storage */ } } } } }
           if (sf2 && s.ref === 'Earth') { try { recordTick(sf2.speed / 340, sf2.agl, !s.landed && sf2.agl > 100_000 && sf2.speed > 7000); } catch { /* storage */ } }
           { if (sf2 && s.ref !== 'Sun' && sf2.agl < 250_000) { const M = bodyFrame(s.ref as BodyId, s.jd), pole: V3 = [M[2], M[5], M[8]], up = unit(s.pos), east = unit([pole[1] * up[2] - pole[2] * up[1], pole[2] * up[0] - pole[0] * up[2], pole[0] * up[1] - pole[1] * up[0]]), north: V3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]], n = toEcl(nose()); setCompass(Math.round(((Math.atan2(dot(n, east), dot(n, north)) * 180) / Math.PI + 360) % 360)); if (s.ref === 'Earth') { setWhere({ lat: sf2.lat, lon: sf2.lon, agl: sf2.agl }); const tr = trailRef.current, la = tr[tr.length - 1]; if (!la || Math.hypot(la[0] - sf2.lat, la[1] - sf2.lon) > 0.0005) { tr.push([sf2.lat, sf2.lon]); if (tr.length > 400) tr.shift(); } } else setWhere(null); } else { setCompass(null); setWhere(null); } } /* heading tape: only near a surface */
@@ -854,8 +1174,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       try { const c = (renderer as unknown as { compileAsync?: (s: unknown, c: unknown) => Promise<unknown> }).compileAsync?.(scene, camera); if (c) await Promise.race([c.catch(() => {}), new Promise((r) => window.setTimeout(r, 6000))]); } catch { /* not supported */ }
       if (dead) return;
       raf = requestAnimationFrame(loop);
-      (window as unknown as { __space?: unknown }).__space = { debrisAt: (i: number) => { const d = debrisField()[i], st = debrisState(d, s.jd, muOf('Earth')); return { pos: st.pos, vel: st.vel }; }, get camDir() { const v = new THREE.Vector3(); camera.getWorldDirection(v); const r = new THREE.Vector3().crossVectors(v, camera.up).normalize(); return { f: [v.x, v.y, v.z], r: [r.x, r.y, r.z] }; }, get satView() { return satPool.filter((e) => e.g.visible).map((e) => [e.g.position.x, e.g.position.y, e.g.position.z, e.g.scale.x]); }, satAt: (id: string, dx = 0) => { const pl = placed.find((q) => q.sat.id === id); if (!pl) return null; const st = stateOf(pl, s.jd, muOf(s.ref)); return { pos: [st.pos[0] + dx, st.pos[1], st.pos[2]], vel: st.vel }; }, s, get auto() { return auto; }, get earthLayer() { return earthLayer; }, get bodyLayer() { return bodyLayer; }, get driving() { return driving; }, get driveLock() { return driveLock; }, get throttle() { return throttle; }, stnAt, stn, get sys() { return sys; } };
-      dispose = () => { bodyLayer?.dispose(); window.removeEventListener('mousemove', onWheelMove); remember(); window.removeEventListener('pagehide', remember); window.removeEventListener('beforeunload', remember); unPad(); walkOut.dispose(); ops.dispose(); alive = false; hum.dispose(); window.removeEventListener('keydown', wake); window.removeEventListener('pointerdown', wake); fx.dispose(); phys.world?.dispose(); shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); stopLook(); envH?.dispose(); renderer.dispose(); canvas.remove(); act.current = null; };
+      (window as unknown as { __space?: unknown }).__space = { debrisAt: (i: number) => { const d = debrisField()[i], st = debrisState(d, s.jd, muOf('Earth')); return { pos: st.pos, vel: st.vel }; }, get camDir() { const v = new THREE.Vector3(); camera.getWorldDirection(v); const r = new THREE.Vector3().crossVectors(v, camera.up).normalize(); return { f: [v.x, v.y, v.z], r: [r.x, r.y, r.z] }; }, get satView() { return satPool.filter((e) => e.g.visible).map((e) => [e.g.position.x, e.g.position.y, e.g.position.z, e.g.scale.x]); }, satAt: (id: string, dx = 0) => { const pl = placed.find((q) => q.sat.id === id); if (!pl) return null; const st = stateOf(pl, s.jd, muOf(s.ref)); return { pos: [st.pos[0] + dx, st.pos[1], st.pos[2]], vel: st.vel }; }, s, get auto() { return auto; }, groundAt: (lat: number, lon: number) => ({ flown: heightAt(s.ref as BodyId, lat, lon), drawn: earthLayer?.ground(lat, lon) ?? null }), aimCamera(yaw: number, pitch: number, dist?: number) { camYaw = yaw; camPitch = pitch; if (dist) camDist = dist; }, get scene() { return scene; }, get camera() { return camera; }, get earthLayer() { return earthLayer; }, get bodyLayer() { return bodyLayer; }, get driving() { return driving; }, get driveLock() { return driveLock; }, get throttle() { return throttle; }, stnAt, stn, get sys() { return sys; } };
+      dispose = () => { window.removeEventListener('fly:junoflying', hands); window.removeEventListener('mousedown', armDown); window.removeEventListener('mouseup', armUp); window.removeEventListener('fly:cheat', cheated); window.removeEventListener('fly:target', target1); window.removeEventListener('fly:opsask', opsAsk); window.removeEventListener('keydown', stopAttack); bodyLayer?.dispose(); window.removeEventListener('mousemove', onWheelMove); remember(); window.removeEventListener('pagehide', remember); window.removeEventListener('beforeunload', remember); unPad(); walkOut.dispose(); ops.dispose(); alive = false; hum.dispose(); window.removeEventListener('keydown', wake); window.removeEventListener('pointerdown', wake); fx.dispose(); phys.world?.dispose(); shipModel?.dispose(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); stopLook(); envH?.dispose(); renderer.dispose(); canvas.remove(); act.current = null; };
     })();
     return () => { dead = true; dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -879,6 +1199,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       {warnings.length > 0 && !photo && <Flex position="fixed" top="44px" left="50%" direction="column" align="center" gap={1} pointerEvents="none" zIndex={8} style={{ transform: 'translateX(-50%)' }} data-testid="space-warnings">{warnings.map((w) => <Box key={w.id} px={3} py={1} borderRadius="full" fontSize="xs" fontWeight={700} bg={w.level === 'warning' ? 'rgba(160,30,30,.85)' : 'rgba(150,110,20,.85)'}>{w.text} · {w.action}</Box>)}</Flex>}
       <Box ref={host} position="absolute" inset={0} />
       <ToolWheel open={wheel.open} hover={wheel.hover} held={held} />
+      {ammo && <Box position="fixed" bottom="72px" right="24px" zIndex={40} px={3} py={1} borderRadius="md" bg="rgba(6,14,28,.78)" border="1px solid rgba(150,200,255,.35)" pointerEvents="none"><Text fontWeight={700} fontSize="sm" color="#ffd27a">{ammo}</Text><Text fontSize="10px" color="#9fb8d0">Click fire · R reload · Tab items</Text></Box>}
+      {juno && !juno.landed && !veil && <WeaponBar missiles={opsView?.missiles ?? 0} decoys={opsView?.decoys ?? 0} />}
+      {veil && <Flex position="fixed" inset={0} zIndex={4} align="center" justify="center" bg="#040b14" pointerEvents="none" data-testid="ground-veil"><Text className="holo-text" fontSize="sm">Loading the ground…</Text></Flex>}
       <FlightExtras which={extras} onClose={() => setExtras(null)} onSettings={(st) => { showRef.current = { buildings: st.buildingsOn, imagery: st.imageryOn, hover: st.hoverAssist }; }} />
       {onboard !== ONBOARDING_DONE && !photo && <Box position="fixed" top="76px" left="50%" zIndex={7} px={4} py={2} borderRadius="lg" bg="rgba(8,16,30,.82)" border="1px solid rgba(110,220,255,.3)" fontSize="sm" style={{ transform: 'translateX(-50%)' }} data-testid="onboarding"><Flex gap={3} align="center"><Text>{(isTouch ? ONBOARDING_STEPS_TOUCH : ONBOARDING_STEPS)[onboard]}</Text><Button size="xs" onClick={() => { setOnboard(ONBOARDING_DONE); try { updateSettings({ firstFlightDone: true }); } catch { /* storage */ } }}>Skip</Button></Flex></Box>}
       {compass !== null && <Box position="fixed" top="8px" left="50%" zIndex={8} style={{ transform: 'translateX(-50%)', pointerEvents: 'none' }}><CompassTape heading={compass} /></Box>}
@@ -895,10 +1218,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         <Text>1 radar ping · 2 hail the nearest ship · 3 vent the cabin (puts out fires)</Text><Text>F5/F6/F7 power engines/systems/shields · T/R/Y/U/C attitude holds · F3 profiler · Esc back</Text><Text>Gamepad: {PAD_HELP}</Text><Text>Touch: use the on-screen buttons</Text>
         <Text mt={1} opacity={0.7}>Dock at the station: under 80 m and 3 m/s. Heat above 100% halves your engines.</Text></Box>}
       {H && tele && layoutOn && !opsView?.inHall && <HudRoot layout={hudCfg.layout} ctx={hudCtx} tele={tele} vp={{ w: typeof window === 'undefined' ? 1280 : window.innerWidth, h: typeof window === 'undefined' ? 720 : window.innerHeight }} reduceMotion={false} t={performance.now() / 1000} />}
-      {holo && <HoloMap ship={() => act.current!.holo()} onJump={(id) => quantum.current(id)} onOrbit={(at, r) => act.current?.plan(at, r)} onMarker={(id) => act.current?.setDest(id.startsWith('orbit:') ? 'body:' + id.slice(6) : 'site:' + id)} onClose={() => setHolo(false)} />}
+      {holo && !closeUp && <GameMap ship={() => act.current!.holo()} onJump={(id) => quantum.current(id)} onMarker={(id) => act.current?.setDest(id.startsWith('orbit:') ? 'body:' + id.slice(6) : 'site:' + id)} onDetail={() => setCloseUp(true)} onClose={() => setHolo(false)} />}
+      {holo && closeUp && <HoloMap ship={() => act.current!.holo()} onJump={(id) => quantum.current(id)} onOrbit={(at, r) => act.current?.plan(at, r)} onMarker={(id) => act.current?.setDest(id.startsWith('orbit:') ? 'body:' + id.slice(6) : 'site:' + id)} onClose={() => setHolo(false)} />}
       {juno && !juno.landed && !opsView?.inHall && <Button position="fixed" left="262px" bottom="10px" zIndex={9} size="xs" className="holo-btn" onClick={() => act.current?.standUp()} data-testid="stand-up">{afoot ? 'Sit down (-)' : 'Leave seat (-)'}</Button>}
       {opsView && !holo && <OpsPanel v={opsView} a={act.current!.ops} />}
-      <JunoBar scene="space" state={juno} onJump={(id) => quantum.current(id)} moments={() => act.current?.moments() ?? []} top="56px" />
+      <JunoBar scene="space" state={juno} onOrder={(o) => act.current?.juno(o) ?? 'One moment.'} onJump={(id) => quantum.current(id)} moments={() => act.current?.moments() ?? []} top="176px" />
       {globe && H && !H.landed && !opsView?.inHall && <Box position="fixed" right="8px" bottom="170px" zIndex={8} pointerEvents="none" data-testid="orbit-globe"><OrbitGlobe d={globe} /></Box>}
       {H && !opsView?.inHall && !H.landed && !H.crashed && <Box position="fixed" top="6px" left="50%" zIndex={9} style={{ transform: 'translateX(-50%)' }}><ArcGauges d={{ speed: H.speed, throttle: H.throttle, fuel: H.fuel, heat: H.heat, hull: H.hull, shield: H.shield, warp: H.warp, mode: H.mode }} /></Box>}
       {H && !opsView?.inHall && <>
@@ -983,7 +1307,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         </Flex>
         {qOn && <Box position="absolute" top="30%" left="50%" transform="translateX(-50%)" color="#bff4ff" fontWeight={800} letterSpacing="0.14em" textShadow="0 0 12px #2bd8ff" data-testid="quantum-state">{qOn}</Box>}
         {qMenu && <QuantumMenu onJump={(id) => quantum.current(id)} onClose={() => setQMenu(false)} />}
-        {H.toast && <Box {...glass} position="absolute" top={H.landed || H.crashed ? '64px' : '212px'} left="50%" transform="translateX(-50%)" fontSize="sm" role="status" data-testid="space-toast">{H.toast}</Box>}
+        {H.toast && <Box {...glass} position="absolute" top={H.landed || H.crashed ? '176px' : '232px'} left="50%" transform="translateX(-50%)" fontSize="sm" role="status" data-testid="space-toast">{H.toast}</Box>}
         {(H.landed || H.crashed) && <Box {...glass} position="absolute" top={H.crashed ? '40%' : '96px'} left="50%" transform="translate(-50%,-50%)" textAlign="center" p={H.crashed ? 4 : 2} data-testid="space-result">
           {H.crashed ? <CrashPanel cause={H.crashed} onRestart={() => act.current?.restart()} onRewind={() => act.current?.rewind()} /> : <><Text className="holo-text" fontSize="lg" fontWeight={800}>Touchdown</Text>{H.landed && <Text fontSize="sm">{H.landed}</Text>}
           <Flex gap={2} mt={2} justify="center"><Text fontSize="xs">O to get out, or throttle up to lift off.</Text></Flex></>}
