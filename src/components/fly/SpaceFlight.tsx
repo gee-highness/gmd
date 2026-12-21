@@ -143,6 +143,8 @@ import { blackout, createEntryFx, createEntryRoar, entryIntensity } from '@/lib/
 import { beacon, clampSound, cutoffSound, ignitionSound } from '@/lib/fly/ship/burnFx';
 import { CabinMotion, buffet, properAccel } from '@/lib/fly/ship/motionFx';
 import { arrivalSound, createFlash, createStreaks, jumpEnvelope, quantumSound } from '@/lib/fly/ship/quantumFx';
+import { ClipDirector } from '@/lib/fly/clips/director';
+import ClipStudio from './ClipStudio';
 import { hazeDensity, hazeOnly } from '@/lib/fly/space/haze';
 import { camPrefs, createChase, setFixedCamera } from '@/lib/fly/camera/follow';
 import { geodeticToEcef, rad } from '@/lib/fly/earth/geo';
@@ -182,7 +184,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
   const offlineRef = useRef(false);
   const [extras, setExtras] = useState<'log' | 'assists' | null>(null), showRef = useRef({ buildings: true, imagery: true, hover: true }); /* the logbook and the assists panel; what they switch */
   const [onboard, setOnboard] = useState<number>(() => { try { return loadPrefs().firstFlightDone ? ONBOARDING_DONE : 0; } catch { return ONBOARDING_DONE; } }), onboardShown = useRef<number | null>(null), viewSwitched = useRef(false), onboardRef = useRef(onboard); onboardRef.current = onboard;
-  const [photo, setPhoto] = useState(false), [photoFov, setPhotoFov] = useState(0), photoRef = useRef({ on: false, fov: 0 }); photoRef.current = { on: photo, fov: photoFov }; /* photo mode: no HUD, your own field of view */
+  const cdRef = useRef<ClipDirector | null>(null); if (!cdRef.current) cdRef.current = new ClipDirector(); const [studio, setStudio] = useState(false); const [photo, setPhoto] = useState(false), [photoFov, setPhotoFov] = useState(0), photoRef = useRef({ on: false, fov: 0 }); photoRef.current = { on: photo, fov: photoFov }; /* photo mode: no HUD, your own field of view */
   const [minimapOn, setMinimapOn] = useState(() => { try { return loadFlightSettings().minimapOn; } catch { return false; } }), [where, setWhere] = useState<{ lat: number; lon: number; agl: number } | null>(null), trailRef = useRef<[number, number][]>([]);
   const [coords, setCoords] = useState(''), [coordError, setCoordError] = useState('');
   const [wheel, setWheel] = useState({ open: false, hover: -1 }), [ammo, setAmmo] = useState(''), [held, setHeld] = useState<HeldId>('hands'), heldRef = useRef<HeldId>('hands'); heldRef.current = held; /* the item wheel (on foot) and what is in your hand */
@@ -222,14 +224,15 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 1e9);
       const haze = new THREE.FogExp2(0x000000, 0); scene.fog = haze; let hazeAt = 0; /* from the start, so no material is rebuilt later */
       let envH: { dispose(): void } | null = null; void setupLook(THREE, renderer, scene, { intensity: 0.25, exposure: 1.1 }).then((h) => { if (alive) envH = h; else h.dispose(); });
-      const fit = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
+      const cd = cdRef.current!; let clipDriven = false, clipJp: { phase: 'spool' | 'jump'; t: number; d: number } | null = null; /* the clip editor (F4 panel, F10 record): src/lib/fly/clips */
+      const fit = () => { if (cd.sizeApplied) return; const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
       fit(); const ro = new ResizeObserver(fit); ro.observe(el); const gone = () => { if (!dead) return false; alive = false; try { ro.disconnect(); renderer.dispose(); canvas.remove(); } catch { /* already gone */ } return true; }; /* unmounted during the sliced set-up: free what exists so far */
       for (const ms of [800, 3500, 9000]) window.setTimeout(() => { try { void (renderer as unknown as { compileAsync?: (s: unknown, c: unknown) => Promise<unknown> }).compileAsync?.(scene, camera)?.catch?.(() => {}); } catch { /* not supported */ } }, ms); // shaders are built while it loads, not on first sight
 
 
       // ── state ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
       let shipId = 'kestrel', crewP = crewPerks([]); try { const g0 = loadGame(); shipId = g0.hangar.selected; crewP = crewPerks(g0.crew ?? []); } catch { /* default ship */ }
-      const TORCH_SHIP = deepSpaceShip(shipId), ship = { ...TORCH_SHIP };
+      cd.shipId = shipId; try { cd.load(localStorage); } catch { /* no storage */ } const TORCH_SHIP = deepSpaceShip(shipId), ship = { ...TORCH_SHIP };
       await loadRealMap('Earth'); if (dead) return; /* the Earth's picture first: the ground heights come from it, so nothing is placed on a flat Earth and then moved */
       const fromEarth = takeHandoff('space'), startH = takeHandoff('start'), fromGround = takeHandoff('ground');
       let jumpFromEarth = fromEarth?.jump ?? '';
@@ -401,6 +404,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         const t = e.target as HTMLElement | null; if (e.key === 'Escape') giveBack(); if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
         if ((e.ctrlKey || e.metaKey) && e.key.length === 1) return; // browser shortcuts (Ctrl+R, Ctrl+Shift+R...) are not game keys: Ctrl+Shift+R must only refresh the page
         let k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === '<') k = ','; else if (k === '>') k = '.'; /* the shifted warp keys */
+        if (e.type === 'keydown' && !e.repeat && (k === 'F10' || k === 'F4')) { e.preventDefault(); if (k === 'F4') { setStudio((o) => !o); return; } if (cd.state === 'recording') { cd.stopRecording(localStorage); say(cd.note); } else if (cd.startRecording()) say('Recording: press F10 to stop'); else say('Finish or stop the clip first'); return; }
         if (e.type === 'keydown' && !e.repeat && (k === '{' || k === '}')) { s.jd += k === '{' ? -0.25 : 0.25; say(`Time ${k === '{' ? '−' : '+'}6 h`); return; } /* time of day, as in the Earth scene */
         if (e.type === 'keydown' && !e.repeat && photoRef.current.on && (k === 'Escape' || k === 'p')) { setPhoto(false); setPhotoFov(0); return; }
         if (e.type === 'keydown' && !e.repeat && k === 'p' && !(nd && !ndExec) && !lifeOn() && walkOut.mode === 'none') { setPhoto(true); setPhotoFov(0); say('Photo mode: P or Esc to leave'); return; }
@@ -892,6 +896,11 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         raf = requestAnimationFrame(loop); const dtR = Math.min(0.1, (tms - last) / 1000), dtUi = Math.min(0.5, (tms - last) / 1000); /* dtUi: real seconds, for holds and spool-ups that must not stretch when frames are slow */ last = tms; if (!alive || pausedRef.current) return;
         if (nextRatio) { renderer.setPixelRatio(nextRatio); nextRatio = 0; }
         paintTextures(tms, s.ref);
+        const drv = cd.frame(dtR);
+        if (cd.wantSize && !cd.sizeApplied) { renderer.setPixelRatio(1); renderer.setSize(cd.wantSize.w, cd.wantSize.h, false); camera.aspect = cd.wantSize.w / cd.wantSize.h; camera.updateProjectionMatrix(); cd.sizeApplied = true; } else if (cd.restoreSize) { cd.restoreSize = false; cd.sizeApplied = false; renderer.setPixelRatio(gfx(window.devicePixelRatio || 1).pr); fit(); }
+        clipDriven = !!drv;
+        if (drv) { /* a clip plays or exports: the recording sets where the ship is and how it points */ const a = drv.sample; s.ref = a.ref as typeof s.ref; s.pos = [a.pos[0], a.pos[1], a.pos[2]]; s.vel = [a.vel[0], a.vel[1], a.vel[2]]; s.jd = a.jd; s.landed = a.landed ? { ...a.landed } : null; att.set(a.att[0], a.att[1], a.att[2], a.att[3]); throttle = a.th; jump = null; depart = null; crashed = null; exploded = false; shipGroup.visible = true; auto = false; landAssist = false; matchOn = false; warpI = 0; clipJp = a.jp ?? null; }
+        else if (cd.state === 'recording' && !crashed && walkOut.mode === 'none' && !lifeOn()) cd.record(tms / 1000, () => ({ ref: s.ref, pos: [s.pos[0], s.pos[1], s.pos[2]], vel: [s.vel[0], s.vel[1], s.vel[2]], jd: s.jd, att: [att.x, att.y, att.z, att.w], th: throttle, landed: s.landed ? { ...s.landed } : null, jp: jump && (jump.phase === 'spool' || jump.phase === 'jump') ? { phase: jump.phase, t: jump.t, d: jump.duration } : null }));
         if (jumpFromEarth) { const id = jumpFromEarth; jumpFromEarth = ''; quantum.current(id); }
         if (keys.has('b') && !bDone) { bHeld += dtUi; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
         spool = mode === 'NAV' ? Math.min(1, spool + dtUi / 2.5) : Math.max(0, spool - dtUi / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
@@ -972,7 +981,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (!jump && settleT > 0) { /* out of the drive: the ship turns, thruster by thruster, from the way it was flying to the way it is now moving (any flight key takes over) */
           settleT -= dtR; if (keys.size || crashed || s.landed || walkOut.mode !== 'none' || norm(s.vel) < 1) settleT = 0; else turnTo(aim(unit(s.vel)), dtR, 0.5, 0.4);
         }
-        if (jump) {
+        if (clipDriven) { /* a clip is playing: the recording moves the ship */ } else if (jump) {
           const j = jump, was = j.phase, done = stepJump(j, s, dtR);
           if (j.phase === 'jump' && was !== 'jump') contacts = []; /* the drive leaves everyone behind */
           if (was === 'jump' && (done || j.phase === 'approach')) { arrivedT = 0; arrivalSound(heard.audioMuted ? 0 : heard.audioVolume); } /* dropping out of the drive: flash, thump, the view snaps in */
@@ -1139,6 +1148,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         }
         /* a camera that follows: late into turns, level through banks, back and wide at speed, behind you again when the mouse rests */
         const followed = chase.update(dtR, att, s.ref === 'Sun' ? null : new THREE.Vector3(...C(unit(s.pos))), sf && sf.alt < 30_000 ? 0.75 : 0, sf ? sf.speed : 0, { yaw: camYaw, pitch: camPitch }); camYaw = followed.yaw; camPitch = followed.pitch;
+        const vj: { phase: string; t: number; duration: number } | null = jump ?? (clipJp ? { phase: clipJp.phase, t: clipJp.t, duration: clipJp.d } : null); /* the drive as the picture sees it: live, or from a recording */
+        if (drv?.cam) { followed.yaw = camYaw = drv.cam.yaw; followed.pitch = camPitch = drv.cam.pitch; followed.dist = (drv.cam.dist * 46) / Math.max(1, camDist); } cd.live = { t: 0, yaw: camYaw, pitch: camPitch, dist: (camDist * followed.dist) / 46, fov: 0 };
         const back = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).multiplyScalar(camDist * followed.dist).applyQuaternion(followed.q);
         const seated = seatView && !!shipModel && walkOut.mode === 'none';
         shipModel?.setFirstPerson(seated, 1 / lampLevel(tms / 1000, hurtLevel(sys.engineDamage, sys.hull))); if (seated) plume.visible = false;
@@ -1150,8 +1161,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           camera.position.set(base.x + cabinAt.x, base.y + cabinSpec.eye, base.z + cabinAt.z).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI + yaw, 0, 'YXZ'))); }
         else if (seated) { camera.position.set(...shipModel!.eye).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI - look.lookYaw, 0, 'YXZ'))); }
         else { camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(followed.q); camera.lookAt(0, 0, 0); }
-        arrivedT += dtR; const env = jumpEnvelope(jump ? (jump.phase === 'spool' ? 'spool' : jump.phase === 'jump' ? 'jump' : 'none') : arrivedT < 3 ? 'arrived' : 'none', jump ? jump.t : arrivedT, jump?.duration ?? 0); jumpFlash.set(env.flash, jump?.phase === 'jump' || arrivedT < 3 ? 0xcfeaff : 0x9fe8ff);
-        const fovWant = env.fov + (photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 76 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov) + (seated && !jump && !photoRef.current.on ? streakS * 26 + engines.main * 5 : 0); /* the view stretches with speed and the kick of the engines */
+        arrivedT += dtR; const env = jumpEnvelope(vj ? (vj.phase === 'spool' ? 'spool' : vj.phase === 'jump' ? 'jump' : 'none') : arrivedT < 3 ? 'arrived' : 'none', vj ? vj.t : arrivedT, vj?.duration ?? 0); jumpFlash.set(env.flash, vj?.phase === 'jump' || arrivedT < 3 ? 0xcfeaff : 0x9fe8ff);
+        const fovWant = env.fov + (drv?.cam && drv.cam.fov > 0 ? drv.cam.fov : photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : vj?.phase === 'jump' ? 76 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov) + (seated && !jump && !photoRef.current.on ? streakS * 26 + engines.main * 5 : 0); /* the view stretches with speed and the kick of the engines */
         { const wx = s.ref === 'Earth' && !s.landed && !jump ? earthLayer?.weather : null, swx = wx ? surfaceOf(s) : null; /* the wind shoves a ship that is flying low */
           if (wx && swx && swx.agl < 8000 && swx.agl > 3) { const up = unit(s.pos), M = bodyFrame('Earth', s.jd), pole: V3 = [M[2]!, M[5]!, M[8]!], east = unit([pole[1] * up[2] - pole[2] * up[1], pole[2] * up[0] - pole[0] * up[2], pole[0] * up[1] - pole[1] * up[0]] as V3), north: V3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]], k = windAtHeight(swx.agl), [ae, an] = windAccel(airDensity(bodyById('Earth'), Math.max(0, swx.alt)), [wx.wind[0] * k, wx.wind[1] * k], shipMass(s.ship), 40 * (1 + (rship.size ?? 1) * 0.6), gustAt(tms / 1000) * Math.min(1, (wx.rain + wx.snow + wx.fog) + (wx.kind === 'storm' ? 1 : 0)));
             s.vel = [s.vel[0] + (east[0] * ae + north[0] * an) * dtR, s.vel[1] + (east[1] * ae + north[1] * an) * dtR, s.vel[2] + (east[2] * ae + north[2] * an) * dtR]; } }
@@ -1183,7 +1194,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         { const foot = lifeOn() || walkOut.mode !== 'none', h = heldRef.current; if (hand || (foot && (h === 'torch' || h === 'lantern'))) { const hl = ensureHand(); if (foot && h === 'torch') { hl.intensity = 260; hl.angle = 0.42; hl.penumbra = 0.55; hl.distance = 90; } else if (foot && h === 'lantern') { hl.intensity = 34; hl.angle = 1.35; hl.penumbra = 1; hl.distance = 40; } else hl.intensity = 0; } const on = shipLightsOn && !exploded; for (const l of lampSpots) l.intensity = on ? (l.userData.full as number) : 0; for (const g of lampGlow) g.visible = on && shipGroup.visible; }
         stars.position.set(0, 0, 0); (stars.geometry as import('three').BufferGeometry).boundingSphere = null; stars.position.copy(camera.position);
         const vRel = s.landed || s.ref === 'Sun' ? 0 : sf ? sf.speed : norm(s.vel), low = s.landed ? 0 : sf && sf.agl < 30_000 ? Math.min(0.55, Math.max(0, vRel - 80) / 1800) : Math.min(0.35, Math.max(0, vRel - 120) / 2500); /* speed you can see: streaks rush past from about 80 m/s in the air and 120 m/s up in space */
-        { const goal = jump?.phase === 'jump' ? Math.min(1, Math.min(jump.t, jump.duration - jump.t) / 0.8) : jump?.phase === 'spool' ? 0.08 * jump.t / SPOOL_S : low; /* the streaks ease in fast and die away slowly, so dropping out reads as slowing down, not a cut */ streakS += (goal - streakS) * (1 - Math.exp(-dtR * (goal > streakS ? 6 : 1.8))); if (jump || streakS < 0.05) streakDir.set(...C(unit(norm(s.vel) > 1 ? s.vel : toEcl(nose())))); streaks.update(dtR, camera.position, streakDir, streakS); }
+        { const goal = vj?.phase === 'jump' ? Math.min(1, Math.min(vj.t, vj.duration - vj.t) / 0.8) : vj?.phase === 'spool' ? 0.08 * vj.t / SPOOL_S : low; /* the streaks ease in fast and die away slowly, so dropping out reads as slowing down, not a cut */ streakS += (goal - streakS) * (1 - Math.exp(-dtR * (goal > streakS ? 6 : 1.8))); if (jump || streakS < 0.05) streakDir.set(...C(unit(norm(s.vel) > 1 ? s.vel : toEcl(nose())))); streaks.update(dtR, camera.position, streakDir, streakS); }
         { /* every other landable world: the same tiles as the Earth, built while still far up, one world at a time (the geodesy is shared) */
           const want = s.ref !== 'Sun' && s.ref !== 'Earth' && !!sf && !!refB && refB.landable && sf.agl < refB.radiusKm * 1000 * 0.25 ? (s.ref as BodyId) : null;
           if (bodyLayer && bodyLayer.id !== want && !(s.ref === bodyLayer.id)) { scene.remove(bodyLayer.root); bodyLayer.dispose(); bodyLayer = null; }
@@ -1235,6 +1246,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           }
         }
         boomAge += dtR; { const ts = boomAge < 8 ? 0.06 + 0.94 * Math.pow(boomAge / 8, 2) : 1; fx.update(dtR * ts, s.pos, (v) => C(v)); } renderer.render(scene, camera);
+        if (cd.state === 'exporting') { const st = earthLayer?.stats; cd.afterRender(renderer.domElement, s.ref !== 'Earth' || !st || st.displayed === 0 || (st.loading === 0 && st.queued === 0)); }
         /* the loading screen stays until the ground you stand on has drawn (the Earth's tiles take a while to arrive), with a ceiling so a failed load never traps you behind it */
         if (!readySent && ++drawn >= 3 && drawn % 6 === 3) { const st = loadState(), now = performance.now(); if (st.pct > loadBest) { loadBest = st.pct; loadMoved = now; } window.dispatchEvent(new CustomEvent('fly:loading', { detail: { pct: loadBest, step: st.step } })); /* never trapped behind the screen: a part that stops moving, or a very slow machine, lets you in */ if (st.pct >= 100 || (now - loadMoved > 60_000 && now - flightT0 > 90_000) || now - flightT0 > 300_000) { readySent = true; window.dispatchEvent(new CustomEvent('fly:worldReady')); } }
         if (tms - savedAt > 2000) { savedAt = tms; remember(); }
@@ -1294,6 +1306,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       {warnings.length > 0 && !photo && <Flex position="fixed" top="44px" left="50%" direction="column" align="center" gap={1} pointerEvents="none" zIndex={8} style={{ transform: 'translateX(-50%)' }} data-testid="space-warnings">{warnings.map((w) => <Box key={w.id} px={3} py={1} borderRadius="full" fontSize="xs" fontWeight={700} bg={w.level === 'warning' ? 'rgba(160,30,30,.85)' : 'rgba(150,110,20,.85)'}>{w.text} · {w.action}</Box>)}</Flex>}
       <Box ref={host} position="absolute" inset={0} />
       {!photo && <CyberFx reducedMotion={isRelaxed()} />}
+      <ClipStudio dir={cdRef.current!} open={studio} onClose={() => setStudio(false)} canvas={() => host.current?.querySelector('canvas') ?? null} onUi={(h) => setPhoto(h)} />
       <ToolWheel open={wheel.open} hover={wheel.hover} held={held} />
       {ammo && <Box position="fixed" bottom="72px" right="24px" zIndex={40} px={3} py={1} borderRadius="md" bg="rgba(6,14,28,.78)" border="1px solid rgba(150,200,255,.35)" pointerEvents="none"><Text fontWeight={700} fontSize="sm" color="#ffd27a">{ammo}</Text><Text fontSize="10px" color="#9fb8d0">Click fire · R reload · Tab items</Text></Box>}
       {juno && !juno.landed && !veil && <WeaponBar missiles={opsView?.missiles ?? 0} decoys={opsView?.decoys ?? 0} />}
