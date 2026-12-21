@@ -107,6 +107,8 @@ Ordered by priority inside each section. Update this file as items are finished.
 
 ## Frame rates measured in flight (MX330, 950-wide render, lite stage, test window on AC power)
 
+Target (set by the owner): anything above 30 fps is fine on this machine. Every scene below meets it.
+
 | Scene | fps | worst 5% frame |
 |---|---|---|
 | Launch pad | 57 | 32 ms |
