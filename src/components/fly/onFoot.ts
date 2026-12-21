@@ -82,8 +82,10 @@ export function createLife(d: LifeDeps) {
 	};
 
 	async function buildVault(lat: number, lon: number, headingDeg: number) {
+		const t0 = typeof performance !== 'undefined' ? performance.now() : 0; /* the build time is logged, so a hitch near a hub can be measured instead of guessed */
 		const holder = new THREE.Group(); holder.name = 'vault'; holder.visible = false; scene.add(holder);
 		const base = await buildBase(THREE, holder as unknown as T.Scene, ship, { shipZ: SHIP_SPOT.z, shipYaw: 0, shipLength: shipLen });
+		if (typeof performance !== 'undefined') console.info(`Launch Hall built in ${Math.round(performance.now() - t0)} ms`);
 		if (disposed) { base.dispose(); scene.remove(holder); return; }
 		const b = enuBasis(lat, lon), turn = ((180 - headingDeg) * Math.PI) / 180;
 		const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(...b.east), new THREE.Vector3(...b.up), new THREE.Vector3(...b.north).negate());
