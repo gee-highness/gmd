@@ -2,6 +2,8 @@
 const nextConfig = {
   // The installed desktop copy builds into its own folder so it never collides with `next dev` (scripts/fly-desktop-build.ps1).
   distDir: process.env.FLY_DIST || '.next',
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  env: { NEXT_PUBLIC_FLY_VERSION: require('./package.json').version }, // shown on the title screen and compared with the newest GitHub release
   reactStrictMode: true, // Recommended for Next.js 15
   images: {
     remotePatterns: [
