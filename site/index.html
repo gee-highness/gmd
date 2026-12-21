@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>2185: download</title>
+<style>body{margin:0;background:#07090d;color:#e8eef7;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}main{max-width:640px;padding:32px}h1{font-size:64px;margin:0;letter-spacing:.1em}p{color:#9fb0c6}a.b{display:inline-block;margin:8px;padding:12px 22px;border:1px solid #ffb454;color:#ffb454;text-decoration:none;border-radius:6px}a.b:hover{background:#ffb454;color:#000}</style></head>
+<body><main><h1>2185</h1><p>First person. Real scale. Offline. Launch from twelve cities, fly to Pluto, walk the Moon.</p>
+<p id="v">Looking for the latest release…</p>
+<div><a class="b" href="https://github.com/gee-highness/gmd/releases/latest">Download (Windows, macOS, Linux)</a></div>
+<p>Unzip, then run <code>2185.cmd</code> (Windows) or <code>play.sh</code> (macOS, Linux). It needs Chrome, Edge or Firefox.</p></main>
+<script>fetch('https://api.github.com/repos/gee-highness/gmd/releases/latest').then(r=>r.ok?r.json():null).then(j=>{if(j)document.getElementById('v').textContent='Latest: '+j.tag_name}).catch(()=>{})</script></body></html>

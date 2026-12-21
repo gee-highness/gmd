@@ -28,7 +28,13 @@ export function buildHallShell(THREE: Three): HallShell {
 
 	// the four walls. The north wall leaves the gantry opening where the public wing joins the hall.
 	box(x1 - x0, H, W, wallM, cx, H / 2, z1 + W / 2); // south
-	box(W, H, depth + W, wallM, x0 - W / 2, H / 2, z0 + depth / 2); box(W, H, depth + W, wallM, x1 + W / 2, H / 2, z0 + depth / 2); // west, east
+	// west and east walls are glass above a low solid band, so the city and the sky round the hall show from the pad (steel posts every 12.5 m)
+	const glassM = new THREE.MeshPhysicalMaterial({ color: 0xa8d8ff, transparent: true, opacity: 0.14, roughness: 0.04, metalness: 0, side: THREE.DoubleSide, depthWrite: false }); own.push(glassM);
+	for (const wx of [x0 - W / 2, x1 + W / 2]) {
+		const zc = z0 + depth / 2; box(W, 5, depth + W, wallM, wx, 2.5, zc); box(W, H - 5, depth + W, glassM, wx, 5 + (H - 5) / 2, zc, 6);
+		for (let z = z0; z <= z1 + 0.1; z += 12.5) box(W + 0.4, H - 5, 0.5, trimM, wx, 5 + (H - 5) / 2, z, 2);
+		for (const y of [5, 24, 42, H - 0.6]) box(W + 0.4, 0.7, depth + W, trimM, wx, y, zc, 4);
+	}
 	const gap = GANTRY_HALF + 0.4, nz = z0 - W / 2;
 	box(-gap - x0, H, W, wallM, (x0 - gap) / 2, H / 2, nz); box(x1 - gap, H, W, wallM, (x1 + gap) / 2, H / 2, nz);
 	box(gap * 2, H - 9, W, wallM, 0, 9 + (H - 9) / 2, nz); // above the gantry opening
