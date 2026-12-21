@@ -149,6 +149,7 @@ import { geodeticToEcef, rad } from '@/lib/fly/earth/geo';
 import QuantumMenu from './QuantumMenu';
 import { jdFromUnixMs } from '@/lib/astro/julian';
 import { takeVaultStart } from '@/lib/fly/base/walker';
+import { nearestHub } from '@/lib/fly/earth/hubs';
 import Terminal from './Terminal';
 import type { LifeView } from './onFoot';
 
@@ -353,7 +354,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let warned = false;
       let flat: { lat: number; lon: number } | null = null, stripAt = 0, stripSlope = 0; const dust = new Dust(), dustFloor = new THREE.Group(); dustFloor.add(dust.points); dustFloor.visible = false; scene.add(dustFloor); const ring = createTouchRing(THREE); scene.add(ring.mesh);
       let bodyLayer: import('@/lib/fly/space/bodyLayer').BodyLayer | null = null, bodyLayerLoading = false; /* the same tile pipeline for every other landable world */
-      let earthLayer: import('@/lib/fly/space/earthLayer').EarthLayer | null = null, earthLayerLoading = false, vaultPending = !resumed && !legacyEarth && (takeVaultStart() || params.get('start') === 'vault'), lifeStarted = false, noteTimer = 0;
+      let earthLayer: import('@/lib/fly/space/earthLayer').EarthLayer | null = null, earthLayerLoading = false, vaultPending = !resumed && !legacyEarth && (takeVaultStart() || params.get('start') === 'vault'), lifeStarted = false, noteTimer = 0, hallHub = '', hubWasLanded = !!s.landed; const hubHeading = (laRad: number, loRad: number) => { const n = nearestHub(laRad * 180 / Math.PI, loRad * 180 / Math.PI); return n.km < 3 ? n.hub.heading : 0; };
       const walkKeys = new Set<string>(); /* held while walking outside: its own set, so your legs never work the ship's controls */
       const lifeOn = () => !!earthLayer?.life && earthLayer.life.stage !== 'fly'; const lifeKeys = new Set<string>(); /* the keys held while the life has the stage: kept apart so the ship never feels them */
       let patchN = 101; /* grid size of the ground patch: five levels by height, full detail near the ground and whenever you walk on it */
@@ -1209,11 +1210,17 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
                   if (vn < 0) { s.vel = [s.vel[0] - nI[0] * vn * 1.25, s.vel[1] - nI[1] * vn * 1.25, s.vel[2] - nI[2] * vn * 1.25]; if (-vn >= 14) onEvents([{ type: 'crash', speed: -vn, cause: 'ground' }]); else if (-vn >= 3) onEvents([{ type: 'bounce', speed: -vn, damage: Math.min(0.5, 0.01 * -vn), why: hit.roof ? 'roof strike' : 'building strike' }]); }
                 }
               }
-              if (vaultPending && lifeStarted && earthLayer.life && earthLayer.stats.underfootReady && s.landed) { vaultPending = false; earthLayer.life.startInVault(s.landed.lat, s.landed.lon, 0); lifeKeys.clear(); throttle = 0; } /* back home by jump: into the hall */
+              { /* every launch hub has the Launch Hall: it streams in as you come near, and a landing beside one takes you into it (a saved game that resumes parked is left alone: only a fresh touchdown counts) */
+                const nh = sf && s.ref === 'Earth' ? nearestHub(sf.lat, sf.lon) : null;
+                if (nh && nh.km < 10 && hallHub !== nh.hub.id && !vaultPending && (!earthLayer.life || earthLayer.life.stage === 'fly')) { hallHub = nh.hub.id; const hubLife = earthLayer.life ?? earthLayer.startLife({ shipId: loadGame().hangar.selected ?? 'kestrel', onView: (v) => setLifeView(v), onScreen: (tab) => setPanel(tab), say: (tx) => { setLifeNote(tx); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } }); lifeAct.current = () => hubLife.interact(earthLayer!.localCam); lifeStarted = true; hubLife.setHome(nh.hub.lat, nh.hub.lon, nh.hub.heading); }
+                if (s.landed && !hubWasLanded && nh && nh.km < 1.5 && !vaultPending) vaultPending = true;
+                hubWasLanded = !!s.landed;
+              }
+              if (vaultPending && lifeStarted && earthLayer.life && earthLayer.stats.underfootReady && s.landed) { vaultPending = false; earthLayer.life.startInVault(s.landed.lat, s.landed.lon, hubHeading(s.landed.lat, s.landed.lon)); lifeKeys.clear(); throttle = 0; } /* back home by jump: into the hall */
               if (vaultPending && !lifeStarted && earthLayer.stats.underfootReady && s.landed) {
                 vaultPending = false; lifeStarted = true;
                 const life = earthLayer.startLife({ shipId: loadGame().hangar.selected ?? 'kestrel', onView: (v) => setLifeView(v), onScreen: (tab) => setPanel(tab), say: (t) => { setLifeNote(t); window.clearTimeout(noteTimer); noteTimer = window.setTimeout(() => setLifeNote(''), 4000); } });
-                lifeAct.current = () => life.interact(earthLayer!.localCam); life.startInVault(s.landed.lat, s.landed.lon, 0); lifeKeys.clear(); throttle = 0;
+                lifeAct.current = () => life.interact(earthLayer!.localCam); life.startInVault(s.landed.lat, s.landed.lon, hubHeading(s.landed.lat, s.landed.lon)); lifeKeys.clear(); throttle = 0;
               }
               if (earthLayer.life && earthLayer.life.stage !== 'fly') {
                 const h = (...ks: string[]) => (ks.some((x) => lifeKeys.has(x)) ? 1 : 0);
