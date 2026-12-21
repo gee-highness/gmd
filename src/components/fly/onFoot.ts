@@ -13,7 +13,7 @@ import { gameLength } from '@/lib/fly/ship/flightModel';
 import { rosterById } from '@/lib/fly/ships/roster';
 import { buildBase, type BaseScene } from './baseScene';
 import { FLOOR_Y, LIFT_SCALE } from './elevator';
-import { RAIL_MARGIN, callShip as hangarCall, newHangar, onPad, padLocked, padState, roofClearToLaunch, stepHangar, type Hangar } from '@/lib/fly/base/hangar';
+import { RAIL_MARGIN, callShip as hangarCall, newHangar, onPad, padLocked, padState, roofClearToLaunch, stepHangar, stowShip, type Hangar } from '@/lib/fly/base/hangar';
 import { createSoundscape } from '@/lib/fly/fx/soundscape';
 import { createPlayerBody } from '@/lib/fly/npc/body';
 import { createLag } from '@/lib/fly/camera/follow';
@@ -39,7 +39,7 @@ export function createLife(d: LifeDeps) {
 	let lastShip: T.Vector3 | null = null, dir = 1; const lt = () => (dir > 0 ? liftT : LIFT_SECONDS - liftT);
 	let stage: Stage = 'fly', walker: Walker = newWalker(), liftT = 0, blend = 1, prompt = '', ready = true, frozen = false, stopSiren: (() => void) | null = null, disposed = false;
 	/* the Launch Hall's pad and roof: the ship waits in storage until you call it (docs/fly/36) */
-	let hangar: Hangar = newHangar(); let outerIris = 0;
+	let hangar: Hangar = newHangar();
 	// work lights for the ride up: the shaft is otherwise unlit until the hatch lets daylight down
 	const fill = new THREE.HemisphereLight(0xcfe0ff, 0x6a5440, 0); scene.add(fill);
 	let apron: { lat: number; lon: number; h: number } | null = null;
@@ -59,7 +59,9 @@ export function createLife(d: LifeDeps) {
 	const groundAt = (lat: number, lon: number, feet: number) => Math.max(api.terrain.height(lat, lon) ?? -Infinity, d.solids.roofAt(lat, lon, feet + 0.6) ?? -Infinity);
 	const degrees = (v: number) => (v * 180) / Math.PI;
 	const setPrompt = (p: string) => { if (p !== prompt) { prompt = p; view(); } };
-	const setStage = (s: Stage) => { stage = s; prompt = ''; view(); };
+	/* the ship you landed on the pad, out of it: once you are off the elevator it goes down to storage and the roof closes */
+	let stowing = false, shipStowed = false, outerIris = 0; const qInv = new THREE.Quaternion();
+	const setStage = (s: Stage) => { stage = s; prompt = ''; if (s === 'fly') shipStowed = false; view(); };
 	const callTheShip = () => { const r = hangarCall(hangar, walker); hangar = r.h; d.say(r.say); if (r.h.call === 'rising') { stopSiren?.(); stopSiren = sound.alarm(); sound.hatch(); } };
 	/** nobody walks onto the pad while it moves */
 	const lockedPad = (mv: typeof vaultMove) => (x: number, z: number, dx: number, dz: number): [number, number] => { const r = mv(x, z, dx, dz); return padLocked(hangar) && onPad(r[0], r[1], RAIL_MARGIN) && !onPad(x, z, RAIL_MARGIN) ? [x, z] : r; };
@@ -159,6 +161,7 @@ export function createLife(d: LifeDeps) {
 		/** Ask for the ship from the hall (the console, or Wren): it rises on the pad. False when you are not in the hall. */
 		/** the hall's holder while it is drawn (the Earth layer cuts the lift shaft out of the ground under it) */
 		get hall(): T.Group | null { return vault && vault.holder.visible ? vault.holder : null; },
+		get shipStowed(): boolean { return shipStowed; },
 		callShip(): boolean { if (stage !== 'vault') return false; callTheShip(); return true; },
 		/** Another ship was picked at the Vault's fleet screen: swap it on the lift. */
 		setShip(id: string) {
@@ -199,6 +202,11 @@ export function createLife(d: LifeDeps) {
 		update(dt: number, t: number, input: WalkInput, cam: T.PerspectiveCamera, shipEcef: T.Vector3, shipLocal: T.Vector3, shipQ: T.Quaternion, kestrel: T.Object3D): boolean {
 			place(); lastShip = shipEcef;
 			{ const was = hangar.call; hangar = stepHangar(hangar, dt); if (was === 'rising' && hangar.call === 'ready') { stopSiren?.(); stopSiren = null; sound.clunk(); d.say('Your ship is up. Climb aboard.'); } }
+			if (stage === 'surface' && vault && !stowing && !shipStowed) { /* off the elevator: send the ship down */
+				tmp.copy(shipLocal).sub(vault.holder.position).applyQuaternion(qInv.copy(vault.holder.quaternion).invert());
+				if (onPad(tmp.x, tmp.z, -4) && Math.hypot(walker.x, walker.z) > shipLen * 0.6 + 14) { stowing = true; shipStowed = true; hangar = stowShip({ call: 'ready', t: 0, iris: 1 }); stopSiren?.(); stopSiren = sound.alarm(); sound.hatch(); d.say('Stand clear: your ship is going down to storage'); }
+			}
+			if (stowing && hangar.call === 'stored') { stowing = false; stopSiren?.(); stopSiren = null; sound.clunk(); walker = newWalker(WAKE.x, WAKE.z, WAKE.yaw); hangar = newHangar(); ready = true; setStage('vault'); d.say('Ship stored. Back in the hall'); }
 			fill.intensity = stage === 'lift' ? 2.4 * (1 - 0.6 * liftAt(lt()).lift) : 0;
 			fill.position.copy(cam.up);
 			sound.ambience(stage === 'fly' ? 'seat' : stage, stage === 'lift' ? liftAt(lt()).lift : 0);
@@ -212,16 +220,16 @@ export function createLife(d: LifeDeps) {
 			}
 			if (!third || (stage !== 'vault' && stage !== 'surface')) body.hide();
 			const seated = stage === 'fly' || stage === 'surface';
-			kestrel.visible = seated && kestrel.visible;
+			kestrel.visible = seated && kestrel.visible; if (shipStowed) kestrel.visible = false;
 			if (vault) {
 				const near = vault.holder.position.distanceToSquared(shipLocal) < 8000 ** 2; /* the building stands there to be seen from the air, not only once you are out */
 				vault.holder.visible = near;
-				{ /* a ship coming in to land on the pad: the roof opens for it */ const dh = vault.holder.position.distanceTo(shipLocal), want = stage === 'fly' && dh < 900 ? 1 : 0; outerIris += Math.max(-dt / 6, Math.min(dt / 6, want - outerIris)); }
-				const parked = stage === 'vault' ? hangar.call !== 'stored' : stage === 'lift';
+				{ /* a ship coming in to land on the pad: the roof opens for it */ const dh = vault.holder.position.distanceTo(shipLocal), want = (stage === 'fly' && dh < 900) || (stage === 'surface' && !stowing && !shipStowed && dh < 400) ? 1 : 0; outerIris += Math.max(-dt / 6, Math.min(dt / 6, want - outerIris)); }
+				const parked = stage === 'vault' ? hangar.call !== 'stored' : stage === 'lift' || stowing;
 				vault.base.ship.root.visible = parked;
 				if (near) {
-					const l = stage === 'vault' ? padState(hangar) : stage === 'lift' ? liftAt(lt()) : { lift: hangar.call === 'ready' ? 1 : 0, hatch: hangar.call === 'ready' ? 1 : 0 };
-					vault.base.hall.setIris(stage === 'lift' ? Math.min(1, l.lift * 2.5) : Math.max(hangar.iris, stage === 'fly' ? outerIris : 0));
+					const l = stage === 'vault' || stowing ? padState(hangar) : stage === 'lift' ? liftAt(lt()) : { lift: hangar.call === 'ready' ? 1 : 0, hatch: hangar.call === 'ready' ? 1 : 0 };
+					vault.base.hall.setIris(stage === 'lift' ? Math.min(1, l.lift * 2.5) : Math.max(hangar.iris, stage === 'fly' || stage === 'surface' ? outerIris : 0));
 					vault.base.update({ t, x: walker.x, z: walker.z, bay: 1, near: null });
 					vault.base.elevator.update(l.lift, l.hatch, t, stage === 'lift' || hangar.call === 'rising' || hangar.call === 'lowering');
 					if (parked) vault.base.ship.root.position.y = vault.base.elevator.root.position.y + vault.base.elevator.platformY(l.lift) + vault.base.ship.foot;
