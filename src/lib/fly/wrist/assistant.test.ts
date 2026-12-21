@@ -5,14 +5,14 @@ const ctx = (o: Partial<AsstCtx> = {}): AsstCtx => ({ callsign: 'Gee', credits: 
 const types = (r: { actions: Action[] }) => r.actions.map((a) => a.type);
 const run = (t: string, c = ctx(), m = newMemory()) => ask(t, c, m);
 
-describe('Juno parsing helpers', () => {
+describe('Wren parsing helpers', () => {
 	it('durations and clock times', () => { expect(parseDuration('set a timer for 10 minutes')).toBe(600); expect(parseDuration('1h30m')).toBe(5400); expect(parseDuration('an hour')).toBe(3600); expect(parseDuration('90 seconds')).toBe(90); expect(parseDuration('half an hour')).toBe(1800); expect(parseDuration('hello')).toBeNull(); expect(parseClock('wake me at 7:30')).toEqual([7, 30]); expect(parseClock('alarm 7pm')).toEqual([19, 0]); expect(parseClock('at 12am')).toEqual([0, 0]); expect(parseClock('alarm at 25:00')).toBeNull(); });
 	it('unit conversion', () => { expect(convert(1, 'km', 'm')).toBe(1000); expect(convert(5, 'km', 'miles')).toBeCloseTo(3.107, 2); expect(convert(100, 'c', 'f')).toBe(212); expect(convert(0, 'c', 'k')).toBeCloseTo(273.15); expect(convert(1, 'kg', 'm')).toBeNull(); expect(convert(36, 'km/h', 'm/s')).toBeCloseTo(10); });
 	it('calculator is safe and correct', () => { expect(calc('12 times 7')).toBe(84); expect(calc('2 + 3 * 4')).toBe(14); expect(calc('(2 + 3) * 4')).toBe(20); expect(calc('2 ^ 10')).toBe(1024); expect(calc('square root of 144')).toBe(12); expect(calc('10 / 4')).toBe(2.5); expect(calc('1 / 0')).toBeNull(); expect(calc('process.exit()')).toBeNull(); expect(calc('2 +')).toBeNull(); expect(calc('')).toBeNull(); });
 });
 
-describe('Juno skills', () => {
-	it('has 40+ skills, each with an example that Juno understands', () => {
+describe('Wren skills', () => {
+	it('has 40+ skills, each with an example that Wren understands', () => {
 		expect(SKILLS.length).toBeGreaterThanOrEqual(40); expect(new Set(SKILLS.map((s) => s.id)).size).toBe(SKILLS.length);
 		for (const s of SKILLS) { const r = run(s.example); expect(r.intent, `${s.id}: "${s.example}"`).not.toBe('unknown'); expect(r.text.length).toBeGreaterThan(2); }
 	});
@@ -44,7 +44,7 @@ describe('Juno skills', () => {
 	it('never evaluates code, and survives hostile input', () => { for (const t of ['calc process.exit(1)', '"; drop table', '<script>alert(1)</script>', 'a'.repeat(5000), '🚀🚀🚀', 'convert NaN km to m']) expect(() => run(t)).not.toThrow(); });
 });
 
-describe('Juno proactive tips', () => {
+describe('Wren proactive tips', () => {
 	it('warns about fuel, hull, unread, idle contracts, and stays quiet when all is well', () => {
 		expect(suggest(ctx({ flight: { fuelPct: 5, hullPct: 100, altKm: 1, speedKms: 1, ref: 'Moon', auto: false } })).some((t) => t.id === 'fuel-crit')).toBe(true); expect(suggest(ctx({ ships: [{ shipId: 'kestrel', at: 'vault-base', status: 'parked', fuelPct: 20, hullPct: 40 }] })).map((t) => t.id)).toEqual(expect.arrayContaining(['fuel-low', 'hull']));
 		expect(suggest(ctx()).map((t) => t.id)).toEqual(['unread', 'jobs']); expect(suggest(ctx({ unread: 0, contractsOpen: 0 }))).toEqual([]);

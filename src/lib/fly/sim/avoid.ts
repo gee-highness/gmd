@@ -1,4 +1,4 @@
-// src/lib/fly/sim/avoid.ts - keeping out of things when Juno (or the autopilot) is flying: rising ground and buildings ahead, and
+// src/lib/fly/sim/avoid.ts - keeping out of things when Wren (or the autopilot) is flying: rising ground and buildings ahead, and
 // worlds or ships lying across the course. Pure.
 type V3 = [number, number, number];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

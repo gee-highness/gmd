@@ -1,4 +1,4 @@
-// src/lib/fly/wrist/junoMind.ts - what Juno remembers about you, what she makes of the moment, and the jobs she can see through on her own.
+// src/lib/fly/wrist/junoMind.ts - what Wren remembers about you, what she makes of the moment, and the jobs she can see through on her own.
 // All of it runs and stays on this computer (no service, no model download): memory in the browser's storage, judgement as plain rules.
 import type { CoAct } from './copilot';
 
@@ -45,7 +45,7 @@ export function habits(m: Mind, n = 5): { label: string; pick: unknown }[] {
 
 export interface Now { body: string; agl: number; speed: number; climb: number; landed: boolean; inOrbit: boolean; fuel: number; hull: number; busy: boolean }
 
-/** What would help right now, most pressing first. `id` names a menu entry Juno already has. */
+/** What would help right now, most pressing first. `id` names a menu entry Wren already has. */
 export function suggest(now: Now | null, m: Mind): string[] {
 	if (!now) return ['Bring my ship to me', 'What have I seen?', 'Show me something'];
 	const out: string[] = [];
@@ -65,7 +65,7 @@ const ago = (ms: number) => { const min = Math.round(ms / 60_000); if (min < 2) 
 
 /** What she says when you come back. */
 export function greeting(m: Mind, at = Date.now()): string {
-	if (!m.last) return 'I am Juno. Press F2 and choose what you want: I will do the flying.';
+	if (!m.last) return 'I am Wren. Press F2 and choose what you want: I will do the flying.';
 	return `Welcome back. We were ${m.last.landed ? 'on the ground' : 'flying'} at ${m.last.body}, ${ago(at - m.last.at)}.`;
 }
 /** "What do you remember?" */

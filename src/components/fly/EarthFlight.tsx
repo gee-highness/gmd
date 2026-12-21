@@ -98,6 +98,7 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
   const [reality, setReality] = useState(settings.reality);
   const [audioMuted, setAudioMuted] = useState(settings.audioMuted);
   const [audioVolume, setAudioVolume] = useState(settings.audioVolume);
+  const [voiceVolume, setVoiceVolume] = useState(settings.voiceVolume ?? 0.6);
   const [photoMode, setPhotoMode] = useState(false);
   const [photoFov, setPhotoFov] = useState(0); // 0 = use the view's normal FOV
   const [onboardingStep, setOnboardingStep] = useState(settings.firstFlightDone ? ONBOARDING_DONE : 0);
@@ -118,8 +119,8 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
   const firstPersist = useRef(true);
   useEffect(() => {
     if (firstPersist.current) { firstPersist.current = false; return; }
-    updateSettings({ hoverAssist, levelAssist, buildingsOn, imageryOn, labelsOn, minimapOn, reducedMotion: reducedMotionPref, reality, audioMuted, audioVolume });
-  }, [hoverAssist, levelAssist, buildingsOn, imageryOn, labelsOn, minimapOn, reducedMotionPref, reality, audioMuted, audioVolume]);
+    updateSettings({ hoverAssist, levelAssist, buildingsOn, imageryOn, labelsOn, minimapOn, reducedMotion: reducedMotionPref, reality, audioMuted, audioVolume, voiceVolume });
+  }, [hoverAssist, levelAssist, buildingsOn, imageryOn, labelsOn, minimapOn, reducedMotionPref, reality, audioMuted, audioVolume, voiceVolume]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [placeId, setPlaceId] = useState('zurich');
@@ -1047,6 +1048,11 @@ export default function EarthFlight({ onBack, onSpace }: { onBack: () => void; o
                   <Checkbox size="sm" isChecked={audioMuted} onChange={(e) => setAudioMuted(e.target.checked)}>Mute</Checkbox>
                 </HStack>
                 <Slider aria-label="Audio volume" value={audioVolume} min={0} max={1} step={0.05} onChange={setAudioVolume} isDisabled={audioMuted}>
+                  <SliderTrack><SliderFilledTrack /></SliderTrack>
+                  <SliderThumb />
+                </Slider>
+                <Text fontSize="sm" color="content.secondary" mt={2} mb={1}>Wren's voice</Text>
+                <Slider aria-label="Wren voice volume" value={voiceVolume} min={0} max={1} step={0.05} onChange={setVoiceVolume} isDisabled={audioMuted}>
                   <SliderTrack><SliderFilledTrack /></SliderTrack>
                   <SliderThumb />
                 </Slider>

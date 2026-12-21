@@ -1,5 +1,5 @@
 'use client';
-// Juno in flight: one line at a time (Enter accepts, Backspace dismisses), typed orders (F2), the first-flight lesson,
+// Wren in flight: one line at a time (Enter accepts, Backspace dismisses), typed orders (F2), the first-flight lesson,
 // the relaxed switch, a photo (F9) and the "that felt wrong" report (F8). She flies by pressing the same keys you would,
 // so any key of yours takes straight over.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -161,7 +161,7 @@ export default function JunoBar({ scene, state, onJump, onOrder, moments, top = 
 		<Flex direction="column" align="center" gap={2}>
 			<Flex gap={2} justify="center" align="center">
 				{shown && <Box className="holo" px={3} py={1} borderRadius="full" fontSize="sm" role="status" data-testid="juno-line">{shown.text}{shown.act && <Text as="span" opacity={0.7}> · Enter</Text>}</Box>}
-				<Button size="xs" className="holo-btn" onClick={() => setMenu((m) => (m ? '' : 'all'))} aria-label="Juno's menu (F2)" aria-expanded={!!menu} data-testid="juno-ask">Juno F2</Button>
+				<Button size="xs" className="holo-btn" onClick={() => setMenu((m) => (m ? '' : 'all'))} aria-label="Wren's menu (F2)" aria-expanded={!!menu} data-testid="juno-ask">Wren F2</Button>
 				{relaxed && <Text fontSize="xs" opacity={0.7}>relaxed</Text>}
 			</Flex>
 			{menu && <JunoMenu key={menu} tree={buildTree(known, state ? { ...state } : null)} start={menu === 'all' ? undefined : menu} onPick={pick} onClose={() => setMenu('')} />}

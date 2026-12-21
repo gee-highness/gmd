@@ -1,5 +1,5 @@
-// src/components/fly/JunoMenu.tsx - everything you can ask Juno to do, as a menu of categories and sub-categories: no typing.
-// F2 (or the Juno button) opens it; click, use the number keys, the arrows and Enter, or a gamepad. Backspace goes back a step, Escape closes.
+// src/components/fly/JunoMenu.tsx - everything you can ask Wren to do, as a menu of categories and sub-categories: no typing.
+// F2 (or the Wren button) opens it; click, use the number keys, the arrows and Enter, or a gamepad. Backspace goes back a step, Escape closes.
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
@@ -29,7 +29,7 @@ const group = (label: string, items: Node[] | (() => Node[])): Node => ({ label,
 const places = (make: (d: { id: string; kind: string }) => Pick): Node[] => BODIES.map((b) => group(b.name, () => DESTINATIONS.filter((d) => d.body === b.id).map((d) => ({ label: d.kind === 'orbit' ? 'Its orbit' : d.name, pick: make(d) }))));
 const courseId = (id: string) => (id.startsWith('orbit:') ? `body:${id.slice(6)}` : `site:${id}`);
 
-export const TREE: Node = group('Juno', [
+export const TREE: Node = group('Wren', [
 	group('Flying', [
 		group('Take off and landing', [
 			act('Lift off', { type: 'liftoff' }), act('Take us to orbit', { type: 'orbit' }), act('Land for me', { type: 'land' }), act('Slow down', { type: 'slow' }),
@@ -110,7 +110,7 @@ export function buildTree(mind: Mind, now: Now | null): Node {
 	const known = (label: string) => [jobs, standing, remembered, TREE].map((n) => find(label, n)).find(Boolean);
 	const often = habits(mind, 8).filter((h) => !(h.pick as { order?: { do: string } }).order || (h.pick as { order: { do: string } }).order.do !== 'standing').slice(0, 5).map((h) => ({ label: h.label, pick: h.pick as Pick }));
 	const now_ = suggest(now, mind).map(known).filter((n): n is Node => !!n);
-	return group('Juno', [group('Suggested now', now_), ...(often.length ? [group('What you ask most', often)] : []), jobs, standing, remembered, ...childrenOf(TREE)]);
+	return group('Wren', [group('Suggested now', now_), ...(often.length ? [group('What you ask most', often)] : []), jobs, standing, remembered, ...childrenOf(TREE)]);
 }
 const PAGE = 9;
 
@@ -150,7 +150,7 @@ export default function JunoMenu({ tree = TREE, start, onPick, onClose }: { tree
 				<Text fontWeight={800} className="holo-text" fontSize="sm">{path.map((n) => n.label).join(' › ')}</Text>
 				<Flex gap={1}>
 					{path.length > 1 && <Button size="xs" className="holo-btn" onClick={back} data-testid="juno-back">Back</Button>}
-					<Button size="xs" className="holo-btn" onClick={onClose} aria-label="Close Juno's menu">✕</Button>
+					<Button size="xs" className="holo-btn" onClick={onClose} aria-label="Close Wren's menu">✕</Button>
 				</Flex>
 			</Flex>
 			{path.length === 1 && <Flex wrap="wrap" gap={1} mb={2} data-testid="juno-quick">

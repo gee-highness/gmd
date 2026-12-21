@@ -1,5 +1,5 @@
 // src/lib/fly/game/tours.ts
-// Places worth flying to, offered by Juno one at a time, and the log of the ones you have stood on or above.
+// Places worth flying to, offered by Wren one at a time, and the log of the ones you have stood on or above.
 import { SITES, siteById } from '../worlds/sites';
 
 export const TOURS: { id: string; why: string }[] = [

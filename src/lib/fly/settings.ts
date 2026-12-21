@@ -19,6 +19,8 @@ export interface FlySettings {
 	levelAssist: boolean;
 	audioMuted: boolean;
 	audioVolume: number; // 0..1
+	/** Wren's voice, as a share of her old level (0..1). Default 0.6 = 60% of what it was. */
+	voiceVolume: number;
 	firstFlightDone: boolean;
 	/** Pilot callsign and home launch hub (`hub-…`), chosen on the first-launch welcome screen. Empty until then. */
 	callsign: string;
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: FlySettings = {
 	levelAssist: true,
 	audioMuted: false,
 	audioVolume: 0.6,
+	voiceVolume: 0.6,
 	firstFlightDone: false,
 	callsign: '',
 	homeHub: '',

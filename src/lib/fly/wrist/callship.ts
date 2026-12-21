@@ -1,6 +1,6 @@
 // src/lib/fly/wrist/callship.ts
 // "Call my ship": summon any owned ship to where you are (the base elevator, a station or satellite that allows docking, a surface pad,
-// an orbit). Pure rules and a small state machine; the Band and Juno both use it (docs/fly/24-wrist-computer-plan.md section 6).
+// an orbit). Pure rules and a small state machine; the Band and Wren both use it (docs/fly/24-wrist-computer-plan.md section 6).
 export type LocKind = 'base' | 'station' | 'satellite' | 'surface' | 'orbit';
 export interface Location { id: string; name: string; kind: LocKind; body: string; /** largest size class (0-4) it can host */ maxSize: number; /** has comms relay coverage */ signal: boolean; aliases: string[] }
 export const LOCATIONS: Location[] = [

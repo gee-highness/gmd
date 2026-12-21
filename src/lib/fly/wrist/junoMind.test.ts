@@ -3,7 +3,7 @@ import { advance, asked, fresh, greeting, habits, jobGoAndLand, load, mark, noti
 
 const now: Now = { body: 'Earth', agl: 0, speed: 0, climb: 0, landed: true, inOrbit: false, fuel: 1, hull: 1, busy: false };
 
-describe('Juno remembers', () => {
+describe('Wren remembers', () => {
 	it('keeps visits, the place before, and survives a reload', () => {
 		let m = noticed(fresh(), now, 1000); m = noticed(m, { ...now, body: 'Mars' }, 2000); m = noticed(m, { ...now, body: 'Mars' }, 3000);
 		expect(m.before).toBe('Earth');
@@ -22,7 +22,7 @@ describe('Juno remembers', () => {
 	});
 });
 
-describe('Juno reads the moment', () => {
+describe('Wren reads the moment', () => {
 	it('puts danger first', () => {
 		expect(suggest({ ...now, landed: false, agl: 300, climb: -80 }, fresh())[0]).toBe('Get me out of danger');
 		expect(suggest(now, fresh())).toContain('Lift off');

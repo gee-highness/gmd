@@ -1,4 +1,4 @@
-// src/lib/fly/wrist/junoVoice.ts - Juno speaks, in Emma's recorded voice (docs/fly/voices/generate_juno.py makes the clips, offline).
+// src/lib/fly/wrist/junoVoice.ts - Wren speaks, in Emma's recorded voice (docs/fly/voices/generate_juno.py makes the clips, offline).
 // A fixed line has its own clip. A changing one ("Earth, 400 m up, 120 m/s") is stitched from recorded sentences, phrases, words and
 // numbers, so every reply is heard in the same voice. Nothing is fetched from outside; if the clips are missing she is simply silent.
 import { loadSettings } from '../settings';
@@ -68,7 +68,7 @@ export async function junoSay(text: string): Promise<void> {
 	for (const clip of clips) {
 		if (mine !== turn) return;
 		const a = new Audio(BASE + clip);
-		a.volume = Math.min(1, Math.max(0, s.audioVolume ?? 0.6) * 1.4);
+		a.volume = Math.min(1, Math.max(0, s.audioVolume ?? 0.6) * 1.4 * Math.min(1, Math.max(0, s.voiceVolume ?? 0.6)));
 		playing = a;
 		await new Promise<void>((done) => { a.onended = () => done(); a.onerror = () => done(); a.onpause = () => done(); a.play().catch(() => done()); }); /* the browser may refuse sound until the first key or click */
 	}

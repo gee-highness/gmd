@@ -1,5 +1,5 @@
 // src/lib/fly/wrist/copilot.ts
-// Juno in the pilot's seat: one short offer at a time, read from what the ship is doing, and a few typed commands.
+// Wren in the pilot's seat: one short offer at a time, read from what the ship is doing, and a few typed commands.
 // Pure rules, on this computer only: no network, instant, and every offer says what Enter will do.
 import { DESTINATIONS, type Destination } from '../sim/quantum';
 

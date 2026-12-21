@@ -1,5 +1,5 @@
 // src/lib/fly/wrist/assistant.ts
-// Juno: the Band's AI assistant and the game's autopilot voice (docs/fly/24). Offline, instant, deterministic rule-based understanding:
+// Wren: the Band's AI assistant and the game's autopilot voice (docs/fly/24). Offline, instant, deterministic rule-based understanding:
 // 46 skills, entity extraction (ships, places, bodies, durations, clock times, contacts), memory, confirmations and proactive tips.
 // `ask()` is pure: it returns a reply, actions for the game to perform, and the updated memory.
 import { FLEET } from '../game/fleet';
@@ -141,7 +141,7 @@ export function ask(raw: string, ctx: AsstCtx, mem0: Memory = newMemory()): Repl
 	if (/\b(joke|funny|make me laugh)\b/.test(text)) return done('smalltalk', pick(JOKES, mem.turns));
 	if (/^(hi|hello|hey|good (morning|evening|afternoon)|yo)\b/.test(text)) return done('smalltalk', `${greeting(ctx.now)}, ${name}. ${ctx.unread ? `You have ${ctx.unread} unread messages. ` : ''}What shall we do?`, [], ['Brief me', 'Status report']);
 	if (/\b(thanks|thank you|cheers|good job|well done)\b/.test(text)) return done('smalltalk', pick(['My pleasure.', 'Any time.', 'Happy to help.'], mem.turns));
-	if (/\b(who are you|your name)\b/.test(text)) return done('smalltalk', 'I am Juno, your copilot, navigator and autopilot. I live on your Band.');
+	if (/\b(who are you|your name)\b/.test(text)) return done('smalltalk', 'I am Wren, your copilot, navigator and autopilot. I live on your Band.');
 	if (/\bhow are you\b/.test(text)) return done('smalltalk', 'Systems nominal and spirits high.');
 	return done('unknown', `I didn't catch that, ${name}. Try: "${pick(SKILLS, mem.turns + text.length).example}".`, [], ['What can you do?']);
 }
