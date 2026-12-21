@@ -38,7 +38,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F6 | Docking: guided approach, soft capture, undock, Juno order, beacon, clamp sounds | needs user check |
 | F7 | Atmospheric entry visuals: plasma sheath and tail, windscreen flicker, roar, blackout message (shock cone and creak still to do) | needs user check |
 | F8 | Downwash: dust on land existed; white spray now over water (rest: ripples, grass blow, nozzle tilt) | needs user check |
-| F9 | Wing and control-surface motion, banking, stall buffet | not started |
+| F9 | Wing and control-surface motion: hinged flaps and rudders already exist in the ship kit; buffet added earlier | needs user check |
 | F10 | Ship handling profiles per class (freighter vs courier) | not started |
 | F11 | Formation and wingman flying | not started |
 | F12 | Aerobraking and gravity-assist planning with heat-shield animation | not started |
