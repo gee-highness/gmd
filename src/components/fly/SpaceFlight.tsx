@@ -987,7 +987,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           if (was === 'jump' && (done || j.phase === 'approach')) { arrivedT = 0; arrivalSound(heard.audioMuted ? 0 : heard.audioVolume); } /* dropping out of the drive: flash, thump, the view snaps in */
           if (j.phase !== 'approach') { if (j.phase !== was) setQOn(j.phase === 'spool' ? `Spooling for ${j.dest.name}` : `Quantum jump to ${j.dest.name}`);
             const dir = unit(j.phase === 'jump' && !done && norm(s.vel) > 1 ? s.vel : jumpHeading(j, s));
-            if (j.phase !== 'jump' || !done) { const left = turnTo(aim(dir), dtR, j.phase === 'jump' ? 0.5 : 0.3, j.phase === 'jump' ? 0.35 : 0.09) /* a heavy ship: it comes round slowly (17 deg/s at most, easing in and out), not a swing */; j.aligned = left < 0.035 && angW < 0.06; }
+            if (j.phase !== 'jump' || !done) { const left = turnTo(aim(dir), dtR, j.phase === 'jump' ? 1.6 : 0.7, j.phase === 'jump' ? 2.5 : 0.5); j.aligned = left < 0.035 && angW < 0.06; }
             /* the drive charging: the main engines come up to a glow before the jump, then cut as it takes hold */
             throttle = j.phase === 'spool' ? 0.45 * Math.min(1, j.t / SPOOL_S) : 0; settleT = 4;
           } else { /* the flown approach: tumble to brake, burn, pitch level, legs down */
