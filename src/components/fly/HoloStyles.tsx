@@ -19,6 +19,10 @@ body{font-family:var(--fly-font)}
 .holo::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(0deg,rgba(255,214,160,.045) 0 1px,transparent 1px 4px);mix-blend-mode:screen}
 .holo::after{content:"";position:absolute;left:0;right:0;height:34%;top:-40%;pointer-events:none;z-index:0;background:linear-gradient(180deg,transparent,rgba(255,200,130,.09),transparent);animation:holoSweep 9s linear infinite}
 .holo>*{position:relative;z-index:1}
+/* slow graphics chip: the blur behind each panel is re-worked every frame over the moving 3D picture, which costs a third of the frame on a laptop part. The panels keep their glass colour (a little deeper, so text stays as clear) but lose the blur, the scan lines' blending and the endless glow animation. */
+:root[data-lite] .holo{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation:none!important;background:var(--fly-grad-glass),rgba(18,14,38,.8)!important}
+:root[data-lite] .holo::before{mix-blend-mode:normal}
+:root[data-lite] .holo::after{animation:none!important;display:none}
 .holo-corners{position:absolute!important;inset:0;pointer-events:none;z-index:2;--c:rgba(255,217,138,.95);
  background:linear-gradient(var(--c),var(--c)) top left/14px 2px no-repeat,linear-gradient(var(--c),var(--c)) top left/2px 14px no-repeat,linear-gradient(var(--c),var(--c)) top right/14px 2px no-repeat,linear-gradient(var(--c),var(--c)) top right/2px 14px no-repeat,
  linear-gradient(var(--c),var(--c)) bottom left/14px 2px no-repeat,linear-gradient(var(--c),var(--c)) bottom left/2px 14px no-repeat,linear-gradient(var(--c),var(--c)) bottom right/14px 2px no-repeat,linear-gradient(var(--c),var(--c)) bottom right/2px 14px no-repeat}

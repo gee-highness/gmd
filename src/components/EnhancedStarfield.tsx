@@ -5,6 +5,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { usePathname } from 'next/navigation';
 import { useStarfield } from '@/contexts/StarfieldContext';
 
 const GalaxyCanvas = dynamic(() => import('@/components/galaxy/GalaxyCanvas'), { ssr: false });
@@ -29,6 +30,8 @@ const GALAXY_GLOW = [
 
 const EnhancedStarfield: React.FC = () => {
 	const { config } = useStarfield();
+	/* the game draws its own sky edge to edge: a second full-screen 3D galaxy behind it would be drawn every frame for nothing (the static stars below stay) */
+	const inGame = (usePathname() ?? '').startsWith('/fly');
 	const [isStatic, setIsStatic] = useState(false);
 	const galaxyRef = useRef<HTMLDivElement>(null);
 	const handleStatic = useCallback(() => setIsStatic(true), []);
@@ -90,7 +93,7 @@ const EnhancedStarfield: React.FC = () => {
 					}}
 				/>
 			</div>
-			{!isStatic && <GalaxyCanvas onStatic={handleStatic} />}
+			{!isStatic && !inGame && <GalaxyCanvas onStatic={handleStatic} />}
 		</>
 	);
 };

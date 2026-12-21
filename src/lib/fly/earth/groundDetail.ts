@@ -35,9 +35,10 @@ const APPLY = `
    float fw = fwidth(vGround.x) + fwidth(vGround.y);                  // metres per screen pixel: finer detail fades before it shimmers
    float broad = gdNoise(m, 512.0) * 0.6 + gdNoise(m, 256.0) * 0.4;
    float region = gdNoise(m, 2048.0) * 0.55 + gdNoise(m, 1024.0) * 0.45;   // seen from a few kilometres up: whole woods, fields and ridges
-   float mid = mix(0.5, gdNoise(m, 64.0) * 0.6 + gdNoise(m, 32.0) * 0.4, 1.0 - smoothstep(12.0, 48.0, fw));
-   float fine = mix(0.5, gdNoise(m, 8.0) * 0.6 + gdNoise(m, 4.0) * 0.4, 1.0 - smoothstep(1.5, 6.0, fw));
-   float grain = mix(0.5, gdNoise(m, 1.0), 1.0 - smoothstep(0.3, 1.5, fw));
+   float mid = 0.5, fine = 0.5, grain = 0.5;   // each finer layer is only worked out where it can still be seen: past its fade distance its weight is exactly 0 and the result is the same
+   if (fw < 48.0) mid = mix(0.5, gdNoise(m, 64.0) * 0.6 + gdNoise(m, 32.0) * 0.4, 1.0 - smoothstep(12.0, 48.0, fw));
+   if (fw < 6.0) fine = mix(0.5, gdNoise(m, 8.0) * 0.6 + gdNoise(m, 4.0) * 0.4, 1.0 - smoothstep(1.5, 6.0, fw));
+   if (fw < 1.5) grain = mix(0.5, gdNoise(m, 1.0), 1.0 - smoothstep(0.3, 1.5, fw));
    vec3 d = c;
    // woodland and fields: clumps of darker and lighter green, a few dry patches
    vec3 g = c * (0.62 + 0.55 * mid + 0.35 * (fine - 0.5) + 0.3 * (grain - 0.5));
@@ -56,8 +57,8 @@ const APPLY = `
    // grassland: where grass grows the ground itself is green, clumped and flecked like a sward, so it reads as covered past the last tuft
    float turf = uLush * uDetail * (1.0 - water) * (1.0 - snow);
    if (turf > 0.001) {
-    float clump = gdNoise(m, 16.0) * 0.55 + mix(0.5, gdNoise(m, 4.0), 1.0 - smoothstep(1.5, 6.0, fw)) * 0.45;
-    float blade = mix(0.5, gdNoise(vec2(m.x * 4.0, m.y), 1.0), 1.0 - smoothstep(0.15, 0.7, fw));
+    float clump = gdNoise(m, 16.0) * 0.55 + (fw < 6.0 ? mix(0.5, gdNoise(m, 4.0), 1.0 - smoothstep(1.5, 6.0, fw)) : 0.5) * 0.45;
+    float blade = fw < 0.7 ? mix(0.5, gdNoise(vec2(m.x * 4.0, m.y), 1.0), 1.0 - smoothstep(0.15, 0.7, fw)) : 0.5;
     vec3 sward = mix(vec3(0.028, 0.062, 0.012), vec3(0.105, 0.175, 0.032), clamp(clump * 1.6 - 0.3 + (blade - 0.5) * 0.7, 0.0, 1.0));
     sward = mix(sward, vec3(0.17, 0.155, 0.055), smoothstep(0.58, 0.76, broad) * 0.55);          // drier patches
     sward *= clamp(dot(c, vec3(0.3, 0.6, 0.1)) * 5.0, 0.7, 1.35) * (0.85 + 0.3 * region);        // still the lie of the land under it
