@@ -86,6 +86,7 @@ export class FlightAudio {
 	private engineBus: GainNode | null = null;
 	/* recorded clips (Kenney's CC0 Sci-Fi Sounds, public/fly/sfx): a real engine and thruster loop under the synthesised note, and one-shots */
 	private clips = new Map<string, AudioBuffer>();
+	private handle: { clip(name: string, gain?: number, rate?: number): void } | null = null;
 	private engLoop: { src: AudioBufferSourceNode; g: GainNode } | null = null;
 	private thrLoop: { src: AudioBufferSourceNode; g: GainNode } | null = null;
 	private sub: OscillatorNode | null = null;
@@ -162,7 +163,7 @@ export class FlightAudio {
 			};
 			const roar = branch('bandpass', 500), rumble = branch('lowpass', 90);
 			this.roarFilter = roar.f; this.roarGain = roar.g; this.rumbleGain = rumble.g;
-			activeAudio = this;
+			this.handle = { clip: (n, g, r) => this.clip(n, g, r) }; activeAudio = this.handle;
 			void this.loadClips();
 		} catch {
 			this.ctx = null; // Web Audio exists but construction failed for some reason - degrade to silent, never throw into the render loop
@@ -233,7 +234,7 @@ export class FlightAudio {
 
 	dispose(): void {
 		if (this.disposed) return;
-		this.disposed = true; if (activeAudio === (this as unknown)) activeAudio = null;
+		this.disposed = true; if (activeAudio === this.handle) activeAudio = null;
 		try { this.engLoop?.src.stop(); this.thrLoop?.src.stop(); } catch { /* already stopped */ }
 		try { this.engineOsc?.stop(); } catch { /* already stopped */ }
 		try { this.windSource?.stop(); } catch { /* already stopped */ }
