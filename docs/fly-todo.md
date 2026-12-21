@@ -41,7 +41,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F9 | Wing and control-surface motion: hinged flaps and rudders already exist in the ship kit; buffet added earlier | needs user check |
 | F10 | Ship handling: turn rate already scaled by size; settling time now also grows with size | needs user check |
 | F11 | Formation behaviour exists for NPCs; player wingman not added | partly exists |
-| F12 | Gravity-assist planning not added; route planner and burn nodes exist | partly exists |
+| F12 | Gravity-assist maths added (sim/assist.ts); not yet shown in the planner | partly done |
 | F13 | Fuel scooping exists (scoop.ts); visible intake and venting not added | partly exists |
 | F14 | Damage effects: uneven engine burn, dropouts, sparks, cabin lamp flicker | needs user check |
 | F15 | Transfer planning exists: route planner (sim/route.ts), Hohmann and launch-window quality (game/transfers.ts), map nodes (sim/maneuver.ts) | exists, not re-checked |
@@ -55,7 +55,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | W3 | Lightning exists in weather; sunrise line and night-side lights not checked | partly exists |
 | W4 | Day-night life: city lights, traffic thinning, auroras, valley mist | not started |
 | W5 | Wind pushes ships flying low (gusty in storms, rain, snow and fog) | needs user check |
-| W6 | Eclipses and meteor showers added (showers wired, awaiting commit); dust storms not added | partly done |
+| W6 | Eclipses, meteor showers and Mars dust storms added | needs user check |
 | W7 | Living ground: animals, boats, trains, flying traffic | not started |
 | W8 | Per-world plants, ground detail, caves, craters, geysers | not started |
 | W9 | Points of interest: wrecks, bases, beacons | not started |
@@ -68,7 +68,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | C2 | Interaction and stealth: doors, terminals, hacking, cover | not started |
 | C3 | Grenades exist in the arsenal; shield, grapple, jetpack, scanner tool not added | partly exists |
 | C4 | Vehicles: rovers, bikes, hover cars | not started |
-| C5 | Juno memory and personality; proactive warnings; tutorial mode | not started |
+| C5 | Juno memory (landings, crashes, docks) and unprompted warnings (fuel, hull, sink rate, gear, drift, overheating) | needs user check |
 | C6 | Juno complex plans ("survey the moon, then dock and refuel") | not started |
 | C7 | Cyborg implants with visible effects; visible damage | not started |
 
@@ -87,8 +87,8 @@ Ordered by priority inside each section. Update this file as items are finished.
 
 | # | Item | Status |
 |---|------|--------|
-| K1 | Foes with AI exist (foes.ts, npc/ai.ts); flank/retreat/backup not added | partly exists |
-| K2 | Capital ships with subsystem targeting | not started |
+| K1 | Enemy tactics (approach, flank, retreat, call backup) written in tactics.ts; not yet driving the patrol ships | partly done |
+| K2 | Capital-ship subsystem model added (tactics.ts); not placed in the game yet | partly done |
 | K3 | Debris fields exist (salvage); solar flares and radiation belts not added | partly exists |
 | K4 | Damage model: fires, breaches, power rerouting, hand repair | not started |
 
@@ -103,7 +103,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | A2 | Doppler exists in audio-ui.ts; cabin muffling not added | partly exists |
 | S1 | Save slots, autosave, import and export exist in the menu (saveslots.ts) | exists, not re-checked |
 | S2 | Scripted flight tests (landing, docking, jump) in the test suite | not started |
-| S3 | Ghost ships, leaderboards, co-op, mod folder | not started |
+| S3 | Personal records and ghost-run model added (records shown in the Saves tab); network leaderboards, co-op and mod folders not added (need online services) | partly done |
 
 ## Frame rates measured in flight (MX330, 950-wide render, lite stage, test window on AC power)
 
