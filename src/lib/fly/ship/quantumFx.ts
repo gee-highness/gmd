@@ -26,8 +26,9 @@ export function createStreaks(THREE: Three, count = 700) {
 				const open = 1 + 0.6 * strength, x = Math.cos(s.a) * s.r * open, y = Math.sin(s.a) * s.r * open, len = stretch * s.l;
 				pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = s.z; pos[i * 6 + 3] = x; pos[i * 6 + 4] = y; pos[i * 6 + 5] = s.z + len;
 				const warm = s.t < 0.25, rr = warm ? 1 : 0.55 + 0.3 * s.t, gg = warm ? 0.82 : 0.85 + 0.1 * s.t, bb = warm ? 0.6 : 1, near = 1 - Math.min(1, Math.abs(s.z) / 400);
-				col[i * 6] = 0; col[i * 6 + 1] = 0; col[i * 6 + 2] = 0; // the tail end is dark
-				col[i * 6 + 3] = rr * (0.35 + 0.65 * near); col[i * 6 + 4] = gg * (0.35 + 0.65 * near); col[i * 6 + 5] = bb * (0.35 + 0.65 * near);
+				/* the stars slide toward -z (back past the ship), so the bright head is the -z end (index 0) and the dark tail trails toward +z, up the line of flight */
+				col[i * 6] = rr * (0.35 + 0.65 * near); col[i * 6 + 1] = gg * (0.35 + 0.65 * near); col[i * 6 + 2] = bb * (0.35 + 0.65 * near);
+				col[i * 6 + 3] = 0; col[i * 6 + 4] = 0; col[i * 6 + 5] = 0;
 			});
 			geo.attributes['position']!.needsUpdate = true; geo.attributes['color']!.needsUpdate = true;
 		},

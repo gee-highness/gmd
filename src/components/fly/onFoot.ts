@@ -197,16 +197,16 @@ export function createLife(d: LifeDeps) {
 			// stream the Vault: dropped once you are well away from the home pad, built again on the way back
 			if (home && (stage === 'fly' || stage === 'surface')) {
 				const km = shipEcef.distanceTo(tmp.set(...geodeticToEcef(home.lat, home.lon, apron?.h ?? 0))) / 1000;
-				if (!apron && km < 25 && d.terrain.height(home.lat, home.lon) !== null) apron = { lat: home.lat, lon: home.lon, h: padHeight(home.lat, home.lon) };
+				if (!apron && km < 10 && d.terrain.height(home.lat, home.lon) !== null) apron = { lat: home.lat, lon: home.lon, h: padHeight(home.lat, home.lon) };
 				if (km > 1.2 && stage === 'fly' && hangar.call !== 'stored') hangar = newHangar();
-				if (vault && km > 30) { vault.base.dispose(); scene.remove(vault.holder); vault = null; }
-				else if (!vault && !building && apron && km < 25) { building = true; void buildVault(home.lat, home.lon, home.heading).catch((err) => { console.error(err); home = null; }); }
+				if (vault && km > 12) { vault.base.dispose(); scene.remove(vault.holder); vault = null; }
+				else if (!vault && !building && apron && km < 10) { building = true; void buildVault(home.lat, home.lon, home.heading).catch((err) => { console.error(err); home = null; }); }
 			}
 			if (!third || (stage !== 'vault' && stage !== 'surface')) body.hide();
 			const seated = stage === 'fly' || stage === 'surface';
 			kestrel.visible = seated && kestrel.visible;
 			if (vault) {
-				const near = vault.holder.position.distanceToSquared(shipLocal) < 20_000 ** 2; /* the building stands there to be seen from the air, not only once you are out */
+				const near = vault.holder.position.distanceToSquared(shipLocal) < 8000 ** 2; /* the building stands there to be seen from the air, not only once you are out */
 				vault.holder.visible = near;
 				{ /* a ship coming in to land on the pad: the roof opens for it */ const dh = vault.holder.position.distanceTo(shipLocal), want = stage === 'fly' && dh < 900 ? 1 : 0; outerIris += Math.max(-dt / 6, Math.min(dt / 6, want - outerIris)); }
 				const parked = stage === 'vault' ? hangar.call !== 'stored' : stage === 'lift';
