@@ -39,7 +39,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F7 | Atmospheric entry visuals: plasma sheath and tail, windscreen flicker, roar, blackout message (shock cone and creak still to do) | needs user check |
 | F8 | Downwash: dust on land existed; white spray now over water (rest: ripples, grass blow, nozzle tilt) | needs user check |
 | F9 | Wing and control-surface motion: hinged flaps and rudders already exist in the ship kit; buffet added earlier | needs user check |
-| F10 | Ship handling profiles per class (freighter vs courier) | not started |
+| F10 | Ship handling: turn rate already scaled by size; settling time now also grows with size | needs user check |
 | F11 | Formation behaviour exists for NPCs; player wingman not added | partly exists |
 | F12 | Aerobraking and gravity-assist planning with heat-shield animation | not started |
 | F13 | Fuel scooping exists (scoop.ts); visible intake and venting not added | partly exists |
@@ -54,8 +54,8 @@ Ordered by priority inside each section. Update this file as items are finished.
 | W2 | Radio calls: station docking calls done (cleared, lane, final, capture); tower and jump clearance not started | needs user check |
 | W3 | Lightning exists in weather; sunrise line and night-side lights not checked | partly exists |
 | W4 | Day-night life: city lights, traffic thinning, auroras, valley mist | not started |
-| W5 | Weather that matters: wind pushes the ship, ice and snow, storms | not started |
-| W6 | Dynamic events: dust storms, volcanic plumes, meteor showers, eclipses | not started |
+| W5 | Wind pushes ships flying low (gusty in storms, rain, snow and fog) | needs user check |
+| W6 | Eclipses: planet shadow dims the Sun and says "Entering shadow" and "Sunrise"; dust storms and meteor showers not added | partly done |
 | W7 | Living ground: animals, boats, trains, flying traffic | not started |
 | W8 | Per-world plants, ground detail, caves, craters, geysers | not started |
 | W9 | Points of interest: wrecks, bases, beacons | not started |

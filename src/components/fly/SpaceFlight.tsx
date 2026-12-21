@@ -130,6 +130,8 @@ import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
 import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
 import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
+import { eclipseFraction } from '@/lib/fly/sim/eclipse';
+import { gustAt, windAccel, windAtHeight } from '@/lib/fly/sim/wind';
 import { craftAt } from '@/lib/fly/sim/stationTraffic';
 import { hurt as hurtLevel, lampLevel, sparkDue, sparkSound, sputter } from '@/lib/fly/ship/damageFx';
 import { blackout, createEntryFx, createEntryRoar, entryIntensity } from '@/lib/fly/ship/entryFx';
@@ -287,6 +289,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const entryGlow = createEntryFx(THREE, new THREE.CanvasTexture(glowCv)); scene.add(entryGlow.group); const roar = createEntryRoar(), heatFlash = createFlash(THREE); camera.add(heatFlash.object); let heatNow = 0, heatSm = 0, blackedOut = false; /* re-entry: plasma sheath and tail, a warm flicker in the glass, the roar of the air */
       const trafficN = 4, traffic = new THREE.Group(); traffic.visible = false; scene.add(traffic); /* other ships coming and going at the station */
       { const hull = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.45 }); for (let i = 0; i < trafficN; i++) { const c = new THREE.Group(), body = new THREE.Mesh(new THREE.ConeGeometry(3.2, 13, 7), hull), wing = new THREE.Mesh(new THREE.BoxGeometry(11, 0.5, 3.5), hull); body.rotation.x = Math.PI / 2; wing.position.z = -3; c.add(body, wing); const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), color: i % 2 ? 0xff5040 : 0x50ff80, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); lamp.scale.setScalar(9); lamp.position.set(5.5, 0, -3); c.add(lamp); traffic.add(c); } }
+      let wasEclipsed = false;
       const sfx = () => (heard.audioMuted ? 0 : heard.audioVolume);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); scene.add(glow);
       // Planet textures: a small preview at once, the sharp version painted a few milliseconds per frame (never a freeze).
@@ -1028,7 +1031,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
 
         // ── draw ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
         const refH = s.ref === 'Sun' ? ([0, 0, 0] as V3) : helioPos(s.ref, s.jd), shipH: V3 = [refH[0] + s.pos[0], refH[1] + s.pos[1], refH[2] + s.pos[2]];
-        { const L = shipLen, axial = s.ship.fuelKg > 0 ? (throttle * s.ship.thrustN) / (s.ship.dryKg + s.ship.fuelKg) : 0; crates.list = stepCrates(crates.list, [0, 0, axial], dtR); const mp = massProps([...shipMasses(L, s.ship.dryKg, s.ship.fuelKg), ...cratePoints(crates.list)]); { const sm = sloshMass(s.ship.fuelKg, TORCH_SHIP.fuelKg); const r = stepSlosh(slosh, axial, 3 * bodyW[1], sm, Math.min(dtR, 0.05)); slosh = r.s; sloshTau = r.force * 1.5; } const alpha = 1.3 / (1 + 0.7 * (rship.size ?? 1)); const mt: [number, number, number] = [mp.inertia[0] * alpha, mp.inertia[4] * alpha, mp.inertia[8] * alpha]; const gains = gainsFor(mp.inertia, mt, 2.2);
+        { const L = shipLen, axial = s.ship.fuelKg > 0 ? (throttle * s.ship.thrustN) / (s.ship.dryKg + s.ship.fuelKg) : 0; crates.list = stepCrates(crates.list, [0, 0, axial], dtR); const mp = massProps([...shipMasses(L, s.ship.dryKg, s.ship.fuelKg), ...cratePoints(crates.list)]); { const sm = sloshMass(s.ship.fuelKg, TORCH_SHIP.fuelKg); const r = stepSlosh(slosh, axial, 3 * bodyW[1], sm, Math.min(dtR, 0.05)); slosh = r.s; sloshTau = r.force * 1.5; } const alpha = 1.3 / (1 + 0.7 * (rship.size ?? 1)); const mt: [number, number, number] = [mp.inertia[0] * alpha, mp.inertia[4] * alpha, mp.inertia[8] * alpha]; const gains = gainsFor(mp.inertia, mt, 1.8 + 0.45 * (rship.size ?? 1));
           standingFrame(tms);
           tracerFrame(dtR); armFrame(dtR);
           lookAhead(dtR);
@@ -1041,6 +1044,8 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
             att.set(b.q[0], b.q[1], b.q[2], b.q[3]); bodyW[0] = b.w[0]; bodyW[1] = b.w[1]; bodyW[2] = b.w[2]; } }
         const sunRel: V3 = [-shipH[0], -shipH[1], -shipH[2]], sunDirT = new THREE.Vector3(...C(unit(sunRel)));
         sunLight.position.copy(sunDirT).multiplyScalar(1000); sunLight.target.position.set(0, 0, 0);
+        { const ecl = s.ref === 'Sun' ? 0 : eclipseFraction([-s.pos[0], -s.pos[1], -s.pos[2]], radiusOf(s.ref), unit(sunRel), Math.max(1e9, norm(sunRel))), inSh = ecl > 0.98; /* the planet's shadow: the Sun goes out and the light with it */
+          sunLight.intensity = 2.3 * (1 - 0.97 * ecl); if (inSh !== wasEclipsed && (norm(s.pos) - radiusOf(s.ref)) > 80_000) say(inSh ? `Entering ${s.ref}'s shadow` : 'Sunrise'); wasEclipsed = inSh; }
         const sp2 = placeFar(sunRel, 2e8); sunMesh.position.set(...C(sp2.pos)); sunMesh.scale.setScalar(Math.max(6.957e8 * sp2.k, norm(sp2.pos) * 0.0016)); glow.position.copy(sunMesh.position); glow.scale.setScalar(Math.max(sunMesh.scale.x * 6, norm(sp2.pos) * 0.04));
         const inv = new THREE.Matrix4().copy(camera.matrixWorldInverse), sunV = sunDirT.clone().transformDirection(inv);
         let rulingAgl = Infinity;
@@ -1122,6 +1127,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         else { camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(followed.q); camera.lookAt(0, 0, 0); }
         arrivedT += dtR; const env = jumpEnvelope(jump ? (jump.phase === 'spool' ? 'spool' : jump.phase === 'jump' ? 'jump' : 'none') : arrivedT < 3 ? 'arrived' : 'none', jump ? jump.t : arrivedT, jump?.duration ?? 0); jumpFlash.set(env.flash, jump?.phase === 'jump' || arrivedT < 3 ? 0xcfeaff : 0x9fe8ff);
         const fovWant = env.fov + (photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 76 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov);
+        { const wx = s.ref === 'Earth' && !s.landed && !jump ? earthLayer?.weather : null, swx = wx ? surfaceOf(s) : null; /* the wind shoves a ship that is flying low */
+          if (wx && swx && swx.agl < 8000 && swx.agl > 3) { const up = unit(s.pos), M = bodyFrame('Earth', s.jd), pole: V3 = [M[2]!, M[5]!, M[8]!], east = unit([pole[1] * up[2] - pole[2] * up[1], pole[2] * up[0] - pole[0] * up[2], pole[0] * up[1] - pole[1] * up[0]] as V3), north: V3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]], k = windAtHeight(swx.agl), [ae, an] = windAccel(airDensity(bodyById('Earth'), Math.max(0, swx.alt)), [wx.wind[0] * k, wx.wind[1] * k], shipMass(s.ship), 40 * (1 + (rship.size ?? 1) * 0.6), gustAt(tms / 1000) * Math.min(1, (wx.rain + wx.snow + wx.fog) + (wx.kind === 'storm' ? 1 : 0)));
+            s.vel = [s.vel[0] + (east[0] * ae + north[0] * an) * dtR, s.vel[1] + (east[1] * ae + north[1] * an) * dtR, s.vel[2] + (east[2] * ae + north[2] * an) * dtR]; } }
         { heatSm += (entryIntensity(heatNow) - heatSm) * (1 - Math.exp(-dtR * 3)); heatNow = 0; const gv2 = s.ref === 'Sun' ? ([0, 0, 0] as V3) : groundVelocity(s.ref, s.jd, s.pos), rv2: V3 = [s.vel[0] - gv2[0], s.vel[1] - gv2[1], s.vel[2] - gv2[2]];
           entryGlow.update(tms / 1000, heatSm, new THREE.Vector3(...C(unit(norm(rv2) > 1 ? rv2 : toEcl(nose())))), shipLen); heatFlash.set(seated && !crashed ? heatSm * (0.1 + 0.04 * Math.sin(tms * 0.04)) : 0, 0xff8a3c); roar.set(heatSm, sfx());
           const bo = blackout(heatSm); if (bo !== blackedOut) { blackedOut = bo; say(bo ? 'Plasma blackout: no radio until the heat eases' : 'Signal restored'); } }
