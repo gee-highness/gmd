@@ -106,6 +106,8 @@ Ordered by priority inside each section. Update this file as items are finished.
 | S1 | Save slots, autosave, import and export exist in the menu (saveslots.ts) | exists, not re-checked |
 | S2 | Scripted flight tests (landing, docking, jump) in the test suite | not started |
 | S3 | Personal records and ghost-run model added (records shown in the Saves tab); network leaderboards, co-op and mod folders not added (need online services) | partly done |
+| S4 | Co-op: network-only by owner decision (21 Dec) - no local/split-screen co-op; needs online services | not started (needs network) |
+| S4 | Co-op: network-only by owner decision (21 Dec) - no local/split-screen co-op; needs online services | not started (needs network) |
 
 ## Frame rates measured in flight (MX330, 950-wide render, lite stage, test window on AC power)
 
