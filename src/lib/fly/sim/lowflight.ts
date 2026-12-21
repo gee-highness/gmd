@@ -5,7 +5,10 @@ export interface LowState { agl: number; /** speed over the ground, m/s */ speed
 /** The gear rule of the Earth scene: down below 15 m above the ground, up (and hidden) above 30 m; the dead band between stops it flapping. */
 export function gearDown(was: boolean, s: LowState): boolean {
 	if (s.landed) return true;
-	return was ? s.agl <= 30 : s.agl < 15;
+	/* coming in: legs go down at 120 m once the ship is no longer climbing and not hurtling past (they take seconds to swing out); going up: they are tucked away above 40 m once it is really climbing */
+	if (s.agl < 15) return true;
+	if (was) return s.agl <= 40 || s.climb < 1.5 && s.agl <= 160;
+	return s.agl < 120 && s.climb < 1 && s.speed < 250;
 }
 
 /** Whether the hover assist may act: asked for, on a world with a surface, low and not fast. (It acts on agl, not on the world, so the Moon, Mars and the Earth are the same.) */
