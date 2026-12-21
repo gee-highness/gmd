@@ -130,6 +130,7 @@ import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
 import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
 import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
+import { hurt as hurtLevel, sparkDue, sparkSound, sputter } from '@/lib/fly/ship/damageFx';
 import { blackout, createEntryFx, createEntryRoar, entryIntensity } from '@/lib/fly/ship/entryFx';
 import { beacon, clampSound, cutoffSound, ignitionSound } from '@/lib/fly/ship/burnFx';
 import { CabinMotion, buffet, properAccel } from '@/lib/fly/ship/motionFx';
@@ -873,7 +874,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (keys.has('b') && !bDone) { bHeld += dtUi; if (bHeld > 0.6) { bDone = true; setMode(mode === 'NAV' ? 'SCM' : 'NAV'); } }
         spool = mode === 'NAV' ? Math.min(1, spool + dtUi / 2.5) : Math.max(0, spool - dtUi / 1.2); if (pendingAuto && spool >= 1 && target) { pendingAuto = false; auto = true; sas = 'free'; say('Autopilot engaged'); }
         if (walkOut.mode !== 'none') { throttle = 0; auto = false; warpI = 0; if (s.landed) level(); } // the ground turns: keep the parked ship level with it
-        sys = stepSystems(sys, rship, power, throttle, dtR); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys);
+        sys = stepSystems(sys, rship, power, throttle, dtR); const hurtN = hurtLevel(sys.engineDamage, sys.hull); s.ship.thrustN = TORCH_SHIP.thrustN * (0.6 + 0.2 * power[0]) * engineFactor(sys) * sputter(tms / 1000, hurtN); if (sparkDue(tms / 1000, dtR, hurtN)) { sparkSound(sfx()); bump.v += 0.25; }
         (stnGroup.userData.mech as import('@/lib/fly/ship/kit/mech').Mechanics).update(dtR);
         { const sa = stn.on && s.ref === stn.ref ? stnAt(s.jd) : null; if (sa) { const rp: V3 = [sa.pos[0] - s.pos[0], sa.pos[1] - s.pos[1], sa.pos[2] - s.pos[2]]; const rv: V3 = [sa.vel[0] - s.vel[0], sa.vel[1] - s.vel[1], sa.vel[2] - s.vel[2]]; stnD = norm(rp); stnV = norm(rv); stnRp = rp; stnRv = rv; stnGroup.visible = true; stnGroup.position.set(...C(rp)); stnGroup.lookAt(stnGroup.position.clone().add(new THREE.Vector3(...C(stn.h)))); { const b = beacon(tms / 1000, stnD, stn.docked), sc = Math.max(12, stnD * 0.012), m = stnBeacon.material; stnBeacon.visible = true; stnBeacon.position.copy(stnGroup.position); stnBeacon.scale.set(sc, sc, 1); m.color.setRGB(b.rgb[0], b.rgb[1], b.rgb[2]); m.opacity = b.level; } if (stnD < 80 && stnV < 3 && !s.landed && !stn.docked && s.jd > stn.cool) { stn.docked = true; rdv = 0; throttle = 0; s.ship.fuelKg = TORCH_SHIP.fuelKg; sys = repair(sys); cabin = { ...cabin, hole: 0, pressure: 101325 }; crewT = Infinity; say('Docked: soft capture, refuelled and repaired. Thrust to undock'); clampSound(sfx(), true); bump.v = -0.35; } if (stnD > 400) stn.docked = false;
           if (stnD < 25_000 && !stn.hint) { stn.hint = true; say(`${stnDef.name} ahead. To dock: 9 matches its speed, 9 again flies you in (or ask Wren to dock). Inside 80 m and under 3 m/s you are captured`); } if (stnD > 60_000) stn.hint = false;

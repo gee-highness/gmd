@@ -43,7 +43,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F11 | Formation and wingman flying | not started |
 | F12 | Aerobraking and gravity-assist planning with heat-shield animation | not started |
 | F13 | Fuel scooping with a visible intake; heat venting and radiators | not started |
-| F14 | Damage and failure effects: engine sputter, sparks, flicker, uneven burn | not started |
+| F14 | Damage effects: uneven engine burn, dropouts, sparks (cabin flicker still to do) | needs user check |
 | F15 | Manoeuvre planning view: transfer-burn countdown and ghost trajectory | not started |
 
 ## 3. World and environment
