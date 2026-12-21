@@ -41,10 +41,10 @@ Ordered by priority inside each section. Update this file as items are finished.
 | F9 | Wing and control-surface motion: hinged flaps and rudders already exist in the ship kit; buffet added earlier | needs user check |
 | F10 | Ship handling: turn rate already scaled by size; settling time now also grows with size | needs user check |
 | F11 | Formation behaviour exists for NPCs; player wingman not added | partly exists |
-| F12 | Aerobraking and gravity-assist planning with heat-shield animation | not started |
+| F12 | Gravity-assist planning not added; route planner and burn nodes exist | partly exists |
 | F13 | Fuel scooping exists (scoop.ts); visible intake and venting not added | partly exists |
 | F14 | Damage effects: uneven engine burn, dropouts, sparks, cabin lamp flicker | needs user check |
-| F15 | Manoeuvre planning view: transfer-burn countdown and ghost trajectory | not started |
+| F15 | Transfer planning exists: route planner (sim/route.ts), Hohmann and launch-window quality (game/transfers.ts), map nodes (sim/maneuver.ts) | exists, not re-checked |
 
 ## 3. World and environment
 
@@ -55,7 +55,7 @@ Ordered by priority inside each section. Update this file as items are finished.
 | W3 | Lightning exists in weather; sunrise line and night-side lights not checked | partly exists |
 | W4 | Day-night life: city lights, traffic thinning, auroras, valley mist | not started |
 | W5 | Wind pushes ships flying low (gusty in storms, rain, snow and fog) | needs user check |
-| W6 | Eclipses: planet shadow dims the Sun and says "Entering shadow" and "Sunrise"; dust storms and meteor showers not added | partly done |
+| W6 | Eclipses and meteor showers added (showers wired, awaiting commit); dust storms not added | partly done |
 | W7 | Living ground: animals, boats, trains, flying traffic | not started |
 | W8 | Per-world plants, ground detail, caves, craters, geysers | not started |
 | W9 | Points of interest: wrecks, bases, beacons | not started |
