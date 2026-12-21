@@ -129,7 +129,7 @@ import { deepSpaceShip, setHandoff, takeHandoff } from '@/lib/fly/sim/handoff';
 import { carryLanding, easyLanding } from '@/lib/fly/sim/easy';
 import { approachNose, approachPose, approachTo } from '@/lib/fly/sim/approach';
 import { approachFrame, type Jump, destinationById, jumpHeading, jumpRefusal, startJump, stepJump, SPOOL_S } from '@/lib/fly/sim/quantum';
-import { createStreaks, quantumSound } from '@/lib/fly/ship/quantumFx';
+import { arrivalSound, createFlash, createStreaks, jumpEnvelope, quantumSound } from '@/lib/fly/ship/quantumFx';
 import { hazeDensity, hazeOnly } from '@/lib/fly/space/haze';
 import { camPrefs, createChase, setFixedCamera } from '@/lib/fly/camera/follow';
 import { geodeticToEcef, rad } from '@/lib/fly/earth/geo';
@@ -245,6 +245,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       const ownSt = (() => { try { return loadGame().station; } catch { return undefined; } })(); const defFor = (body: string): StationDef => ownSt && body === 'Earth' ? { id: 'own-station', name: ownSt.name, kind: ownSt.kind, body: 'Earth', services: ['refuel', 'repair', 'market', 'missions', 'medbay', 'hangar'], spin: ownSt.kind === 'ring' } : stationFor(body); const freeAt = (m: 'fuel' | 'repair') => stnDef.id === 'own-station' && ownHas({ station: ownSt }, m);
       let stnDef = defFor(String(s.ref)), stnGroup = buildStation(THREE, stnDef.kind); scene.add(stnGroup);
       const streaks = createStreaks(THREE); scene.add(streaks.object);
+      const jumpFlash = createFlash(THREE); camera.add(jumpFlash.object); let arrivedT = 99, streakS = 0; const streakDir = new THREE.Vector3(0, 0, 1);
       let jump: Jump | null = null, stopSound = () => {};
       let pingUntil = 0, pingReady = 0;
       let haz = newHazards(), hazHull = 1, venting = false;
@@ -931,6 +932,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (jump) {
           const j = jump, was = j.phase, done = stepJump(j, s, dtR);
           if (j.phase === 'jump' && was !== 'jump') contacts = []; /* the drive leaves everyone behind */
+          if (was === 'jump' && (done || j.phase === 'approach')) { arrivedT = 0; arrivalSound(heard.audioMuted ? 0 : heard.audioVolume); } /* dropping out of the drive: flash, thump, the view snaps in */
           if (j.phase !== 'approach') { if (j.phase !== was) setQOn(j.phase === 'spool' ? `Spooling for ${j.dest.name}` : `Quantum jump to ${j.dest.name}`);
             const dir = unit(j.phase === 'jump' && !done && norm(s.vel) > 1 ? s.vel : jumpHeading(j, s));
             if (j.phase !== 'jump' || !done) { const left = turnTo(aim(dir), dtR, j.phase === 'jump' ? 1.6 : 0.7, j.phase === 'jump' ? 2.5 : 0.5); j.aligned = left < 0.035 && angW < 0.06; }
@@ -1097,7 +1099,9 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           camera.position.set(base.x + cabinAt.x, base.y + cabinSpec.eye, base.z + cabinAt.z).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI + yaw, 0, 'YXZ'))); }
         else if (seated) { camera.position.set(...shipModel!.eye).applyQuaternion(att); camera.quaternion.copy(att).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-look.lookPitch, Math.PI - look.lookYaw, 0, 'YXZ'))); }
         else { camera.position.copy(back); camera.up.set(0, 1, 0).applyQuaternion(followed.q); camera.lookAt(0, 0, 0); }
-        const fovWant = photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 82 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov;
+        arrivedT += dtR; const env = jumpEnvelope(jump ? (jump.phase === 'spool' ? 'spool' : jump.phase === 'jump' ? 'jump' : 'none') : arrivedT < 3 ? 'arrived' : 'none', jump ? jump.t : arrivedT, jump?.duration ?? 0); jumpFlash.set(env.flash, jump?.phase === 'jump' || arrivedT < 3 ? 0xcfeaff : 0x9fe8ff);
+        const fovWant = env.fov + (photoRef.current.on && photoRef.current.fov > 0 ? photoRef.current.fov : jump?.phase === 'jump' ? 76 : seated ? 78 * look.lens : walkOut.mode !== 'none' ? 55 * look.lens : 55 + followed.fov);
+        if (env.shake > 0.0005) { camera.rotateX((Math.random() - 0.5) * env.shake); camera.rotateY((Math.random() - 0.5) * env.shake); }
         if (Math.abs(camera.fov - fovWant) > 0.01) { camera.fov += (fovWant - camera.fov) * Math.min(1, dtR * 8); camera.updateProjectionMatrix(); }
         camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
         { const outside = walkOut.update(dtR, s, walkKeys, att, camera, patch ? { mesh: patch.mesh, tp: (patch as unknown as { tp: ReturnType<typeof terrainPatch> }).tp, half: patch.half, n: patchN } : null, foot, !sf || dot(unit(s.pos), unit(sunRel)) > -0.05, heard.audioMuted || pausedRef.current ? 0 : heard.audioVolume);
@@ -1108,7 +1112,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         { const foot = lifeOn() || walkOut.mode !== 'none', h = heldRef.current; if (hand || (foot && (h === 'torch' || h === 'lantern'))) { const hl = ensureHand(); if (foot && h === 'torch') { hl.intensity = 260; hl.angle = 0.42; hl.penumbra = 0.55; hl.distance = 90; } else if (foot && h === 'lantern') { hl.intensity = 34; hl.angle = 1.35; hl.penumbra = 1; hl.distance = 40; } else hl.intensity = 0; } const on = shipLightsOn && !exploded; for (const l of lampSpots) l.intensity = on ? (l.userData.full as number) : 0; for (const g of lampGlow) g.visible = on && shipGroup.visible; }
         stars.position.set(0, 0, 0); (stars.geometry as import('three').BufferGeometry).boundingSphere = null; stars.position.copy(camera.position);
         const low = sf && s.ref !== 'Sun' && !s.landed && sf.agl < 30_000 ? Math.min(0.35, Math.max(0, sf.speed - 200) / 3000) : 0;
-        streaks.update(dtR, camera.position, new THREE.Vector3(...C(unit(norm(s.vel) > 1 ? s.vel : toEcl(nose())))), jump?.phase === 'jump' ? Math.min(1, Math.min(jump.t, jump.duration - jump.t) / 0.8) : jump?.phase === 'spool' ? 0.08 * jump.t / SPOOL_S : low);
+        { const goal = jump?.phase === 'jump' ? Math.min(1, Math.min(jump.t, jump.duration - jump.t) / 0.8) : jump?.phase === 'spool' ? 0.08 * jump.t / SPOOL_S : low; /* the streaks ease in fast and die away slowly, so dropping out reads as slowing down, not a cut */ streakS += (goal - streakS) * (1 - Math.exp(-dtR * (goal > streakS ? 6 : 1.8))); if (jump || streakS < 0.05) streakDir.set(...C(unit(norm(s.vel) > 1 ? s.vel : toEcl(nose())))); streaks.update(dtR, camera.position, streakDir, streakS); }
         { /* every other landable world: the same tiles as the Earth, built while still far up, one world at a time (the geodesy is shared) */
           const want = s.ref !== 'Sun' && s.ref !== 'Earth' && !!sf && !!refB && refB.landable && sf.agl < refB.radiusKm * 1000 * 0.25 ? (s.ref as BodyId) : null;
           if (bodyLayer && bodyLayer.id !== want && !(s.ref === bodyLayer.id)) { scene.remove(bodyLayer.root); bodyLayer.dispose(); bodyLayer = null; }
