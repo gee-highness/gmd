@@ -91,6 +91,8 @@ Ordered by priority inside each section. Update this file as items are finished.
 | K2 | Capital-ship subsystem model added (tactics.ts); not placed in the game yet | partly done |
 | K3 | Debris fields exist (salvage); solar flares and radiation belts not added | partly exists |
 | K4 | Damage model: fires, breaches, power rerouting, hand repair | not started |
+| K5 | Ship force-field shield: a visible bubble that flares where hit, drains and recharges, with Kenney forceField clip | not started (owner ask, 21 Dec) |
+| K6 | Enemy bullets and missiles seen in flight (glowing tracers, missile bodies with exhaust trails) and seen to explode (burst plus shockwave, real sound); player missiles likewise | partly done: enemy bolts and shot sounds exist, missiles and bursts not drawn |
 
 ## 7. Interface, audio, systems
 

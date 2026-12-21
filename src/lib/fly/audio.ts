@@ -62,6 +62,11 @@ export interface AudioUpdate {
 /** True if the active tab is backgrounded/hidden - used to drop gains to zero rather than running silent oscillators forever off-screen. */
 const isHidden = () => typeof document !== 'undefined' && document.hidden;
 
+const CLIPS = ['spaceEngineLow_000', 'thrusterFire_000', 'laserSmall_000', 'laserSmall_001', 'laserLarge_000', 'explosionCrunch_000', 'explosionCrunch_001', 'lowFrequency_explosion_000', 'impactMetal_000', 'forceField_000', 'doorOpen_000', 'doorClose_000'];
+let activeAudio: { clip(name: string, gain?: number, rate?: number): void } | null = null;
+/** Play a recorded clip on the running flight audio (does nothing if the audio is not up yet). */
+export function sfx(name: string, gain = 1, rate = 1): void { activeAudio?.clip(name, gain, rate); }
+
 export class FlightAudio {
 	private ctx: AudioContext | null = null;
 	private master: GainNode | null = null;
@@ -79,6 +84,10 @@ export class FlightAudio {
 	private engineFilter: BiquadFilterNode | null = null;
 	private engineOsc2: OscillatorNode | null = null;
 	private engineBus: GainNode | null = null;
+	/* recorded clips (Kenney's CC0 Sci-Fi Sounds, public/fly/sfx): a real engine and thruster loop under the synthesised note, and one-shots */
+	private clips = new Map<string, AudioBuffer>();
+	private engLoop: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+	private thrLoop: { src: AudioBufferSourceNode; g: GainNode } | null = null;
 	private sub: OscillatorNode | null = null;
 	private fifth: OscillatorNode | null = null;
 	private lfo: OscillatorNode | null = null;
@@ -153,9 +162,26 @@ export class FlightAudio {
 			};
 			const roar = branch('bandpass', 500), rumble = branch('lowpass', 90);
 			this.roarFilter = roar.f; this.roarGain = roar.g; this.rumbleGain = rumble.g;
+			activeAudio = this;
+			void this.loadClips();
 		} catch {
 			this.ctx = null; // Web Audio exists but construction failed for some reason - degrade to silent, never throw into the render loop
 		}
+	}
+
+	private async loadClips(): Promise<void> {
+		const ctx = this.ctx; if (!ctx) return;
+		await Promise.all(CLIPS.map(async (n) => { try { const r = await fetch(`/fly/sfx/${n}.ogg`); if (!r.ok) return; this.clips.set(n, await ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* a missing clip leaves the synthesised sound alone */ } }));
+		if (this.disposed || this.ctx !== ctx) return;
+		const loop = (name: string) => { const b = this.clips.get(name); if (!b) return null; const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = b; src.loop = true; g.gain.value = 0; src.connect(g).connect(this.engineBus!); src.start(0, Math.random() * b.duration); return { src, g }; };
+		this.engLoop = loop('spaceEngineLow_000'); this.thrLoop = loop('thrusterFire_000');
+	}
+
+	/** A recorded one-shot through the master bus; rate shifts pitch, a little random spread keeps repeats from sounding stamped. */
+	clip(name: string, gain = 1, rate = 1): void {
+		if (!this.ctx || this.disposed || !this.master) return;
+		const b = this.clips.get(name); if (!b) return;
+		try { const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = b; src.playbackRate.value = rate * (0.94 + Math.random() * 0.12); g.gain.value = gain; src.connect(g).connect(this.master); src.start(); } catch { /* never worth interrupting flight */ }
 	}
 
 	/** Browsers suspend a context created without a user gesture; call this from inside a real click/keydown handler. */
@@ -181,6 +207,9 @@ export class FlightAudio {
 		this.roarFilter!.frequency.setTargetAtTime(420 + 900 * thrust, now, 0.2);
 		this.roarGain!.gain.setTargetAtTime(0.45 * thrust * thrust * air, now, 0.2);
 		this.rumbleGain!.gain.setTargetAtTime(0.9 * thrust, now, 0.2);
+		/* the recorded engine runs underneath all the time and rises with thrust (it needs air to carry, the thruster burn less so); pitch follows thrust */
+		if (this.engLoop) { this.engLoop.g.gain.setTargetAtTime((0.12 + 0.55 * thrust) * (0.35 + 0.65 * air), now, 0.25); this.engLoop.src.playbackRate.setTargetAtTime(0.8 + 0.55 * thrust, now, 0.3); }
+		if (this.thrLoop) { this.thrLoop.g.gain.setTargetAtTime(0.5 * thrust * thrust * (0.5 + 0.5 * air), now, 0.2); this.thrLoop.src.playbackRate.setTargetAtTime(0.85 + 0.3 * thrust, now, 0.3); }
 		this.windGainNode!.gain.setTargetAtTime(windGain(u.speedMs) * presence * air, now, 0.3);
 		this.windFilter!.frequency.setTargetAtTime(windCutoffHz(u.speedMs), now, 0.3);
 	}
@@ -204,7 +233,8 @@ export class FlightAudio {
 
 	dispose(): void {
 		if (this.disposed) return;
-		this.disposed = true;
+		this.disposed = true; if (activeAudio === (this as unknown)) activeAudio = null;
+		try { this.engLoop?.src.stop(); this.thrLoop?.src.stop(); } catch { /* already stopped */ }
 		try { this.engineOsc?.stop(); } catch { /* already stopped */ }
 		try { this.windSource?.stop(); } catch { /* already stopped */ }
 		try { this.engineOsc2?.stop(); this.whine?.stop(); this.sub?.stop(); this.fifth?.stop(); this.lfo?.stop(); this.gust?.stop(); } catch { /* already stopped */ }

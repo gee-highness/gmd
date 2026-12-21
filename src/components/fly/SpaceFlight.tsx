@@ -8,7 +8,7 @@ import { gfx } from '@/lib/fly/menu/settings';
 import ArcGauges from './ArcGauges';
 import CrashPanel from './CrashPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlightAudio } from '@/lib/fly/audio';
+import { FlightAudio, sfx as playClip } from '@/lib/fly/audio';
 import { loadSettings as loadFlightSettings } from '@/lib/fly/settings';
 import { type MapPath, orbitPath, type Node as ManNode, burnTime, dvOf, flyNode, nodeVector, planNode, presetRaise, orbitInfo } from '@/lib/fly/sim/maneuver';
 import { BODY_MULT, EXPERIMENTS, met, newScience, runExperiment, situationOf, valueOf } from '@/lib/fly/game/science';
@@ -255,7 +255,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       /* what other ships look like from the seat: a glow that never shrinks below a readable dot, the real hull once close, and a bolt for every shot they fire */
       const glowTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(cv); return t; })();
       const hostileShots: { m: import('three').Mesh; t: number; from: import('three').Vector3 }[] = [];
-      const fireBolt = (from: V3) => { const f = new THREE.Vector3(...C(from)), m = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 1, depthTest: false })); m.renderOrder = 20; scene.add(m); hostileShots.push({ m, t: 0, from: f }); window.dispatchEvent(new Event('fly:glitch')); };
+      const fireBolt = (from: V3) => { const f = new THREE.Vector3(...C(from)), m = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 1, depthTest: false })); m.renderOrder = 20; scene.add(m); hostileShots.push({ m, t: 0, from: f }); window.dispatchEvent(new Event('fly:glitch')); playClip('laserSmall_001', 0.5, 0.85); };
       // Co-orbiting station (primitives): a ring, hub and spokes 6 km ahead on the starting orbit; dock within 80 m and 3 m/s to refuel and repair.
       const stn = { on: s.ref !== 'Sun' && !!s.pos, ref: s.ref, jd0: s.jd, r0: norm(s.pos), h: unit([s.pos[1] * s.vel[2] - s.pos[2] * s.vel[1], s.pos[2] * s.vel[0] - s.pos[0] * s.vel[2], s.pos[0] * s.vel[1] - s.pos[1] * s.vel[0]] as V3), p0: [...s.pos] as V3, n: Math.sqrt(muOf(s.ref as BodyId) / Math.pow(norm(s.pos), 3)), docked: false, cool: 0, hint: false, call: 0 };
       const stnOff = startH?.own ? 250 : 6000; /* launching from your own station: it is 250 m away, not 6 km */ const stnAt = (jd: number): { pos: V3; vel: V3 } => { const ph = stnOff / stn.r0 + stn.n * (jd - stn.jd0) * 86400, c = Math.cos(ph), sn = Math.sin(ph), k = stn.h, v = stn.p0; const kv = dot(k, v); const cr: V3 = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; const pos: V3 = [v[0] * c + cr[0] * sn + k[0] * kv * (1 - c), v[1] * c + cr[1] * sn + k[1] * kv * (1 - c), v[2] * c + cr[2] * sn + k[2] * kv * (1 - c)]; const vel: V3 = [(k[1] * pos[2] - k[2] * pos[1]) * stn.n, (k[2] * pos[0] - k[0] * pos[2]) * stn.n, (k[0] * pos[1] - k[1] * pos[0]) * stn.n]; return { pos, vel }; };
@@ -466,7 +466,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       let droneId = 0, waveNo = 0, droneWait = 3, kills = 0;
       const spark = (at: import('three').Vector3, size: number, colour: number, grow: number, life = 0.35) => { const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.position.copy(at); m.scale.setScalar(size); scene.add(m); sparks.push({ m, life, grow }); };
       const clearDrones = () => { for (const d of drones) { scene.remove(d.mesh); (d.mesh.material as import('three').Material).dispose(); } drones.length = 0; };
-      const killDrone = (d: (typeof drones)[number]) => { spark(d.mesh.position, 2.5, 0xffa040, 9, 0.5); blip(90, 0.5, 0.2, 'sawtooth'); kills++; say(`Drone down · ${kills}`); rumble.fire(); };
+      const killDrone = (d: (typeof drones)[number]) => { spark(d.mesh.position, 2.5, 0xffa040, 9, 0.5); blip(90, 0.5, 0.2, 'sawtooth'); playClip('explosionCrunch_000', 0.8, 1.1); kills++; say(`Drone down · ${kills}`); rumble.fire(); };
       const droneHit = (d: (typeof drones)[number], at: import('three').Vector3, dmg: number) => { spark(at, 0.5, 0xfff2c0, 5, 0.18); blip(900, 0.05, 0.07, 'triangle'); if (hurt(d.foe, dmg) ) killDrone(d); };
       const droneFrame = (dt: number, t: number, armed: boolean) => {
         gun.visible = armed; gun.position.z += (-0.55 - gun.position.z) * Math.min(1, dt * 14); flash.intensity = Math.max(0, flash.intensity - dt * 60); shotSince += dt; recover(vit, dt);
@@ -477,7 +477,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           d.mesh.position.copy(d.base); d.mesh.rotation.y += dt * 2; d.foe.pos = [d.mesh.position.x, d.mesh.position.y, d.mesh.position.z]; d.foe.flash = Math.max(0, d.foe.flash - dt);
           (d.mesh.material as import('three').MeshBasicMaterial).color.setHex(d.foe.flash > 0 ? 0xffffff : d.foe.hp < d.foe.max * 0.4 ? 0xff9a2a : 0xff3a3a); d.mesh.scale.setScalar(0.8 + 0.2 * (d.foe.hp / d.foe.max)); }
         for (let i = enemyBolts.length - 1; i >= 0; i--) { const b = enemyBolts[i]!, from = b.m.position.clone(); b.m.position.addScaledVector(b.v, dt); b.left -= dt; const c = camera.position, hit = segmentHit([from.x, from.y, from.z], [b.m.position.x, b.m.position.y, b.m.position.z], [c.x, c.y - 0.4, c.z], 0.9) >= 0;
-          if (hit || b.left <= 0) { scene.remove(b.m); enemyBolts.splice(i, 1); if (hit) { shotSince = 0; rumble.fire(); blip(150, 0.25, 0.18, 'sawtooth'); if (wound(vit, DRONE_SHOT.damage)) { say('Knocked out: the drones pull back'); clearDrones(); for (const x of enemyBolts) scene.remove(x.m); enemyBolts.length = 0; vit.hp = vit.max; droneWait = 8; } } } }
+          if (hit || b.left <= 0) { scene.remove(b.m); enemyBolts.splice(i, 1); if (hit) { shotSince = 0; rumble.fire(); blip(150, 0.25, 0.18, 'sawtooth'); playClip('impactMetal_000', 0.7); if (wound(vit, DRONE_SHOT.damage)) { say('Knocked out: the drones pull back'); clearDrones(); for (const x of enemyBolts) scene.remove(x.m); enemyBolts.length = 0; vit.hp = vit.max; droneWait = 8; } } } }
         for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]!; s.life -= dt; s.m.scale.addScalar(s.grow * dt); (s.m.material as import('three').MeshBasicMaterial).opacity = Math.max(0, s.life * 2.5); if (s.life <= 0) { scene.remove(s.m); (s.m.material as import('three').Material).dispose(); sparks.splice(i, 1); } }
       };
       const explode = (b: (typeof bolts)[number]) => { const at = b.m.position; spark(at, 1, 0x9dff7a, 18, 0.4); for (const f of burst(drones.map((d) => d.foe), b.arm, [at.x, at.y, at.z])) { const d = drones.find((x) => x.foe === f); if (d) killDrone(d); } for (const d of drones) if (foeAlive(d.foe)) d.foe.flash = 0.1; };
@@ -488,7 +488,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         if (a && trigFor !== a.id) { trig = loaded(a); trigFor = a.id; }
         if (a) {
           trig = tickArm(trig, a, dt);
-          if (pulled && !wheelOn) { const r = pull(trig, a); trig = r.t; if (r.fired) { shotSeq++; rumble.fire(); flash.intensity = 6; blip(a.blast ? 110 : a.id === 'rail' ? 260 : 380 + a.speed * 0.2, a.blast ? 0.3 : 0.1, 0.1); gun.position.z = -0.5; const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+          if (pulled && !wheelOn) { const r = pull(trig, a); trig = r.t; if (r.fired) { shotSeq++; rumble.fire(); flash.intensity = 6; playClip(a.blast ? 'laserLarge_000' : a.id === 'rail' ? 'laserLarge_000' : (shotSeq & 1 ? 'laserSmall_000' : 'laserSmall_001'), a.blast ? 0.9 : 0.55, a.blast ? 0.8 : 1); blip(a.blast ? 110 : a.id === 'rail' ? 260 : 380 + a.speed * 0.2, a.blast ? 0.3 : 0.1, 0.1); gun.position.z = -0.5; const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
             for (const d of scatter([fwd.x, fwd.y, fwd.z], a, shotSeq)) {
               let mat = boltMats.get(a.colour); if (!mat) { mat = new THREE.MeshBasicMaterial({ color: a.colour, fog: false, toneMapped: false }); boltMats.set(a.colour, mat); }
               const m = new THREE.Mesh(boltGeo, mat), v = new THREE.Vector3(...d); m.position.copy(camera.position).addScaledVector(fwd, 0.8).add(new THREE.Vector3(0.18, -0.16, 0).applyQuaternion(camera.quaternion));
