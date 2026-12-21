@@ -634,7 +634,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           say(`Arrived near ${stnDef.name}: it is 6 km ahead`);
         } else if (legacyEarth && d.kind === 'surface' && d.body === 'Earth') { // the detailed Earth takes over above the city
           const e = toEarthFixed(s); throttle = 0; carryLanding(true); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd, seat: seatView, fov: camera.fov, ...attEcef() }); leftForEarth = true; onEarthRef.current();
-        } else if (d.kind === 'surface') { landAssist = true; if (d.body === 'Earth' && d.id === (loadPrefs().homeHub || 'hub-mbabane') && !legacyEarth) vaultPending = true; /* home: once down you are inside the launch hall, ship stowed */ say(`Over ${d.name}. Landing for you: any flight key takes over`); }
+        } else if (d.kind === 'surface') { landAssist = true; if (d.body === 'Earth' && d.id.startsWith('hub-') && !legacyEarth) vaultPending = true; /* every launch hub has the same Launch Hall: once down you are inside it, ship stowed */ say(`Over ${d.name}. Landing for you: any flight key takes over`); }
         else say(`Arrived at ${d.name}`);
         if (d.kind === 'surface') { throttle = 0; level(); /* already nearly level: this only settles the last degree */ } else { /* the drive drops the ship out still pointing the way it flew: it swings round to its new heading under thrusters */ settleT = 6; }
       };
