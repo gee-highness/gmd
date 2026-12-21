@@ -354,6 +354,14 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
       if (fromEarth?.nose && fromEarth.up) { const M = bodyFrame('Earth', s.jd), toI = (v: V3): V3 => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]], z = new THREE.Vector3(...C(unit(toI(fromEarth.nose)))), y0 = new THREE.Vector3(...C(unit(toI(fromEarth.up)))), x = new THREE.Vector3().crossVectors(y0, z).normalize(), y = new THREE.Vector3().crossVectors(z, x); if (x.lengthSq() > 0.5) att.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); } /* same attitude as the Earth scene */
       /** A resting ship stands level on its feet, keeping its heading. */
       /** Flat on its feet, roof up, keeping its heading. These ships lift and land level on their thrusters. */
+      /** The nose turns the way a real ship's does: thrusters speed it up, hold a top rate, and slow it to stop on the heading (angular acceleration and rate are limited, nothing snaps). */
+      let angW = 0, settleT = 0;
+      const turnTo = (target: import('three').Quaternion, dt: number, wMax: number, aMax: number): number => {
+        const ang = att.angleTo(target), want = Math.min(wMax, Math.sqrt(2 * aMax * ang));
+        angW += Math.max(-aMax * dt, Math.min(aMax * dt, want - angW)); angW = Math.max(0, angW);
+        if (ang < 1e-3) { angW = 0; return ang; }
+        att.rotateTowards(target, Math.min(ang, angW * dt)); return att.angleTo(target);
+      };
       const levelled = () => { const up = new THREE.Vector3(...C(unit(s.pos))), f = new THREE.Vector3(0, 0, 1).applyQuaternion(att); f.addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) { f.set(0, -1, 0).applyQuaternion(att); f.addScaledVector(up, -f.dot(up)); } f.normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, f), up, f)); };
       const level = () => { att.copy(levelled()); };
       const padSt: { current: PadSticks | null } = { current: null };
@@ -597,7 +605,7 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
           const e = toEarthFixed(s); throttle = 0; carryLanding(true); setHandoff({ kind: 'earth', pos: e.pos, vel: e.vel, jd: s.jd, seat: seatView, fov: camera.fov, ...attEcef() }); leftForEarth = true; onEarthRef.current();
         } else if (d.kind === 'surface') { landAssist = true; say(`Over ${d.name}. Landing for you: any flight key takes over`); }
         else say(`Arrived at ${d.name}`);
-        if (d.kind === 'surface') { throttle = 0; level(); /* already nearly level: this only settles the last degree */ } else att.copy(aim(s.vel));
+        if (d.kind === 'surface') { throttle = 0; level(); /* already nearly level: this only settles the last degree */ } else { /* the drive drops the ship out still pointing the way it flew: it swings round to its new heading under thrusters */ settleT = 6; }
       };
       const ops = createSpaceOps({ THREE, scene, say, hit: (from, damage) => { if (isRelaxed()) return; const d = new THREE.Vector3(...C(unit(from))).applyQuaternion(att.clone().invert()); sys = sysHit(sys, quadOf([d.x, d.y, d.z]), damage); } });
       const toSeat = () => { ops.leave(); shipGroup.visible = !exploded; cabinKeys.clear(); look.reset(true); };
@@ -917,18 +925,22 @@ export default function SpaceFlight({ onBack, onEarth }: { onBack: () => void; o
         // simulate (with time warp)
         if (wantWarp && mode === 'NAV' && spool >= 1) { const n = wantWarp; wantWarp = 0; api.warp(n); }
         const lim = mode === 'NAV' && spool >= 1 ? warpLimit(sf0 ? sf0.agl : null, throttle > 0 || auto) : 1; while (WARPS[warpI] > lim && warpI > 0) warpI--; const warp = WARPS[warpI];
+        if (!jump && settleT > 0) { /* out of the drive: the ship turns, thruster by thruster, from the way it was flying to the way it is now moving (any flight key takes over) */
+          settleT -= dtR; if (keys.size || crashed || s.landed || walkOut.mode !== 'none' || norm(s.vel) < 1) settleT = 0; else turnTo(aim(unit(s.vel)), dtR, 0.5, 0.4);
+        }
         if (jump) {
           const j = jump, was = j.phase, done = stepJump(j, s, dtR);
           if (j.phase === 'jump' && was !== 'jump') contacts = []; /* the drive leaves everyone behind */
           if (j.phase !== 'approach') { if (j.phase !== was) setQOn(j.phase === 'spool' ? `Spooling for ${j.dest.name}` : `Quantum jump to ${j.dest.name}`);
             const dir = unit(j.phase === 'jump' && !done && norm(s.vel) > 1 ? s.vel : jumpHeading(j, s));
-            if (j.phase !== 'jump' || !done) att.slerp(aim(dir), 1 - Math.exp(-dtR * 3));
-            throttle = 0;
+            if (j.phase !== 'jump' || !done) { const left = turnTo(aim(dir), dtR, j.phase === 'jump' ? 1.6 : 0.7, j.phase === 'jump' ? 2.5 : 0.5); j.aligned = left < 0.035 && angW < 0.06; }
+            /* the drive charging: the main engines come up to a glow before the jump, then cut as it takes hold */
+            throttle = j.phase === 'spool' ? 0.45 * Math.min(1, j.t / SPOOL_S) : 0; settleT = 4;
           } else { /* the flown approach: tumble to brake, burn, pitch level, legs down */
             const p = Math.min(1, j.t / approachTo(radiusOf(j.dest.body)).seconds), f = approachFrame(j.dest, s.jd, p), pose = approachPose(p), n = approachNose(p, f.up, f.ahead);
             const side = unit([f.ahead[1] * f.up[2] - f.ahead[2] * f.up[1], f.ahead[2] * f.up[0] - f.ahead[0] * f.up[2], f.ahead[0] * f.up[1] - f.ahead[1] * f.up[0]] as V3);
             const z = new THREE.Vector3(...C(n)), y = new THREE.Vector3().crossVectors(z, new THREE.Vector3(...C(side)).negate()).normalize(), x = new THREE.Vector3().crossVectors(y, z);
-            att.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), 1 - Math.exp(-dtR * 6));
+            turnTo(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), dtR, 1.3, 1.6);
             throttle = pose.burn; setQOn(pose.says);
           }
           if (done) arrive(j);

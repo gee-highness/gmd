@@ -50,3 +50,20 @@ describe('quantum drive', () => {
 		expect(last).toBe(1);
 	});
 });
+
+import { ALIGN_MAX_S } from './quantum';
+describe('jump lead-in', () => {
+	it('waits for the nose to finish turning, but not forever', () => {
+		const s = { ref: 'Earth', pos: [7e6, 0, 0], vel: [0, 7500, 0], jd: 2461000, landed: null, ship: { dryKg: 1, fuelKg: 1, thrustN: 1, ispS: 1, cdA: 1 } } as unknown as Parameters<typeof stepJump>[1];
+		const j = startJump(s, destinationById('orbit:Moon')!); j.aligned = false;
+		for (let i = 0; i < 40; i++) stepJump(j, s, 0.1);
+		expect(j.phase).toBe('align');
+		for (let i = 0; i < 60; i++) stepJump(j, s, 0.1);
+		expect(ALIGN_MAX_S).toBeGreaterThan(4); expect(j.phase).toBe('spool');
+	});
+	it('coasts on its own velocity while it lines up', () => {
+		const s = { ref: 'Earth', pos: [7e6, 0, 0], vel: [0, 7500, 0], jd: 2461000, landed: null, ship: { dryKg: 1, fuelKg: 1, thrustN: 1, ispS: 1, cdA: 1 } } as unknown as Parameters<typeof stepJump>[1];
+		const j = startJump(s, destinationById('orbit:Moon')!); stepJump(j, s, 1);
+		expect(s.pos[1]).toBeCloseTo(7500, 0);
+	});
+});

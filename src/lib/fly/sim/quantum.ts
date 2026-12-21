@@ -58,7 +58,10 @@ export function arrival(d: Destination, jd: number): { pos: V3; vel: V3 } {
 export interface Jump {
 	dest: Destination; t: number; duration: number; phase: 'align' | 'spool' | 'jump' | 'approach';
 	/** Body the jump started by, and where the ship was relative to it. */ fromRef: RefId; from: V3;
+	/** Set by the flight each frame: the nose is on the heading and has stopped turning (undefined counts as yes). The drive waits for it. */ aligned?: boolean;
 }
+/** The longest the drive waits for the ship to finish turning, s. */
+export const ALIGN_MAX_S = 9;
 
 /** Why the drive will not engage, or null when it will. */
 export function jumpRefusal(s: SpaceState, d: Destination): string | null {
@@ -101,10 +104,17 @@ export function jumpEase(p: number, distanceM: number): number {
 	return (Math.tanh(k * (p - 0.5)) / Math.tanh(k / 2) + 1) / 2;
 }
 
+/** Carry the ship on along its own velocity for dt seconds (not when it is low over the ground: the drive has not lifted it clear yet). */
+function coast(s: SpaceState, dt: number): void {
+	if (s.landed || (s.ref !== 'Sun' && norm(s.pos) - radiusOf(s.ref) < 3000)) return;
+	s.pos = add(s.pos, scale(s.vel, dt));
+}
+
 /** Advance the jump. While it streaks it moves the ship; returns true on the step it arrives, with the ship set down at the far end. */
 export function stepJump(j: Jump, s: SpaceState, dt: number): boolean {
 	j.t += dt; s.jd += dt / 86400; s.landed = j.phase === 'jump' ? null : s.landed;
-	if (j.phase === 'align') { if (j.t >= ALIGN_S) { j.phase = 'spool'; j.t = 0; } return false; }
+	if (j.phase === 'align' || j.phase === 'spool') coast(s, dt); // the ship keeps the speed it had while it turns and the drive charges: nothing stops it
+	if (j.phase === 'align') { if ((j.t >= ALIGN_S && j.aligned !== false) || j.t >= ALIGN_MAX_S) { j.phase = 'spool'; j.t = 0; } return false; }
 	if (j.phase === 'spool') { if (j.t >= SPOOL_S) { j.phase = 'jump'; j.t = 0; j.fromRef = s.ref; j.from = [...s.pos]; } return false; }
 	if (j.phase === 'approach') {
 		const d = j.dest, T = approachTo(radiusOf(d.body)).seconds, p = Math.min(1, j.t / T), f = approachFrame(d, s.jd, p), was = s.pos;
