@@ -205,11 +205,11 @@ export class FlightAudio {
 		this.whine!.frequency.setTargetAtTime(620 + 2100 * thrust, now, 0.4);
 		this.whineGain!.gain.setTargetAtTime((0.004 + 0.03 * thrust) * (0.25 + 0.75 * air), now, 0.3);
 		this.roarFilter!.frequency.setTargetAtTime(420 + 900 * thrust, now, 0.2);
-		this.roarGain!.gain.setTargetAtTime(0.45 * thrust * thrust * air, now, 0.2);
-		this.rumbleGain!.gain.setTargetAtTime(0.9 * thrust, now, 0.2);
+		this.roarGain!.gain.setTargetAtTime(0.7 * thrust * thrust * air, now, 0.2);
+		this.rumbleGain!.gain.setTargetAtTime(1.5 * thrust, now, 0.2);
 		/* the recorded engine runs underneath all the time and rises with thrust (it needs air to carry, the thruster burn less so); pitch follows thrust */
-		if (this.engLoop) { this.engLoop.g.gain.setTargetAtTime((0.12 + 0.55 * thrust) * (0.35 + 0.65 * air), now, 0.25); this.engLoop.src.playbackRate.setTargetAtTime(0.8 + 0.55 * thrust, now, 0.3); }
-		if (this.thrLoop) { this.thrLoop.g.gain.setTargetAtTime(0.5 * thrust * thrust * (0.5 + 0.5 * air), now, 0.2); this.thrLoop.src.playbackRate.setTargetAtTime(0.85 + 0.3 * thrust, now, 0.3); }
+		if (this.engLoop) { this.engLoop.g.gain.setTargetAtTime((0.2 + 0.85 * thrust) * (0.45 + 0.55 * air), now, 0.25); this.engLoop.src.playbackRate.setTargetAtTime(0.8 + 0.55 * thrust, now, 0.3); }
+		if (this.thrLoop) { this.thrLoop.g.gain.setTargetAtTime(0.85 * thrust * thrust * (0.55 + 0.45 * air), now, 0.2); this.thrLoop.src.playbackRate.setTargetAtTime(0.85 + 0.3 * thrust, now, 0.3); }
 		this.windGainNode!.gain.setTargetAtTime(windGain(u.speedMs) * presence * air, now, 0.3);
 		this.windFilter!.frequency.setTargetAtTime(windCutoffHz(u.speedMs), now, 0.3);
 	}

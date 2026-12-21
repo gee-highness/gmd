@@ -19,7 +19,7 @@ export function createPlume(THREE: Three, size: number): Plume {
 		const g = new THREE.CylinderGeometry(1, 1, 1, 40, 60, true).rotateX(Math.PI / 2).translate(0, 0, -0.5); // z: 0 at the nozzle, -1 at the tail
 		const m = new THREE.ShaderMaterial({
 			transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-			uniforms: { uT: { value: 0 }, uTime: { value: 0 }, uAir: { value: 0 }, uR: { value: size * (core ? 0.55 : 1) }, uLen: { value: size * 10 }, uCore: { value: core ? 1 : 0 } },
+			uniforms: { uT: { value: 0 }, uTime: { value: 0 }, uAir: { value: 0 }, uR: { value: size * (core ? 0.55 : 1) }, uLen: { value: size * 16 }, uCore: { value: core ? 1 : 0 } },
 			vertexShader: HEAD + NOISE + `uniform float uT, uTime, uAir, uR, uLen, uCore; varying float vZ; varying vec3 vN; varying vec3 vV; varying vec3 vP;
 void main(){
 	float z = -position.z; vZ = z; /* 0 nozzle … 1 tail */
@@ -41,7 +41,7 @@ void main(){
 	float turb = 0.75 + 0.5 * n3(vec3(vP.xy * 1.7, vZ * 26.0 - uTime * 42.0));
 	vec3 hot = vec3(0.93, 0.97, 1.0), mid = vec3(0.34, 0.62, 1.0), cool = mix(vec3(0.45, 0.22, 0.95), vec3(1.0, 0.45, 0.14), uAir);
 	vec3 col = uCore > 0.5 ? mix(hot, mid, smoothstep(0.0, 0.55, vZ)) : mix(mid, cool, smoothstep(0.1, 0.8, vZ));
-	float a = face * along * diamonds * turb * uT * (uCore > 0.5 ? 1.5 : 0.75) * mix(0.55, 1.0, uAir);
+	float a = face * along * diamonds * turb * uT * (uCore > 0.5 ? 2.1 : 1.05) * mix(0.55, 1.0, uAir);
 	gl_FragColor = vec4(col * a, a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -61,7 +61,7 @@ void main(){
 			group.visible = t > 0.01; if (!group.visible) return;
 			const flick = 0.93 + 0.07 * Math.sin(time * 61) * Math.sin(time * 37);
 			for (const s of shells) { s.m.uniforms.uT!.value = t * flick; s.m.uniforms.uTime!.value = time % 1000; s.m.uniforms.uAir!.value = air; }
-			if (glow) { const k = size * (2.2 + 2.6 * t) * flick; glow.scale.set(k, k, 1); (glow.material as T.SpriteMaterial).opacity = 0.35 + 0.55 * t; }
+			if (glow) { const k = size * (2.8 + 3.6 * t) * flick; glow.scale.set(k, k, 1); (glow.material as T.SpriteMaterial).opacity = 0.35 + 0.55 * t; }
 		},
 		dispose() { for (const s of shells) { s.g.dispose(); s.m.dispose(); } if (glow) { (glow.material as T.SpriteMaterial).map?.dispose(); glow.material.dispose(); } },
 	};
